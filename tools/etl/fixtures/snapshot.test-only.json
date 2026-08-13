@@ -1,0 +1,17 @@
+[
+  {
+    "id": "record-b",
+    "name": "Beta",
+    "attributes": {
+      "z": 1,
+      "a": 2
+    }
+  },
+  {
+    "id": "record-a",
+    "name": "Alpha",
+    "attributes": {
+      "b": true
+    }
+  }
+]

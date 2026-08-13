@@ -1,0 +1,18 @@
+{
+  "name": "game-shell",
+  "route": "/",
+  "artifacts": [
+    {
+      "file": "tests/e2e/artifacts/game-shell-desktop.png",
+      "viewport": { "width": 1280, "height": 720 },
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "file": "tests/e2e/artifacts/game-shell-mobile.png",
+      "viewport": { "width": 390, "height": 844 },
+      "width": 390,
+      "height": 844
+    }
+  ]
+}

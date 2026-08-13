@@ -1,0 +1,202 @@
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import test from 'node:test'
+
+const appRoot = resolve(import.meta.dirname, '..')
+const sourceRoot = resolve(appRoot, 'src')
+
+const { createVerticalSliceAdapter } = await import('./integration-adapter.ts')
+const { createWorkerBackedRuntime } = await import('./worker-runtime.ts')
+const { createEngineWorkerTransport } = await import('../../../packages/app-integration/src/index.ts')
+const { createErrorEnvelope } = await import('../../../packages/worker-bridge/src/index.ts')
+const { createInitialGameState, gameReducer, replayMarker } = await import('./game-model.ts')
+
+test('game shell exposes a mount point and Czech mobile viewport contract', () => {
+  const indexPath = resolve(appRoot, 'index.html')
+  assert.equal(existsSync(indexPath), true, 'apps/game/index.html must exist')
+
+  const index = readFileSync(indexPath, 'utf8')
+  assert.match(index, /<html lang="cs">/)
+  assert.match(index, /<meta name="viewport" content="width=device-width, initial-scale=1\.0"/)
+  assert.match(index, /<div id="root"><\/div>/)
+  assert.match(index, /<script type="module" src="\/src\/main\.tsx"><\/script>/)
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  assert.match(mainSource, /import ['"]\.\/styles\.css['"]/)
+})
+
+test('browser PWA shell exposes manifest, service worker, and safe registration boundary', () => {
+  const index = readFileSync(resolve(appRoot, 'index.html'), 'utf8')
+  assert.match(index, /<link rel="manifest" href="\.\/manifest\.webmanifest"\s*\/>/)
+
+  const manifestPath = resolve(appRoot, 'public', 'manifest.webmanifest')
+  assert.equal(existsSync(manifestPath), true, 'apps/game/public/manifest.webmanifest must exist')
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
+    readonly id: string
+    readonly start_url: string
+    readonly scope: string
+    readonly display: string
+    readonly icons: readonly { readonly src: string; readonly sizes: string }[]
+  }
+  assert.equal(manifest.id, 'com.koryto26.game')
+  assert.equal(manifest.start_url, './')
+  assert.equal(manifest.scope, './')
+  assert.equal(manifest.display, 'standalone')
+  assert.deepEqual(manifest.icons.map((icon) => icon.sizes), ['192x192', '512x512'])
+
+  const serviceWorkerPath = resolve(appRoot, 'public', 'sw.js')
+  assert.equal(existsSync(serviceWorkerPath), true, 'apps/game/public/sw.js must exist')
+  const serviceWorker = readFileSync(serviceWorkerPath, 'utf8')
+  assert.match(serviceWorker, /koryto26-app-shell-v1/)
+  assert.match(serviceWorker, /addEventListener\(['"]install['"],/)
+  assert.match(serviceWorker, /addEventListener\(['"]fetch['"],/)
+  assert.match(serviceWorker, /activate-after-save/)
+  assert.match(serviceWorker, /skipWaiting\s*\(/, 'updates activate only after explicit save confirmation')
+
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  assert.match(mainSource, /registerPwaServiceWorker/)
+  assert.match(mainSource, /createPwaUpdateController/)
+  assert.match(mainSource, /createSaveForUpdate/)
+  assert.match(mainSource, /Uložit a aktualizovat/)
+})
+
+test('real user actions traverse briefing → agenda → coalition → legislation → implementation → media → election', () => {
+  const adapter = createVerticalSliceAdapter()
+  let state = createInitialGameState()
+
+  state = gameReducer(state, { type: 'start-briefing' })
+  assert.equal(state.phase, 'agenda')
+  state = gameReducer(state, { type: 'select-decision', decisionId: adapter.scenario.decision.options[0]!.id })
+  assert.equal(state.phase, 'coalition')
+  state = gameReducer(state, { type: 'negotiate', adapter })
+  assert.equal(state.phase, 'legislation')
+  assert.equal(state.coalition?.supportSeats, 110)
+  state = gameReducer(state, { type: 'enact', adapter })
+  assert.equal(state.phase, 'implementation')
+  assert.equal(state.legislation?.events.at(-1)?.phase, 'enacted')
+  state = gameReducer(state, { type: 'implement', adapter })
+  assert.equal(state.phase, 'media')
+  assert.equal(state.implementation?.date, '2026-05-15')
+  state = gameReducer(state, { type: 'publish-media' })
+  assert.equal(state.phase, 'election')
+  state = gameReducer(state, { type: 'run-election', adapter })
+  assert.equal(state.phase, 'complete')
+  assert.equal(state.election?.seats, 20)
+  assert.deepEqual(state.actions, [
+    'briefing:open',
+    'decision:targeted-cuts',
+    'coalition:accepted',
+    'legislation:enacted',
+    'implementation:scheduled',
+    'media:published',
+    'election:resolved',
+  ])
+})
+
+test('worker-backed agenda action advances through app-integration before UI can open agenda', async () => {
+  const transport = createEngineWorkerTransport({
+    seed: 260426,
+    initialDate: '2026-04-01',
+    issuedAt: '2026-08-13T00:00:00.000Z',
+  })
+  const runtime = createWorkerBackedRuntime({ transport })
+
+  assert.equal(await runtime.openAgenda(), true)
+  const request = runtime.receivedRequests()[0] as { readonly command: { readonly type: string; readonly payload: Record<string, unknown> } }
+  assert.equal(request.command.type, 'advance')
+  assert.deepEqual(request.command.payload, { unit: 'day', amount: 1 })
+
+  const snapshot = runtime.getState()
+  assert.equal(snapshot.status, 'ready')
+  if (snapshot.status === 'ready') {
+    assert.equal(snapshot.date, '2026-04-02')
+    assert.match(snapshot.stateHash, /^fnv1a64:/)
+    assert.equal('seed' in snapshot, false)
+    assert.equal('treasury' in snapshot, false)
+  }
+  runtime.close()
+})
+
+test('worker error remains explicit and never opens agenda through a fallback', async () => {
+  const listeners = new Set<(message: unknown) => void>()
+  const requests: unknown[] = []
+  const transport = {
+    postMessage(message: { readonly requestId: string; readonly sequence: number }) {
+      requests.push(message)
+      const response = createErrorEnvelope({
+        requestId: message.requestId,
+        sequence: message.sequence,
+        error: { code: 'WORKER_UNAVAILABLE', message: 'Worker odmítl posun agendy.' },
+      })
+      for (const listener of listeners) listener(response)
+    },
+    subscribe(listener: (message: unknown) => void) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+  }
+  const runtime = createWorkerBackedRuntime({ transport })
+
+  assert.equal(await runtime.openAgenda(), false)
+  assert.equal(requests.length, 1)
+  const snapshot = runtime.getState()
+  assert.equal(snapshot.status, 'error')
+  if (snapshot.status === 'error') {
+    assert.equal(snapshot.code, 'REMOTE_ERROR')
+    assert.match(snapshot.message, /odmítl posun/i)
+  }
+  runtime.close()
+})
+
+test('error and empty paths remain explicit instead of silently falling back', () => {
+  const adapter = createVerticalSliceAdapter()
+  let state = createInitialGameState()
+  state = gameReducer(state, { type: 'start-briefing' })
+  state = gameReducer(state, { type: 'select-decision', decisionId: 'decision-budget-2026' })
+  state = gameReducer(state, { type: 'toggle-party', partyId: 'civic' })
+  state = gameReducer(state, { type: 'negotiate', adapter })
+  assert.equal(state.status, 'error')
+  assert.match(state.error ?? '', /alespoň dvě/i)
+
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  const runtimeSource = readFileSync(resolve(sourceRoot, 'worker-runtime.ts'), 'utf8')
+  assert.match(mainSource, /createWorkerBackedRuntime/)
+  assert.match(mainSource, /onContinue=\{startBriefing\}/)
+  assert.match(runtimeSource, /createEngineWorkerTransport/)
+  assert.match(runtimeSource, /createApplicationIntegration/)
+  assert.match(runtimeSource, /advance-requested/)
+  assert.doesNotMatch(runtimeSource, /setTimeout/)
+  assert.match(mainSource, /function LoadingState\(\)/)
+  assert.match(mainSource, /aria-busy="true"/)
+  assert.match(mainSource, /function ErrorState\(/)
+  assert.match(mainSource, /role="alert"/)
+  assert.match(mainSource, /function EmptyState\(/)
+  assert.match(mainSource, /role="status"/)
+})
+
+test('deterministic replay marker is stable for the same action log and changes for a new action', () => {
+  const first = replayMarker(260426, ['briefing:open', 'decision:targeted-cuts'])
+  const second = replayMarker(260426, ['briefing:open', 'decision:targeted-cuts'])
+  const different = replayMarker(260426, ['briefing:open', 'decision:broad-tax'])
+  assert.equal(first, second)
+  assert.notEqual(first, different)
+  assert.match(first, /^MVP-[0-9A-F]{8}$/)
+})
+
+test('interactive controls have accessible labels and deterministic integration is documented', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  const adapterSource = readFileSync(resolve(sourceRoot, 'integration-adapter.ts'), 'utf8')
+  assert.match(mainSource, /aria-label={`Přizvat stranu \$\{party\.name\}`}/)
+  assert.match(mainSource, /aria-label="Klíčové ukazatele briefingu"/)
+  assert.match(mainSource, /aria-label="Výsledky voleb"/)
+  assert.match(adapterSource, /OPEN boundary/)
+  assert.match(adapterSource, /createScheduler/)
+})
+
+test('legislation preview stays explicit until the real pipeline is enacted', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  assert.match(mainSource, /status-pill">\{state\.legislation \? 'ENACTED' : 'NÁVRH'\}/)
+  assert.match(mainSource, /Pipeline čeká na potvrzení návrhu\./)
+  assert.doesNotMatch(mainSource, /\{ label: 'drafted', phase: 'draft', rulePackId: 'ordinary-default' \}/)
+  assert.doesNotMatch(mainSource, /budget\.deficit \?\? 28_000_000/)
+})

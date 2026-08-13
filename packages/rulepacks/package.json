@@ -1,0 +1,21 @@
+{
+  "name": "@koryto26/rulepacks",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Package-local temporal RulePack registry and provenance validator",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts"
+    },
+    "./fixture": {
+      "types": "./src/fixture.ts",
+      "import": "./src/fixture.ts"
+    }
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test test/rulepacks.test.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

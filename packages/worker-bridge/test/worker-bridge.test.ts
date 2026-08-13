@@ -1,0 +1,233 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  FakeWorker,
+  WorkerBridgeClient,
+  WorkerBridgeProtocolError,
+  createEngineCommand,
+  createEngineCommandRequest,
+  createErrorEnvelope,
+  createViewModelEnvelope,
+  parseWorkerBridgeRequest,
+  parseWorkerBridgeResponse,
+  type EngineCommand,
+} from '../src/index.ts';
+
+const command = createEngineCommand({
+  commandId: 'command-1',
+  idempotencyKey: 'idempotency-1',
+  issuedAt: '2026-08-13T00:00:00.000Z',
+  expectedSequence: 0,
+  type: 'adjust-score',
+  payload: { delta: 1 },
+});
+
+function makeRequest(commandValue: EngineCommand = command) {
+  return createEngineCommandRequest({
+    requestId: 'request-1',
+    sequence: 1,
+    command: commandValue,
+  });
+}
+
+test('accepts valid versioned request, view-model response, and error envelopes', () => {
+  const request = makeRequest();
+  const viewModel = createViewModelEnvelope({
+    requestId: request.requestId,
+    sequence: request.sequence,
+    stateHash: 'snapshot-hash-1',
+    viewModel: { score: 1, label: 'ready' },
+  });
+  const error = createErrorEnvelope({
+    requestId: request.requestId,
+    sequence: request.sequence,
+    error: { code: 'COMMAND_REJECTED', message: 'Command was rejected.' },
+  });
+
+  assert.equal(parseWorkerBridgeRequest(request).ok, true);
+  assert.equal(parseWorkerBridgeResponse(viewModel).ok, true);
+  assert.equal(parseWorkerBridgeResponse(error).ok, true);
+});
+
+test('rejects invalid protocol versions and malformed messages without throwing', () => {
+  const invalidRequest = { ...makeRequest(), protocolVersion: 99 };
+  const invalidResponse = {
+    ...createViewModelEnvelope({
+      requestId: 'request-1',
+      sequence: 1,
+      stateHash: 'hash',
+      viewModel: { score: 1 },
+    }),
+    viewModel: { score: Number.NaN },
+  };
+
+  const requestResult = parseWorkerBridgeRequest(invalidRequest);
+  const responseResult = parseWorkerBridgeResponse(invalidResponse);
+
+  assert.equal(requestResult.ok, false);
+  assert.equal(responseResult.ok, false);
+  if (requestResult.ok === false) assert.equal(requestResult.error.code, 'UNSUPPORTED_VERSION');
+  if (responseResult.ok === false) assert.equal(responseResult.error.code, 'INVALID_MESSAGE');
+});
+
+test('rejects an out-of-order response and then accepts the next expected snapshot', async () => {
+  const worker = new FakeWorker({ autoRespond: false });
+  const client = new WorkerBridgeClient(worker);
+  const first = client.sendCommand(command);
+  const second = client.sendCommand({ ...command, commandId: 'command-2' });
+
+  worker.respond('request-2');
+  await assert.rejects(second, (error: unknown) => {
+    return error instanceof WorkerBridgeProtocolError && error.code === 'OUT_OF_ORDER';
+  });
+
+  worker.respond('request-1');
+  const snapshot = await first;
+  assert.equal(snapshot.sequence, 1);
+  assert.deepEqual(snapshot.viewModel, { acknowledgedCommand: 'command-1' });
+});
+
+test('rejects a response whose request correlation does not match', async () => {
+  const worker = new FakeWorker({ autoRespond: false });
+  const client = new WorkerBridgeClient(worker);
+  const pending = client.sendCommand(command);
+  worker.deliverResponse(
+    createViewModelEnvelope({
+      requestId: 'wrong-request',
+      sequence: 1,
+      stateHash: 'hash',
+      viewModel: { score: 1 },
+    }),
+  );
+
+  await assert.rejects(pending, (error: unknown) => {
+    return error instanceof WorkerBridgeProtocolError && error.code === 'CORRELATION_MISMATCH';
+  });
+});
+
+test('projects a worker-owned canonical state into a snapshot-only view model', async () => {
+  type CanonicalState = { score: number; secretSeed: number };
+  const worker = new FakeWorker<CanonicalState>({
+    initialState: { score: 0, secretSeed: 8675309 },
+    reduce(state, receivedCommand) {
+      return {
+        state: { ...state, score: state.score + 1 },
+        stateHash: `hash-${receivedCommand.commandId}`,
+        viewModel: { score: state.score + 1, status: 'updated' },
+      };
+    },
+  });
+  const client = new WorkerBridgeClient<{ readonly score: number; readonly status: string }>(worker);
+
+  const snapshot = await client.sendCommand(command);
+
+  assert.deepEqual(snapshot.viewModel, { score: 1, status: 'updated' });
+  assert.equal('state' in snapshot, false);
+  assert.equal('canonicalState' in snapshot, false);
+  assert.equal('secretSeed' in snapshot.viewModel, false);
+
+  const leakedEnvelope = {
+    ...createViewModelEnvelope({
+      requestId: 'request-1',
+      sequence: 1,
+      stateHash: 'hash-command-1',
+      viewModel: { score: 1, status: 'updated' },
+    }),
+    state: { score: 1, secretSeed: 8675309 },
+  };
+  assert.equal(parseWorkerBridgeResponse(leakedEnvelope).ok, false);
+});
+
+
+test('serializes request correlation and sequence in the fake worker transport', async () => {
+  const worker = new FakeWorker();
+  const client = new WorkerBridgeClient(worker);
+  const snapshot = await client.sendCommand(command);
+
+  assert.equal(snapshot.requestId, 'request-1');
+  assert.equal(snapshot.sequence, 1);
+  assert.deepEqual(worker.receivedRequests().map((request) => request.sequence), [1]);
+});
+
+test('rejects an invalid command before it crosses the transport boundary', async () => {
+  const worker = new FakeWorker({ autoRespond: false });
+  const client = new WorkerBridgeClient(worker);
+  const invalidCommand = { ...command, type: '' } as EngineCommand;
+
+  const pending = client.sendCommand(invalidCommand);
+
+  await assert.rejects(pending, (error: unknown) => {
+    return error instanceof WorkerBridgeProtocolError && error.code === 'INVALID_COMMAND';
+  });
+  assert.deepEqual(worker.receivedRequests(), []);
+});
+
+test('reports duplicate replies without resolving or mutating a request twice', async () => {
+  const protocolErrors: WorkerBridgeProtocolError[] = [];
+  let reductions = 0;
+  const worker = new FakeWorker({
+    reduce(state, receivedCommand) {
+      reductions += 1;
+      return {
+        state,
+        stateHash: `hash-${receivedCommand.commandId}`,
+        viewModel: { acknowledgedCommand: receivedCommand.commandId },
+      };
+    },
+  });
+  const client = new WorkerBridgeClient(worker, {
+    onProtocolError: (error) => protocolErrors.push(error),
+  });
+
+  const pending = client.sendCommand(command);
+  const snapshot = await pending;
+  worker.respond('request-1');
+
+  assert.equal(reductions, 1);
+  assert.equal(protocolErrors.length, 1);
+  assert.equal(protocolErrors[0]?.code, 'DUPLICATE_RESPONSE');
+  assert.deepEqual(snapshot.viewModel, { acknowledgedCommand: 'command-1' });
+});
+
+test('rejects a pending request with a stable timeout error and ignores a late reply', async () => {
+  const worker = new FakeWorker({ autoRespond: false });
+  const protocolErrors: WorkerBridgeProtocolError[] = [];
+  const client = new WorkerBridgeClient(worker, {
+    timeoutMs: 10,
+    onProtocolError: (error) => protocolErrors.push(error),
+  });
+
+  const pending = client.sendCommand(command);
+
+  await assert.rejects(pending, (error: unknown) => {
+    return error instanceof WorkerBridgeProtocolError
+      && error.code === 'TIMEOUT'
+      && error.requestId === 'request-1'
+      && error.sequence === 1;
+  });
+  worker.respond('request-1');
+  assert.equal(protocolErrors[0]?.code, 'LATE_RESPONSE');
+});
+
+test('preserves remote error code and details while rejecting the correlated request', async () => {
+  const worker = new FakeWorker({ autoRespond: false });
+  const client = new WorkerBridgeClient(worker);
+  const pending = client.sendCommand(command);
+
+  worker.deliverResponse(createErrorEnvelope({
+    requestId: 'request-1',
+    sequence: 1,
+    error: {
+      code: 'COMMAND_REJECTED',
+      message: 'The command is not allowed in this phase.',
+      details: { phase: 'review' },
+    },
+  }));
+
+  await assert.rejects(pending, (error: unknown) => {
+    return error instanceof WorkerBridgeProtocolError
+      && error.code === 'REMOTE_ERROR'
+      && error.remoteCode === 'COMMAND_REJECTED'
+      && error.details?.phase === 'review';
+  });
+});

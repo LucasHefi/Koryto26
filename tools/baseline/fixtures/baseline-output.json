@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "project": "fixture",
+  "root": "/fixture/root",
+  "runtime": {
+    "node": "v0.0.0-fixture",
+    "platform": "fixture",
+    "arch": "fixture"
+  },
+  "gates": {
+    "build": {
+      "status": "BLOCKED",
+      "reason": "fixture: command unavailable",
+      "metrics": null
+    },
+    "test": {
+      "status": "OPEN",
+      "reason": "fixture: package test script not defined",
+      "metrics": null
+    },
+    "bundle": {
+      "status": "BLOCKED",
+      "reason": "fixture: dist directory not found",
+      "metrics": null
+    },
+    "benchmark": {
+      "status": "OPEN",
+      "reason": "fixture: engine API not found",
+      "metrics": null
+    },
+    "memory": {
+      "status": "BLOCKED",
+      "reason": "fixture: no memory metric available",
+      "metrics": null
+    }
+  }
+}

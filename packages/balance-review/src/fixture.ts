@@ -1,0 +1,161 @@
+import type { BalanceReviewEvaluation } from './index.ts'
+
+export function createSyntheticBalanceReviewFixture(): BalanceReviewEvaluation {
+  return {
+    scenarioId: 'scenario:synthetic-balance-review',
+    scenarioTitle: 'Synthetic balance review rehearsal',
+    scoreAxes: [
+      {
+        axisId: 'pacing',
+        label: 'Pacing',
+        score: 55,
+        scaleMax: 100,
+        weight: 25,
+        rationale: 'Synthetic observation only; no player telemetry or production calibration is asserted.',
+        evidenceRefs: ['fixture://balance-review/steady-path'],
+      },
+      {
+        axisId: 'agency',
+        label: 'Agency',
+        score: 62,
+        scaleMax: 100,
+        weight: 25,
+        rationale: 'Synthetic observation only; choices are represented by a replay fixture reference.',
+        evidenceRefs: ['fixture://balance-review/choice-branch'],
+      },
+      {
+        axisId: 'fairness',
+        label: 'Fairness',
+        score: 71,
+        scaleMax: 100,
+        weight: 25,
+        rationale: 'Synthetic observation only; this is not an expert or player study result.',
+        evidenceRefs: ['fixture://balance-review/resource-parity'],
+      },
+      {
+        axisId: 'challenge',
+        label: 'Challenge',
+        score: 58,
+        scaleMax: 100,
+        weight: 25,
+        rationale: 'Synthetic observation only; difficulty needs a named reviewer before approval.',
+        evidenceRefs: ['fixture://balance-review/challenge-curve'],
+      },
+    ],
+    replayFixtureRefs: [
+      {
+        fixtureId: 'fixture:balance-review/choice-branch',
+        scenarioId: 'scenario:synthetic-balance-review',
+        seed: 424242,
+        commandHash: 'sha256:synthetic-choice-branch',
+        locator: 'fixture://balance-review/choice-branch',
+        expectedOutcome: 'choice-branch remains reachable without exceeding the synthetic resource cap',
+        trust: 'synthetic-test',
+      },
+      {
+        fixtureId: 'fixture:balance-review/steady-path',
+        scenarioId: 'scenario:synthetic-balance-review',
+        seed: 424242,
+        commandHash: 'sha256:synthetic-steady-path',
+        locator: 'fixture://balance-review/steady-path',
+        expectedOutcome: 'steady path completes with deterministic event ordering',
+        trust: 'synthetic-test',
+      },
+    ],
+    balanceObservations: [
+      {
+        observationId: 'observation:challenge-spike',
+        category: 'difficulty',
+        severity: 'watch',
+        note: 'Synthetic fixture suggests a challenge spike after the second branch; inspect with a named reviewer.',
+        evidenceRefs: ['fixture://balance-review/challenge-curve'],
+      },
+      {
+        observationId: 'observation:pacing-window',
+        category: 'pacing',
+        severity: 'watch',
+        note: 'Synthetic fixture keeps the mid-scenario pacing window explicit for later review.',
+        evidenceRefs: ['fixture://balance-review/steady-path'],
+      },
+      {
+        observationId: 'observation:resource-parity',
+        category: 'economy',
+        severity: 'info',
+        note: 'Synthetic fixture records a parity check placeholder; it is not real-world calibration evidence.',
+        evidenceRefs: ['fixture://balance-review/resource-parity'],
+      },
+    ],
+    expertSignOffs: [
+      {
+        signOffId: 'signoff:balance-expert',
+        reviewerRole: 'balance reviewer',
+        reviewerId: null,
+        scope: 'score axes and balance observations',
+        status: 'OPEN',
+        statement: 'Awaiting a named expert reviewer; this synthetic fixture makes no expert-review claim.',
+      },
+      {
+        signOffId: 'signoff:save-reviewer',
+        reviewerRole: 'save migration reviewer',
+        reviewerId: null,
+        scope: 'save migration rehearsal',
+        status: 'OPEN',
+        statement: 'Awaiting a named reviewer; migration rehearsal evidence is synthetic and incomplete.',
+      },
+    ],
+    saveMigrationRehearsal: {
+      rehearsalId: 'rehearsal:save-v1-to-v2-synthetic',
+      fromSchemaVersion: 1,
+      toSchemaVersion: 2,
+      sourceSaveFixture: 'fixture://balance-review/save-v1',
+      checklist: [
+        {
+          itemId: 'read-v1-save',
+          description: 'Read a representative v1 save fixture without mutation.',
+          status: 'OPEN',
+          evidence: 'No executed rehearsal; synthetic fixture only.',
+        },
+        {
+          itemId: 'preserve-state',
+          description: 'Preserve scenario, score, inventory, and replay seed across migration.',
+          status: 'OPEN',
+          evidence: 'No executed rehearsal; synthetic fixture only.',
+        },
+        {
+          itemId: 'idempotent-rerun',
+          description: 'Rerun migration against v2 without changing the save again.',
+          status: 'OPEN',
+          evidence: 'No executed rehearsal; synthetic fixture only.',
+        },
+        {
+          itemId: 'reject-corrupt-save',
+          description: 'Reject a corrupt v1 save without hiding the last valid save.',
+          status: 'OPEN',
+          evidence: 'No executed rehearsal; synthetic fixture only.',
+        },
+      ],
+      overallStatus: 'OPEN',
+      notes: 'OPEN until a real save fixture, migration run, readback, and reviewer are supplied.',
+    },
+    approvals: [
+      {
+        approvalId: 'approval:balance-review',
+        gate: 'balance-review',
+        approverId: null,
+        status: 'OPEN',
+        rationale: 'Owner approval is not supplied by a synthetic fixture.',
+      },
+      {
+        approvalId: 'approval:save-migration',
+        gate: 'save-migration',
+        approverId: null,
+        status: 'OPEN',
+        rationale: 'Save migration approval remains OPEN until rehearsal evidence exists.',
+      },
+    ],
+    evidence: {
+      fixtureTrust: 'synthetic-test',
+      sourceBoundary: 'package-local',
+    },
+  }
+}

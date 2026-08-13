@@ -1,0 +1,14 @@
+{
+  "name": "@koryto/rng",
+  "version": "0.1.0",
+  "description": "Deterministic seeded PRNG streams for Koryto",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test test/**/*.test.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}

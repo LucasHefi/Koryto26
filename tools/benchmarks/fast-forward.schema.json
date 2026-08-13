@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://koryto26.local/schemas/fast-forward-v1.json",
+  "title": "Koryto26 fast-forward benchmark result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "benchmark",
+    "status",
+    "runtime",
+    "target",
+    "config",
+    "measurement",
+    "memory",
+    "android"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "benchmark": { "const": "fast-forward" },
+    "status": { "enum": ["PASS", "FAIL", "OPEN", "BLOCKED"] },
+    "reason": { "type": "string", "minLength": 1 },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "node", "platform", "arch", "android"],
+      "properties": {
+        "kind": { "const": "host" },
+        "node": { "type": "string", "minLength": 1 },
+        "platform": { "type": "string", "minLength": 1 },
+        "arch": { "type": "string", "minLength": 1 },
+        "android": { "$ref": "#/$defs/unavailableAndroid" }
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["adapter", "packageName", "packageVersion", "modulePath", "sourceSha256", "buildId"],
+      "properties": {
+        "adapter": { "type": "string", "minLength": 1 },
+        "packageName": { "type": "string", "minLength": 1 },
+        "packageVersion": { "type": "string", "minLength": 1 },
+        "modulePath": { "type": "string", "minLength": 1 },
+        "sourceSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "buildId": { "type": "string", "minLength": 1 }
+      }
+    },
+    "config": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seed", "iterations", "stepsPerIteration", "warmupIterations", "startDate"],
+      "properties": {
+        "seed": { "type": "integer", "minimum": 0 },
+        "iterations": { "type": "integer", "minimum": 1 },
+        "stepsPerIteration": { "type": "integer", "minimum": 1 },
+        "warmupIterations": { "type": "integer", "minimum": 0 },
+        "startDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+      }
+    },
+    "measurement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["iterations", "stepsPerIteration", "totalSteps", "elapsedMs", "stepsPerSecond", "finalStateIdentity", "deterministic"],
+      "properties": {
+        "iterations": { "type": "integer", "minimum": 1 },
+        "stepsPerIteration": { "type": "integer", "minimum": 1 },
+        "totalSteps": { "type": "integer", "minimum": 1 },
+        "elapsedMs": { "type": "number", "minimum": 0 },
+        "stepsPerSecond": { "type": ["number", "null"], "minimum": 0 },
+        "finalStateIdentity": { "type": "string", "minLength": 1 },
+        "deterministic": { "type": "boolean" }
+      }
+    },
+    "memory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["available", "heapUsedBeforeBytes", "heapUsedAfterBytes", "heapDeltaBytes", "rssBeforeBytes", "rssAfterBytes", "maxRssKb"],
+      "properties": {
+        "available": { "type": "boolean" },
+        "heapUsedBeforeBytes": { "type": ["integer", "null"], "minimum": 0 },
+        "heapUsedAfterBytes": { "type": ["integer", "null"], "minimum": 0 },
+        "heapDeltaBytes": { "type": ["integer", "null"] },
+        "rssBeforeBytes": { "type": ["integer", "null"], "minimum": 0 },
+        "rssAfterBytes": { "type": ["integer", "null"], "minimum": 0 },
+        "maxRssKb": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    },
+    "android": { "$ref": "#/$defs/unavailableAndroid" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "enum": ["OPEN", "BLOCKED"] } } },
+      "then": { "required": ["reason"] }
+    }
+  ],
+  "$defs": {
+    "unavailableAndroid": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "reason", "metrics"],
+      "properties": {
+        "status": { "const": "OPEN" },
+        "reason": { "type": "string", "minLength": 1 },
+        "metrics": { "const": null }
+      }
+    }
+  }
+}

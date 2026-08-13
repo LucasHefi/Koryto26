@@ -1,0 +1,11 @@
+{
+  "name": "koryto26",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@9.15.9",
+  "scripts": {
+    "build": "corepack pnpm --filter @koryto26/game build",
+    "test": "corepack pnpm --filter @koryto26/game test",
+    "typecheck": "corepack pnpm --filter @koryto26/game typecheck"
+  }
+}

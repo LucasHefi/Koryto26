@@ -1,0 +1,42 @@
+export * from './ports.ts'
+export { createApplicationIntegration } from './integration.ts'
+export {
+  createCommandEnvelope,
+  createEngineWorkerTransport,
+  createInitialWorkerRequest,
+} from './engine-worker.ts'
+export { composeVerticalSlice } from './composition.ts'
+export { createApp } from './vertical-slice.ts'
+export type {
+  PwaPort,
+  SavePort,
+  ScenarioDataPort,
+  SchedulerPort,
+  VerticalSlice,
+  VerticalSliceDependencies,
+} from './composition.ts'
+export type {
+  AppBriefingInput,
+  AppCommand,
+  AppDispatchResult,
+  AppErrorCode,
+  AppOptions,
+  AppPhase,
+  AppProjection,
+  ApplicationAdapter,
+  ElectionWinner,
+  HistoricalDataProjection,
+  HistoricalPackInput,
+  ImplementationProjection,
+  LegislationProjection,
+  MediaProjectionItem,
+  NegotiationOutcome,
+  NegotiationProjection,
+  OfferProjection,
+  PollProjectionItem,
+} from './vertical-slice.ts'
+export {
+  AppIntegrationError,
+  APP_INTEGRATION_SCHEMA_VERSION,
+  IMPLEMENTATION_LAG_DAYS,
+} from './vertical-slice.ts'

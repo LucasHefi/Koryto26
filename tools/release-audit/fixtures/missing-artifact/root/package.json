@@ -1,0 +1,6 @@
+{
+  "name": "fixture-app",
+  "version": "1.2.3",
+  "packageManager": "pnpm@9.15.9",
+  "scripts": {"build": "vite build", "test": "node --test"}
+}

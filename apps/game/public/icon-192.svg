@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" role="img" aria-labelledby="title">
+  <title id="title">Koryto 26</title>
+  <rect width="192" height="192" rx="40" fill="#10231d"/>
+  <path d="M49 43h22v54c0 16 8 25 25 25s25-9 25-25V43h22v55c0 29-17 47-47 47S49 127 49 98V43Z" fill="#f0c674"/>
+  <circle cx="73" cy="70" r="8" fill="#10231d"/>
+  <circle cx="119" cy="70" r="8" fill="#10231d"/>
+</svg>

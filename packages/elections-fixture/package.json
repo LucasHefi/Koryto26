@@ -1,0 +1,14 @@
+{
+  "name": "@koryto26/elections-fixture",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Typed, provenance-bound synthetic election ScenarioPack fixtures",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test test/election-fixture.test.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "seed": 38,
+  "initialState": {
+    "seed": 38,
+    "score": 10,
+    "turn": 0
+  },
+  "commands": [
+    {
+      "type": "add-score",
+      "amount": 5
+    },
+    {
+      "type": "multiply-score",
+      "factor": 2
+    },
+    {
+      "type": "add-score",
+      "amount": -3
+    }
+  ],
+  "checkpoints": [
+    {
+      "afterCommand": 0,
+      "state": {
+        "seed": 38,
+        "score": 10,
+        "turn": 0
+      },
+      "stateHash": "sha256:f21885e89398c552ffbf8b388b9598f46e16409efe2ad5a56fd440ed05fb1a21"
+    },
+    {
+      "afterCommand": 1,
+      "state": {
+        "seed": 38,
+        "score": 15,
+        "turn": 1
+      },
+      "stateHash": "sha256:476a869d45d7cc3632d257f57fbd2aa7c2a4570f58f091533480a6148a90c28c"
+    },
+    {
+      "afterCommand": 2,
+      "state": {
+        "seed": 38,
+        "score": 30,
+        "turn": 2
+      },
+      "stateHash": "sha256:480a9dc363aa8d59a6b71fc1d5b44aadbed7787c3b631057f92b2bf794e99f9b"
+    },
+    {
+      "afterCommand": 3,
+      "state": {
+        "seed": 38,
+        "score": 27,
+        "turn": 3
+      },
+      "stateHash": "sha256:2675a2c6438ef7e2abb2a02b0713edb74a6c3b241bfd4b641ba0fbb92654cc42"
+    }
+  ],
+  "finalStateHash": "sha256:2675a2c6438ef7e2abb2a02b0713edb74a6c3b241bfd4b641ba0fbb92654cc42",
+  "expectedFinalState": {
+    "seed": 38,
+    "score": 27,
+    "turn": 3
+  }
+}

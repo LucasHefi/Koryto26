@@ -1,0 +1,46 @@
+name: Quality gates
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Package quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Enable the pinned package manager
+        run: corepack enable
+
+      - name: Install workspace dependencies without changing the checkout
+        run: corepack pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Install package-local gate tools outside the checkout
+        env:
+          CI_TOOLS_DIR: ${{ runner.temp }}/koryto26-ci-tools
+        run: |
+          mkdir -p "$CI_TOOLS_DIR"
+          corepack pnpm add --dir "$CI_TOOLS_DIR" --ignore-scripts --save-dev \
+            typescript@5.9.3 vitest@4.1.0
+          echo "$CI_TOOLS_DIR/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - name: Run fail-closed quality gates
+        run: ./tools/ci/check-quality.mjs
