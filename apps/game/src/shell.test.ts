@@ -103,13 +103,13 @@ test('worker-backed agenda action advances through app-integration before UI can
 
   assert.equal(await runtime.openAgenda(), true)
   const request = runtime.receivedRequests()[0] as { readonly command: { readonly type: string; readonly payload: Record<string, unknown> } }
-  assert.equal(request.command.type, 'advance')
-  assert.deepEqual(request.command.payload, { unit: 'day', amount: 1 })
+  assert.equal(request.command.type, 'open-agenda')
+  assert.deepEqual(request.command.payload, {})
 
   const snapshot = runtime.getState()
   assert.equal(snapshot.status, 'ready')
   if (snapshot.status === 'ready') {
-    assert.equal(snapshot.date, '2026-04-02')
+    assert.equal(snapshot.date, '2026-04-01')
     assert.match(snapshot.stateHash, /^fnv1a64:/)
     assert.equal('seed' in snapshot, false)
     assert.equal('treasury' in snapshot, false)
@@ -164,7 +164,7 @@ test('error and empty paths remain explicit instead of silently falling back', (
   assert.match(mainSource, /onContinue=\{startBriefing\}/)
   assert.match(runtimeSource, /createEngineWorkerTransport/)
   assert.match(runtimeSource, /createApplicationIntegration/)
-  assert.match(runtimeSource, /advance-requested/)
+  assert.match(runtimeSource, /open-agenda-requested/)
   assert.doesNotMatch(runtimeSource, /setTimeout/)
   assert.match(mainSource, /function LoadingState\(\)/)
   assert.match(mainSource, /aria-busy="true"/)

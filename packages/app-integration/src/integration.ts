@@ -5,6 +5,7 @@ import {
 import {
   createCommandEnvelope,
 } from './engine-worker.ts'
+import { createOpenAgendaCommand } from '../../worker-bridge/src/protocol.ts'
 import type {
   AppAction,
   ApplicationDispatchResult,
@@ -113,17 +114,18 @@ export function createApplicationIntegration(
 }
 
 function readyResult(response: AppViewResponse) {
+  const viewModel = Object.freeze({ ...response.viewModel })
   const state: Extract<ApplicationState, { readonly status: 'ready' }> = {
     status: 'ready',
     sequence: response.sequence,
     stateHash: response.stateHash,
-    viewModel: response.viewModel,
+    viewModel,
   }
   return {
     requestId: response.requestId,
     sequence: response.sequence,
     stateHash: response.stateHash,
-    viewModel: response.viewModel,
+    viewModel,
     state,
   }
 }
@@ -133,6 +135,7 @@ function errorState(error: ApplicationError): Extract<ApplicationState, { readon
 }
 
 function validateAction(action: AppAction): ApplicationError | undefined {
+  if (action.type === 'open-agenda-requested') return undefined
   if (action.type === 'advance-requested') {
     if (!Number.isSafeInteger(action.amount) || action.amount <= 0) {
       return { code: 'INVALID_COMMAND', message: 'Advance amount must be a positive safe integer.' }
@@ -161,6 +164,13 @@ function toWorkerCommand(
   expectedSequence: number,
 ) {
   switch (action.type) {
+    case 'open-agenda-requested':
+      return createOpenAgendaCommand({
+        commandId,
+        idempotencyKey: commandId,
+        issuedAt,
+        expectedSequence,
+      })
     case 'advance-requested':
       return createCommandEnvelope({
         commandId,

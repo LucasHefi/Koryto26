@@ -63,12 +63,16 @@ export function createWorkerBackedRuntime(options: WorkerBackedRuntimeOptions = 
       }
 
       publish({ status: 'dispatching' })
-      const result = await application.dispatchAction({ type: 'advance-requested', unit: 'day', amount: 1 })
+      const result = await application.dispatchAction({ type: 'open-agenda-requested' })
       if (result.ok === false) {
         publish({ status: 'error', code: result.error.code, message: result.error.message })
         return false
       }
 
+      if (result.value.viewModel.phase !== 'agenda') {
+        publish({ status: 'error', code: 'REMOTE_ERROR', message: 'Worker did not confirm agenda phase.' })
+        return false
+      }
       publish({
         status: 'ready',
         stateHash: result.value.stateHash,

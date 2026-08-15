@@ -7,6 +7,7 @@ import {
   createEngineCommand,
   createEngineCommandRequest,
   createErrorEnvelope,
+  createOpenAgendaCommand,
   createViewModelEnvelope,
   parseWorkerBridgeRequest,
   parseWorkerBridgeResponse,
@@ -68,6 +69,18 @@ test('rejects invalid protocol versions and malformed messages without throwing'
   assert.equal(responseResult.ok, false);
   if (requestResult.ok === false) assert.equal(requestResult.error.code, 'UNSUPPORTED_VERSION');
   if (responseResult.ok === false) assert.equal(responseResult.error.code, 'INVALID_MESSAGE');
+});
+
+test('validates the open-agenda intent payload at the protocol boundary', () => {
+  const intent = createOpenAgendaCommand({
+    commandId: 'agenda-1',
+    idempotencyKey: 'agenda-1',
+    issuedAt: '2026-08-13T00:00:00.000Z',
+    expectedSequence: 0,
+  });
+  assert.equal(parseWorkerBridgeRequest(makeRequest(intent)).ok, true);
+  assert.equal(parseWorkerBridgeRequest(makeRequest({ ...intent, payload: { unexpected: true } })).ok, false);
+  assert.equal(parseWorkerBridgeRequest(makeRequest({ ...intent, payload: 'bad' } as unknown as EngineCommand)).ok, false);
 });
 
 test('rejects an out-of-order response and then accepts the next expected snapshot', async () => {

@@ -16,16 +16,23 @@ export type Result<T, E> = { readonly ok: true; readonly value: T } | { readonly
 const ok = <T>(value: T): Result<T, never> => ({ ok: true, value });
 const fail = (error: ProtocolValidationError): Result<never, ProtocolValidationError> => ({ ok: false, error });
 
-export interface EngineCommand {
+interface EngineCommandFields {
   readonly schemaVersion: 1;
   readonly kind: 'EngineCommand';
   readonly commandId: string;
   readonly idempotencyKey: string;
   readonly issuedAt: string;
   readonly expectedSequence: number;
-  readonly type: string;
-  readonly payload: JsonObject;
 }
+
+/** Typed intent for the first political phase boundary. */
+export interface OpenAgendaIntent {
+  readonly type: 'open-agenda';
+}
+
+export type OpenAgendaCommand = EngineCommandFields & OpenAgendaIntent & { readonly payload: Record<string, never> };
+export type GenericEngineCommand = EngineCommandFields & { readonly type: string; readonly payload: JsonObject };
+export type EngineCommand = OpenAgendaCommand | GenericEngineCommand;
 
 export type EngineCommandInput = Omit<EngineCommand, 'schemaVersion' | 'kind'>;
 
@@ -198,6 +205,9 @@ export function parseEngineCommand(input: unknown): Result<EngineCommand, Protoc
   if (type.ok === false) return type;
   const payload = validateJsonObject(input.payload, '$.command.payload');
   if (payload.ok === false) return payload;
+  if (type.value === 'open-agenda' && Object.keys(payload.value).length !== 0) {
+    return fail(validationError('open-agenda payload must be an empty object.', '$.command.payload'));
+  }
   return ok({
     schemaVersion: 1,
     kind: 'EngineCommand',
@@ -284,6 +294,10 @@ function parseErrorRecord(record: Record<string, unknown>): Result<ErrorEnvelope
 
 export function createEngineCommand(input: EngineCommandInput): EngineCommand {
   return { schemaVersion: 1, kind: 'EngineCommand', ...input };
+}
+
+export function createOpenAgendaCommand(input: Omit<EngineCommandInput, 'type' | 'payload'>): OpenAgendaCommand {
+  return { schemaVersion: 1, kind: 'EngineCommand', ...input, type: 'open-agenda', payload: {} };
 }
 
 export function createEngineCommandRequest(input: EngineCommandRequestInput): EngineCommandRequest {
