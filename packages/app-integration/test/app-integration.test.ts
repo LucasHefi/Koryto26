@@ -91,6 +91,111 @@ test('maps the typed open-agenda intent and returns the verified phase', async (
   if (result.ok) assert.equal(result.value.viewModel.phase, 'agenda')
 })
 
+test('maps a valid legislation action through the active worker path into a narrow frozen projection', async () => {
+  const worker = runtime()
+  const responses: unknown[] = []
+  worker.subscribe((message) => responses.push(message))
+  const app = createApplicationIntegration({ transport: worker })
+  assert.equal((await app.dispatchAction({ type: 'open-agenda-requested' })).ok, true)
+  assert.equal((await app.dispatchAction({ type: 'open-negotiation-requested' })).ok, true)
+
+  const result = await app.dispatchAction({
+    type: 'propose-legislation-requested',
+    proposalId: 'law-1',
+    title: 'Public services act',
+    kind: 'ordinary',
+    institution: 'Ministry of Synthetic Services',
+    resources: 100,
+    implementationLagDays: 3,
+  })
+
+  assert.equal(result.ok, true)
+  assert.equal(worker.receivedRequests().at(-1)?.command.type, 'propose-legislation')
+  const request = worker.receivedRequests().at(-1)
+  if (request?.command.type === 'propose-legislation') {
+    assert.deepEqual(request.command.payload, {
+      proposalId: 'law-1',
+      title: 'Public services act',
+      kind: 'ordinary',
+      institution: 'Ministry of Synthetic Services',
+      resources: 100,
+      implementationLagDays: 3,
+    })
+  }
+  if (!result.ok) return
+  const view = result.value.viewModel as unknown as Record<string, unknown>
+  const workerView = (responses.at(-1) as { readonly viewModel: ApplicationViewModel }).viewModel
+  const legislation = view.legislation as Record<string, unknown>
+  const events = legislation.events as readonly Record<string, unknown>[]
+  const implementation = legislation.implementation as Record<string, unknown>
+  const workerLegislation = workerView.legislation
+  if (workerLegislation === undefined) throw new Error('Expected worker legislation projection.')
+  assert.equal(view.phase, 'implementation')
+  assert.equal('negotiation' in view, false)
+  assert.deepEqual(Object.keys(view).sort(), ['date', 'dayIndex', 'legislation', 'month', 'paused', 'phase', 'scenario', 'treasury', 'year'])
+  assert.deepEqual(Object.keys(legislation).sort(), ['events', 'implementation', 'kind', 'proposalId', 'title'])
+  assert.deepEqual(Object.keys(implementation).sort(), ['approvedOn', 'dueDate', 'institution', 'lagDays', 'resources', 'status'])
+  assert.equal('seed' in view, false)
+  assert.equal('procedure' in legislation, false)
+  assert.equal('budgetCycle' in legislation, false)
+  assert.equal('issuedDayIndex' in implementation, false)
+  assert.equal(Object.isFrozen(view), true)
+  assert.equal(Object.isFrozen(legislation), true)
+  assert.equal(Object.isFrozen(events), true)
+  assert.equal(Object.isFrozen(events[0]), true)
+  assert.equal(Object.isFrozen(implementation), true)
+  assert.equal(Object.isFrozen(workerView), true)
+  assert.equal(Object.isFrozen(workerLegislation), true)
+  assert.equal(Object.isFrozen(workerLegislation.events), true)
+  assert.equal(Object.isFrozen(workerLegislation.events[0]), true)
+  assert.equal(Object.isFrozen(workerLegislation.implementation), true)
+})
+
+test('rejects malformed legislation actions without throwing, requesting, or mutating', async () => {
+  const valid = {
+    type: 'propose-legislation-requested',
+    proposalId: 'law-1',
+    title: 'Public services act',
+    kind: 'ordinary',
+    institution: 'Ministry of Synthetic Services',
+    resources: 100,
+    implementationLagDays: 3,
+  }
+  const inherited = Object.create({ proposalId: 'law-1' }) as Record<string, unknown>
+  Object.assign(inherited, { ...valid, proposalId: undefined })
+  delete inherited.proposalId
+  const symbolExtra = { ...valid } as Record<string | symbol, unknown>
+  symbolExtra[Symbol('unexpected')] = true
+  const cyclic = { ...valid } as Record<string, unknown>
+  cyclic.extra = cyclic
+  const accessor = { ...valid }
+  Object.defineProperty(accessor, 'title', { configurable: true, get: () => 'Public services act' })
+  const malformed: readonly unknown[] = [
+    { ...valid, proposalId: undefined },
+    { ...valid, title: null },
+    { ...valid, resources: 42.5 },
+    { ...valid, implementationLagDays: '3' },
+    { ...valid, title: '   ' },
+    { ...valid, type: 'unknown-action' },
+    inherited,
+    symbolExtra,
+    cyclic,
+    accessor,
+  ]
+
+  for (const action of malformed) {
+    const worker = runtime()
+    const app = createApplicationIntegration({ transport: worker })
+    const result = await app.dispatchAction(action as AppAction)
+    assert.equal(result.ok, false)
+    if (!result.ok) {
+      assert.equal(result.error.code, 'INVALID_COMMAND')
+      assert.equal(result.state.sequence, 0)
+    }
+    assert.deepEqual(worker.receivedRequests(), [])
+  }
+})
+
 test('rejects malformed worker envelopes without throwing or mutating engine state', () => {
   const worker = runtime()
   const responses: unknown[] = []
@@ -101,6 +206,60 @@ test('rejects malformed worker envelopes without throwing or mutating engine sta
   assert.equal(responses.length, 2)
   assert.deepEqual(responses.map((response) => (response as { kind: string; requestId: string; sequence: number }).kind), ['ErrorEnvelope', 'ErrorEnvelope'])
   assert.deepEqual(worker.receivedRequests(), [])
+})
+
+test('keeps accessor-backed and proxy malformed messages on a stable error path without invoking getters or mutating the ledger', () => {
+  const worker = runtime()
+  const responses: unknown[] = []
+  worker.subscribe((message) => responses.push(message))
+
+  const accessorMessage = Object.create(null) as Record<string, unknown>
+  Object.defineProperties(accessorMessage, {
+    requestId: {
+      configurable: true,
+      enumerable: true,
+      get() { throw new Error('requestId-getter-hit') },
+    },
+    sequence: { configurable: true, enumerable: true, value: 9 },
+  })
+
+  let proxyGetHits = 0
+  const proxyTarget = Object.create(null) as Record<string, unknown>
+  Object.defineProperties(proxyTarget, {
+    requestId: { configurable: true, enumerable: true, value: 'proxy-request' },
+    sequence: { configurable: true, enumerable: true, value: 7 },
+  })
+  const proxyMessage = new Proxy(proxyTarget, {
+    get() {
+      proxyGetHits += 1
+      throw new Error('get-hit')
+    },
+  })
+
+  assertDoesNotThrow(() => worker.postMessage(accessorMessage as never))
+  assertDoesNotThrow(() => worker.postMessage(proxyMessage as never))
+
+  assert.equal(proxyGetHits, 0)
+  assert.deepEqual(worker.receivedRequests(), [])
+  assert.deepEqual(responses.map((response) => {
+    const envelope = response as {
+      readonly kind: string
+      readonly protocolVersion: number
+      readonly requestId: string
+      readonly sequence: number
+      readonly error: { readonly code: string }
+    }
+    return {
+      kind: envelope.kind,
+      protocolVersion: envelope.protocolVersion,
+      requestId: envelope.requestId,
+      sequence: envelope.sequence,
+      code: envelope.error.code,
+    }
+  }), [
+    { kind: 'ErrorEnvelope', protocolVersion: 1, requestId: 'invalid-request', sequence: 9, code: 'INVALID_MESSAGE' },
+    { kind: 'ErrorEnvelope', protocolVersion: 1, requestId: 'proxy-request', sequence: 7, code: 'INVALID_MESSAGE' },
+  ])
 })
 
 test('rejects malformed wire negotiation input without advancing worker ledger', () => {
@@ -269,6 +428,24 @@ test('accepts a valid null-prototype application action', async () => {
   assert.equal(worker.receivedRequests().length, 1)
 })
 
+test('rejects a custom-prototype application action before active dispatch', async () => {
+  const worker = runtime()
+  const app = createApplicationIntegration({ transport: worker })
+  const action = Object.create({ inherited: true }) as { type: 'open-agenda-requested' }
+  action.type = 'open-agenda-requested'
+
+  const result = await app.dispatchAction(action)
+
+  assert.equal(result.ok, false)
+  if (!result.ok) {
+    assert.equal(result.error.code, 'INVALID_COMMAND')
+    assert.equal(result.state.status, 'error')
+    assert.equal(result.state.sequence, 0)
+  }
+  assert.equal(app.getState().status, 'error')
+  assert.equal(worker.receivedRequests().length, 0)
+})
+
 test('does not leak canonical worker state through the view-model or application state', async () => {
   const app = createApplicationIntegration({ transport: runtime() })
 
@@ -370,6 +547,12 @@ function assertMutationThrows(action: () => void): void {
   let threw = false
   try { action() } catch { threw = true }
   assert.equal(threw, true)
+}
+
+function assertDoesNotThrow(action: () => void): void {
+  let threw = false
+  try { action() } catch { threw = true }
+  assert.equal(threw, false)
 }
 
 function verticalApp() {

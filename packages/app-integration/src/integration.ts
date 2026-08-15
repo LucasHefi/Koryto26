@@ -145,6 +145,12 @@ function errorState(error: ApplicationError): Extract<ApplicationState, { readon
 
 function isApplicationActionShape(action: unknown): action is AppAction {
   if (action === null || typeof action !== 'object' || Array.isArray(action)) return false
+  try {
+    const prototype = Object.getPrototypeOf(action)
+    if (prototype !== Object.prototype && prototype !== null) return false
+  } catch {
+    return false
+  }
   return typeof readOwnDataValue(action, 'type') === 'string'
 }
 
@@ -171,6 +177,27 @@ function validateAction(action: AppAction): ApplicationError | undefined {
       return isNonEmptyString(readOwnDataValue(action, 'offerId'))
         ? undefined
         : invalidAction('offerId must be non-empty.')
+    case 'propose-legislation-requested': {
+      if (!hasExactOwnKeys(action, ['type', 'proposalId', 'title', 'kind', 'institution', 'resources', 'implementationLagDays'])) return invalidAction('Invalid propose-legislation action.')
+      const proposalId = readOwnDataValue(action, 'proposalId')
+      const title = readOwnDataValue(action, 'title')
+      const kind = readOwnDataValue(action, 'kind')
+      const institution = readOwnDataValue(action, 'institution')
+      const resources = readOwnDataValue(action, 'resources')
+      const implementationLagDays = readOwnDataValue(action, 'implementationLagDays')
+      return isNonEmptyString(proposalId)
+        && isNonEmptyString(title)
+        && (kind === 'ordinary' || kind === 'budget')
+        && isNonEmptyString(institution)
+        && typeof resources === 'number'
+        && Number.isSafeInteger(resources)
+        && resources >= 0
+        && typeof implementationLagDays === 'number'
+        && Number.isSafeInteger(implementationLagDays)
+        && implementationLagDays > 0
+        ? undefined
+        : invalidAction('Legislation proposal fields are malformed.')
+    }
     case 'advance-requested': {
       if (!hasExactOwnKeys(action, ['type', 'unit', 'amount'])) return invalidAction('Invalid advance action.')
       const unit = readOwnDataValue(action, 'unit')
@@ -248,6 +275,22 @@ function toWorkerCommand(
       return createCommandEnvelope({ commandId, idempotencyKey: commandId, issuedAt, expectedSequence, type: 'make-offer', payload: { offerId: action.offerId, actorId: action.actorId, subject: action.subject, expiresOn: action.expiresOn } })
     case 'respond-to-offer-requested':
       return createCommandEnvelope({ commandId, idempotencyKey: commandId, issuedAt, expectedSequence, type: 'respond-to-offer', payload: { offerId: action.offerId } })
+    case 'propose-legislation-requested':
+      return createCommandEnvelope({
+        commandId,
+        idempotencyKey: commandId,
+        issuedAt,
+        expectedSequence,
+        type: 'propose-legislation',
+        payload: {
+          proposalId: action.proposalId,
+          title: action.title,
+          kind: action.kind,
+          institution: action.institution,
+          resources: action.resources,
+          implementationLagDays: action.implementationLagDays,
+        },
+      })
     case 'advance-requested':
       return createCommandEnvelope({
         commandId,

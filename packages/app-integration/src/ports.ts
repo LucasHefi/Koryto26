@@ -1,4 +1,6 @@
 import type { EngineCommand, EngineCommandRequest } from '../../worker-bridge/src/protocol.ts'
+import type { JsonObject } from '../../worker-bridge/src/protocol.ts'
+import type { LegislationKind, LegislationPhase, LegislationPipelineEvent, MajorityKind } from '../../legislation/src/index.ts'
 import type { WorkerBridgeTransport } from '../../worker-bridge/src/transport.ts'
 
 export type AppAction =
@@ -6,6 +8,15 @@ export type AppAction =
   | { readonly type: 'open-negotiation-requested' }
   | { readonly type: 'make-offer-requested'; readonly offerId: string; readonly actorId: string; readonly subject: string; readonly expiresOn: string }
   | { readonly type: 'respond-to-offer-requested'; readonly offerId: string }
+  | {
+      readonly type: 'propose-legislation-requested'
+      readonly proposalId: string
+      readonly title: string
+      readonly kind: LegislationKind
+      readonly institution: string
+      readonly resources: number
+      readonly implementationLagDays: number
+    }
   | { readonly type: 'advance-requested'; readonly unit: 'day' | 'month'; readonly amount: number }
   | { readonly type: 'treasury-adjustment-requested'; readonly delta: number }
   | { readonly type: 'pause-requested'; readonly paused: boolean }
@@ -24,6 +35,35 @@ export type ApplicationNegotiationProjection = Readonly<{
   readonly resolution?: Readonly<{ readonly offerId: string; readonly outcome: Exclude<ApplicationNegotiationProjection['status'], 'idle' | 'open' | 'offered'>; readonly reason: string; readonly supportEffect: number }>
 }>
 
+export type ApplicationLegislationEvent = JsonObject & Readonly<{
+  readonly sequence: number
+  readonly type: LegislationPipelineEvent['type']
+  readonly proposalId: string
+  readonly title: string
+  readonly kind: LegislationKind
+  readonly phase: LegislationPhase | 'enacted'
+  readonly rulePackId: string
+  readonly majority?: MajorityKind
+}>
+
+export type ApplicationLegislationProjection = Readonly<{
+  readonly proposalId: string
+  readonly title: string
+  readonly kind: LegislationKind
+  readonly events: readonly ApplicationLegislationEvent[]
+  readonly implementation: Readonly<{
+    readonly institution: string
+    readonly resources: number
+    readonly approvedOn: string
+    readonly dueDate: string
+    readonly lagDays: number
+    readonly status: 'planned' | 'in_progress' | 'delayed' | 'partial' | 'complete' | 'blocked'
+    readonly effectiveOn?: string
+    readonly reason?: string
+    readonly uncertainty?: Readonly<{ readonly kind: 'synthetic-bounded'; readonly minDays: number; readonly maxDays: number }>
+  }>
+}>
+
 export type ApplicationViewModel = Readonly<{
   readonly date: string
   readonly dayIndex: number
@@ -31,9 +71,10 @@ export type ApplicationViewModel = Readonly<{
   readonly year: number
   readonly paused: boolean
   readonly treasury: number
-  readonly phase: 'briefing' | 'agenda' | 'negotiation'
+  readonly phase: 'briefing' | 'agenda' | 'negotiation' | 'implementation'
   readonly scenario?: ApplicationScenarioProjection
   readonly negotiation?: ApplicationNegotiationProjection
+  readonly legislation?: ApplicationLegislationProjection
 }>
 
 export type ApplicationErrorCode = 'INVALID_COMMAND' | 'BRIDGE_PROTOCOL' | 'REMOTE_ERROR' | 'APPLICATION_CLOSED'

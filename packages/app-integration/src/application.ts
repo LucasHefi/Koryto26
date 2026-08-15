@@ -25,6 +25,22 @@ function mapAction(action: AppAction, commandId: string, expectedSequence: numbe
       return createCommandEnvelope({ commandId, idempotencyKey: commandId, issuedAt, expectedSequence, type: 'make-offer', payload: { offerId: action.offerId, actorId: action.actorId, subject: action.subject, expiresOn: action.expiresOn } })
     case 'respond-to-offer-requested':
       return createCommandEnvelope({ commandId, idempotencyKey: commandId, issuedAt, expectedSequence, type: 'respond-to-offer', payload: { offerId: action.offerId } })
+    case 'propose-legislation-requested':
+      return createCommandEnvelope({
+        commandId,
+        idempotencyKey: commandId,
+        issuedAt,
+        expectedSequence,
+        type: 'propose-legislation',
+        payload: {
+          proposalId: action.proposalId,
+          title: action.title,
+          kind: action.kind,
+          institution: action.institution,
+          resources: action.resources,
+          implementationLagDays: action.implementationLagDays,
+        },
+      })
   }
   return action as never
 }
