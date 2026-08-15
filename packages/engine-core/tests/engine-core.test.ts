@@ -103,6 +103,42 @@ describe('engine-core walking skeleton', () => {
       year: 2025,
       paused: false,
       treasury: 0,
+      phase: 'briefing',
+    });
+  });
+
+  it('opens agenda exactly once without changing seed or date invariants', () => {
+    const initial = createInitialState(99, '2025-06-15');
+    const result = applyCommand(initial, { type: 'open-agenda' });
+    expect(result).toEqual({ accepted: true, state: { ...initial, phase: 'agenda' }, errors: [] });
+    expect(result.state.seed).toBe(initial.seed);
+    expect(result.state.date).toBe(initial.date);
+    const repeated = applyCommand(result.state, { type: 'open-agenda' });
+    expect(repeated.accepted).toBe(false);
+    expect(repeated.state).toEqual(result.state);
+    expect(repeated.errors).toEqual(['INVALID_PHASE_TRANSITION: open-agenda requires briefing phase']);
+  });
+
+  it('rejects malformed open-agenda commands without mutating state', () => {
+    const initial = createInitialState(99, '2025-06-15');
+    for (const command of [
+      { type: 'open-agenda', payload: { unexpected: true } },
+      { type: 'open-agenda', payload: 'bad' },
+      { type: 'open-agenda', extra: true },
+    ] as const) {
+      const result = applyCommand(initial, command as never);
+      expect(result.accepted).toBe(false);
+      expect(result.state).toEqual(initial);
+    }
+  });
+
+  it('keeps snapshots and view models deterministic across the phase boundary', () => {
+    const first = applyCommand(createInitialState(7), { type: 'open-agenda' });
+    const second = applyCommand(createInitialState(7), { type: 'open-agenda' });
+    expect(createSnapshot(first.state)).toEqual(createSnapshot(second.state));
+    expect(toViewModel(first.state)).toEqual({
+      date: '2025-01-01', dayIndex: 0, month: 1, year: 2025,
+      paused: false, treasury: 0, phase: 'agenda',
     });
   });
 });

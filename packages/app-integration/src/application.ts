@@ -18,6 +18,7 @@ function mapAction(action: AppAction, commandId: string, expectedSequence: numbe
       if (typeof action.paused !== 'boolean') throw new Error('pause-requested.paused must be boolean.')
       return createCommandEnvelope({ commandId, idempotencyKey: commandId, issuedAt, expectedSequence, type: 'set-paused', payload: { paused: action.paused } })
   }
+  throw new Error('Unsupported application action.')
 }
 function mapBridgeError(error: unknown, command: EngineCommand): ApplicationError {
   if (error instanceof WorkerBridgeProtocolError) return { code: error.code === 'REMOTE_ERROR' ? 'REMOTE_ERROR' : 'BRIDGE_PROTOCOL', message: error.message, commandId: command.commandId }

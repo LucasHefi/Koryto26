@@ -2,6 +2,7 @@ import type { EngineCommand, EngineCommandRequest } from '../../worker-bridge/sr
 import type { WorkerBridgeTransport } from '../../worker-bridge/src/transport.ts'
 
 export type AppAction =
+  | { readonly type: 'open-agenda-requested' }
   | { readonly type: 'advance-requested'; readonly unit: 'day' | 'month'; readonly amount: number }
   | { readonly type: 'treasury-adjustment-requested'; readonly delta: number }
   | { readonly type: 'pause-requested'; readonly paused: boolean }
@@ -13,6 +14,7 @@ export type ApplicationViewModel = Readonly<{
   readonly year: number
   readonly paused: boolean
   readonly treasury: number
+  readonly phase: 'briefing' | 'agenda'
 }>
 
 export type ApplicationErrorCode = 'INVALID_COMMAND' | 'BRIDGE_PROTOCOL' | 'REMOTE_ERROR' | 'APPLICATION_CLOSED'

@@ -1,10 +1,12 @@
 import type { ISODate } from '@koryto26/shared';
 
-export const ENGINE_SCHEMA_VERSION = 1 as const;
+// The phase field is part of canonical state and therefore changes snapshot identity.
+export const ENGINE_SCHEMA_VERSION = 2 as const;
 
 export type DateString = ISODate;
 
 export type ScheduleUnit = 'day' | 'month';
+export type EnginePhase = 'briefing' | 'agenda';
 
 export interface ScheduleDuration {
   readonly unit: ScheduleUnit;
@@ -18,6 +20,7 @@ export interface CanonicalState {
   readonly dayIndex: number;
   readonly paused: boolean;
   readonly treasury: number;
+  readonly phase: EnginePhase;
 }
 
 export type EngineCommand =
@@ -33,6 +36,9 @@ export type EngineCommand =
   | {
       readonly type: 'set-paused';
       readonly paused: boolean;
+    }
+  | {
+      readonly type: 'open-agenda';
     };
 
 export interface CommandApplication {
@@ -60,6 +66,7 @@ export interface EngineViewModel {
   readonly year: number;
   readonly paused: boolean;
   readonly treasury: number;
+  readonly phase: EnginePhase;
 }
 
 export interface Scheduler {
@@ -89,6 +96,7 @@ export function createInitialState(
     dayIndex: 0,
     paused: false,
     treasury: 0,
+    phase: 'briefing',
   };
   const report = validateInvariants(state);
   if (!report.valid) {
@@ -151,6 +159,12 @@ export function applyCommand(
       case 'set-paused':
         nextState = { ...state, paused: command.paused };
         break;
+      case 'open-agenda':
+        if (state.phase !== 'briefing') {
+          return { accepted: false, state, errors: ['INVALID_PHASE_TRANSITION: open-agenda requires briefing phase'] };
+        }
+        nextState = { ...state, phase: 'agenda' };
+        break;
     }
 
     const nextErrors = validateInvariants(nextState);
@@ -176,6 +190,7 @@ export function createSnapshot(state: CanonicalState): EngineSnapshot {
     dayIndex: state.dayIndex,
     paused: state.paused,
     treasury: state.treasury,
+    phase: state.phase,
   };
   const hashInput = JSON.stringify(canonicalState);
   return {
@@ -199,6 +214,7 @@ export function toViewModel(state: CanonicalState): EngineViewModel {
     year,
     paused: state.paused,
     treasury: state.treasury,
+    phase: state.phase,
   };
 }
 
@@ -225,6 +241,9 @@ export function validateInvariants(state: CanonicalState): InvariantReport {
   if (!Number.isSafeInteger(state.treasury)) {
     errors.push('treasury must be a safe integer');
   }
+  if (state.phase !== 'briefing' && state.phase !== 'agenda') {
+    errors.push('phase must be briefing or agenda');
+  }
   return { valid: errors.length === 0, errors };
 }
 
@@ -234,18 +253,25 @@ function validateCommand(command: EngineCommand): string[] {
   }
   switch (command.type) {
     case 'advance':
+      if (!hasExactKeys(command, ['type', 'unit', 'amount'])) return ['advance command has unexpected fields'];
       return validateStateAndDuration(
         createInitialState(0),
         command as ScheduleDuration,
       );
     case 'adjust-treasury':
+      if (!hasExactKeys(command, ['type', 'delta'])) return ['adjust-treasury command has unexpected fields'];
       return Number.isSafeInteger(command.delta)
         ? []
         : ['adjust-treasury.delta must be a safe integer'];
     case 'set-paused':
+      if (!hasExactKeys(command, ['type', 'paused'])) return ['set-paused command has unexpected fields'];
       return typeof command.paused === 'boolean'
         ? []
         : ['set-paused.paused must be boolean'];
+    case 'open-agenda':
+      return hasExactKeys(command, ['type'])
+        ? []
+        : ['open-agenda command must not contain a payload or additional fields'];
     default: {
       const unsupported = command as unknown as { readonly type: string };
       return [`unsupported command type: ${unsupported.type}`];
@@ -272,6 +298,11 @@ function validateStateAndDuration(
 
 function isRecord(value: unknown): value is Record<string, never> {
   return typeof value === 'object' && value !== null;
+}
+
+function hasExactKeys(value: object, keys: readonly string[]): boolean {
+  const expected = new Set(keys);
+  return Object.keys(value).length === expected.size && Object.keys(value).every((key) => expected.has(key));
 }
 
 function isIsoDate(value: unknown): value is DateString {

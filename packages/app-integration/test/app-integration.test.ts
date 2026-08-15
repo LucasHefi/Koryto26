@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   createApplicationIntegration,
+  createCommandEnvelope,
   createEngineWorkerTransport,
+  createInitialWorkerRequest,
   createApp,
   type AppAction,
   type AppCommand,
@@ -70,10 +72,78 @@ test('projects the worker response into an explicit ready state for the UI', asy
       year: 2025,
       paused: false,
       treasury: 0,
+      phase: 'briefing',
     })
     assert.equal(result.value.state.status, 'ready')
   }
   assert.equal(app.getState().status, 'ready')
+})
+
+test('maps the typed open-agenda intent and returns the verified phase', async () => {
+  const worker = runtime()
+  const app = createApplicationIntegration({ transport: worker })
+  const result = await app.dispatchAction({ type: 'open-agenda-requested' })
+  assert.equal(result.ok, true)
+  assert.equal(worker.receivedRequests()[0]?.command.type, 'open-agenda')
+  if (result.ok) assert.equal(result.value.viewModel.phase, 'agenda')
+})
+
+test('rejects malformed worker envelopes without throwing or mutating engine state', () => {
+  const worker = runtime()
+  const responses: unknown[] = []
+  worker.subscribe((message) => responses.push(message))
+
+  worker.postMessage(null as never)
+  worker.postMessage({ command: 'bad' } as never)
+  assert.equal(responses.length, 2)
+  assert.deepEqual(responses.map((response) => (response as { kind: string; requestId: string; sequence: number }).kind), ['ErrorEnvelope', 'ErrorEnvelope'])
+  assert.deepEqual(worker.receivedRequests(), [])
+})
+
+test('rejects duplicate and out-of-order transport identities before engine mutation', () => {
+  const worker = runtime()
+  const responses: unknown[] = []
+  worker.subscribe((message) => responses.push(message))
+  const command = (commandId: string, idempotencyKey: string, expectedSequence: number, delta: number) => createInitialWorkerRequest({
+    requestId: commandId,
+    sequence: expectedSequence + 1,
+    command: createCommandEnvelope({ commandId, idempotencyKey, issuedAt: '2026-08-13T00:00:00.000Z', expectedSequence, type: 'adjust-treasury', payload: { delta } }),
+  })
+
+  const first = command('command-1', 'key-1', 0, 10)
+  worker.postMessage(command('command-2', 'key-2', 1, 5))
+  worker.postMessage(first)
+  worker.postMessage(first)
+  worker.postMessage(command('command-3', 'key-1', 1, 5))
+
+  assert.deepEqual(responses.filter((response) => (response as { kind: string }).kind === 'ErrorEnvelope').map((response) => (response as { error: { code: string; message: string } }).error), [
+    { code: 'OUT_OF_ORDER', message: 'Expected transport sequence 1, received 2.' },
+    { code: 'DUPLICATE_REQUEST', message: 'The worker already received this request identity.' },
+    { code: 'DUPLICATE_REQUEST', message: 'The worker already received this request identity.' },
+  ])
+  assert.deepEqual(worker.receivedRequests().map((request) => request.sequence), [1])
+})
+
+test('domain rejection consumes its transport sequence while preserving state', () => {
+  const worker = runtime()
+  const responses: unknown[] = []
+  worker.subscribe((message) => responses.push(message))
+  worker.postMessage(createInitialWorkerRequest({
+    requestId: 'invalid-1',
+    sequence: 1,
+    command: createCommandEnvelope({ commandId: 'invalid-command', idempotencyKey: 'invalid-key', issuedAt: '2026-08-13T00:00:00.000Z', expectedSequence: 0, type: 'advance', payload: { unit: 'day', amount: 0 } }),
+  }))
+  worker.postMessage(createInitialWorkerRequest({
+    requestId: 'valid-2',
+    sequence: 2,
+    command: createCommandEnvelope({ commandId: 'valid-command', idempotencyKey: 'valid-key', issuedAt: '2026-08-13T00:00:00.000Z', expectedSequence: 1, type: 'adjust-treasury', payload: { delta: 7 } }),
+  }))
+
+  assert.equal((responses[0] as { kind: string; error: { code: string } }).kind, 'ErrorEnvelope')
+  assert.equal((responses[0] as { error: { code: string } }).error.code, 'COMMAND_REJECTED')
+  assert.equal((responses[1] as { kind: string }).kind, 'ViewModelEnvelope')
+  assert.equal((responses[1] as { viewModel: { treasury: number } }).viewModel.treasury, 7)
+  assert.deepEqual(worker.receivedRequests().map((request) => request.sequence), [1, 2])
 })
 
 test('rejects an invalid command before it reaches the worker and enters an error state', async () => {
@@ -105,6 +175,25 @@ test('does not leak canonical worker state through the view-model or application
   const state = app.getState() as unknown as Record<string, unknown>
   assert.equal('canonicalState' in state, false)
   assert.equal('seed' in state, false)
+})
+
+test('freezes the active response view-model and prevents state mutation', async () => {
+  const app = createApplicationIntegration({ transport: runtime() })
+  const result = await app.dispatchAction({ type: 'treasury-adjustment-requested', delta: 9 })
+
+  assert.equal(result.ok, true)
+  if (result.ok) {
+    assert.equal(Object.isFrozen(result.value.viewModel), true)
+    const currentState = app.getState()
+    assert.equal(currentState.status, 'ready')
+    if (currentState.status !== 'ready') return
+    assert.equal(Object.isFrozen(currentState.viewModel), true)
+    const viewModel = result.value.viewModel as { phase: string }
+    let mutationThrew = false
+    try { viewModel.phase = 'agenda' } catch { mutationThrew = true }
+    assert.equal(mutationThrew, true)
+    assert.equal(currentState.viewModel.phase, 'briefing')
+  }
 })
 
 function verticalApp() {
