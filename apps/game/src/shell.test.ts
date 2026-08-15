@@ -39,6 +39,8 @@ test('command-center shell exposes semantic navigation, utility status, and mobi
   assert.match(mainSource, /Připravujeme/)
   assert.match(stylesSource, /backdrop-filter: blur/)
   assert.match(stylesSource, /@media \(prefers-reduced-motion: reduce\)/)
+  assert.match(stylesSource, /animation:\s*none\s*!important/)
+  assert.match(stylesSource, /transition:\s*none\s*!important/)
   assert.match(stylesSource, /@media \(forced-colors: active\)/)
   assert.match(stylesSource, /min-height: 2\.75rem/)
 })
@@ -51,11 +53,14 @@ test('command-center keeps desktop Menu hidden and gates Agenda navigation on wo
   assert.match(mainSource, /if \(id === 'agenda' && state\.phase === 'briefing'\)/)
   assert.match(mainSource, /void workerRuntime\.openAgenda\(\)\.then\(\(opened\) => \{[\s\S]*if \(!opened\) return[\s\S]*dispatch\(\{ type: 'start-briefing' \}\)[\s\S]*setActiveNavigation\('agenda'\)/)
   assert.match(mainSource, /const \[activeNavigation, setActiveNavigation\] = useState<NavigationId>\('overview'\)/)
+  assert.match(mainSource, /agendaAvailable=\{state\.phase === 'briefing'\}/)
 })
 
 test('command-center navigation follows hydrated and reset game phases', () => {
   const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
-  assert.match(mainSource, /useEffect\(\(\) => \{\s*setActiveNavigation\(state\.phase === 'briefing' \? 'overview' : 'agenda'\)\s*\}, \[state\.phase\]\)/)
+  for (const label of ['Agenda', 'Koalice', 'Legislativa', 'Zavedení', 'Média a průzkumy', 'Volby', 'Výsledek']) assert.match(mainSource, new RegExp(label))
+  assert.match(mainSource, /PHASE_LABELS\[state\.phase\]/)
+  assert.match(mainSource, /setActiveNavigation\(state\.phase === 'briefing' \? 'overview' : 'agenda'\)/)
 })
 
 test('overview is disabled after briefing instead of exposing an enabled no-op', () => {
@@ -178,6 +183,7 @@ test('browser PWA shell exposes manifest, service worker, and safe registration 
   assert.match(mainSource, /createPwaUpdateController/)
   assert.match(mainSource, /createSaveForUpdate/)
   assert.match(mainSource, /Uložit a aktualizovat/)
+  assert.match(mainSource, /registration === null\) \{[\s\S]*setPwaUpdateState\(\{ status: 'error'/)
 })
 
 test('real user actions traverse briefing → agenda → coalition → legislation → implementation → media → election', () => {

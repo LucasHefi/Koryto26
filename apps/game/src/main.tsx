@@ -15,18 +15,19 @@ function formatDate(date: string): string {
   return new Intl.DateTimeFormat('cs-CZ', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${date}T12:00:00Z`))
 }
 
+const PHASE_LABELS: Record<GameState['phase'], string> = {
+  briefing: 'Briefing',
+  agenda: 'Agenda',
+  coalition: 'Koalice',
+  legislation: 'Legislativa',
+  implementation: 'Zavedení',
+  media: 'Média a průzkumy',
+  election: 'Volby',
+  complete: 'Výsledek',
+}
+
 function PhaseLabel({ phase }: { readonly phase: GameState['phase'] }) {
-  const labels: Record<GameState['phase'], string> = {
-    briefing: 'Briefing',
-    agenda: 'Agenda',
-    coalition: 'Vyjednávání',
-    legislation: 'Legislativa',
-    implementation: 'Zavedení',
-    media: 'Média a průzkumy',
-    election: 'Volby',
-    complete: 'Výsledek',
-  }
-  return <span className="phase-label">{labels[phase]}</span>
+  return <span className="phase-label">{PHASE_LABELS[phase]}</span>
 }
 
 function LoadingState() {
@@ -96,7 +97,7 @@ const NAV_ITEMS = [
 ] as const
 type NavigationId = (typeof NAV_ITEMS)[number]['id']
 
-function ShellNavigation({ active, open, overviewAvailable, onNavigate, onClose, navRef }: { readonly active: NavigationId; readonly open: boolean; readonly overviewAvailable: boolean; readonly onNavigate: (id: NavigationId) => void; readonly onClose: () => void; readonly navRef: RefObject<HTMLElement | null> }) {
+function ShellNavigation({ active, open, overviewAvailable, agendaAvailable, onNavigate, onClose, navRef }: { readonly active: NavigationId; readonly open: boolean; readonly overviewAvailable: boolean; readonly agendaAvailable: boolean; readonly onNavigate: (id: NavigationId) => void; readonly onClose: () => void; readonly navRef: RefObject<HTMLElement | null> }) {
   return (
     <>
       <nav id="main-navigation" ref={navRef} className={open ? 'shell-nav is-open' : 'shell-nav'} aria-label="Hlavní navigace" role={open ? 'dialog' : undefined} aria-modal={open ? true : undefined}>
@@ -109,7 +110,7 @@ function ShellNavigation({ active, open, overviewAvailable, onNavigate, onClose,
         {NAV_ITEMS.map((item) => (
           <li key={item.id}>
             {(() => {
-              const available = item.id === 'overview' ? overviewAvailable : item.available
+              const available = item.id === 'overview' ? overviewAvailable : item.id === 'agenda' ? agendaAvailable : item.available
               return (
             <button
               type="button"
@@ -121,7 +122,7 @@ function ShellNavigation({ active, open, overviewAvailable, onNavigate, onClose,
               onClick={() => onNavigate(item.id)}
             >
               <span>{item.label}</span>
-              {!available && <small>{item.id === 'overview' ? 'Dostupné v briefingu' : 'Připravujeme'}</small>}
+              {!available && <small>{item.id === 'overview' ? 'Dostupné v briefingu' : item.id === 'agenda' ? 'Dostupné před otevřením agendy' : 'Připravujeme'}</small>}
             </button>
               )
             })()}
@@ -588,8 +589,12 @@ export function GameApp() {
     let unsubscribe: () => void = () => {}
     let controller: PwaUpdateController | null = null
     void registerPwaServiceWorker().then((registration) => {
-      if (!mounted || registration === null) return
-      controller = createPwaUpdateController(registration, {
+      if (!mounted) return
+      if (registration === null) {
+        setPwaUpdateState({ status: 'error', message: 'PWA není v tomto browseru dostupná.' })
+        return
+      }
+      const createdController = createPwaUpdateController(registration, {
         serviceWorker: navigator.serviceWorker,
         saveForUpdate: createSaveForUpdate(() => gameStateRef.current, undefined, {
           save: async (currentState) => {
@@ -599,10 +604,13 @@ export function GameApp() {
           },
         }),
       })
-      pwaUpdateControllerRef.current = controller
-      unsubscribe = controller.subscribe((next) => {
+      controller = createdController
+      pwaUpdateControllerRef.current = createdController
+      unsubscribe = createdController.subscribe((next) => {
         if (mounted) setPwaUpdateState(next)
       })
+    }).catch(() => {
+      if (mounted) setPwaUpdateState({ status: 'error', message: 'PWA se nepodařilo aktivovat.' })
     })
     return () => {
       mounted = false
@@ -702,11 +710,11 @@ export function GameApp() {
     <div className="app-shell">
       <PwaUpdateBanner state={pwaUpdateState} onActivate={confirmPwaUpdate} />
       <div className="shell-layout">
-        <ShellNavigation active={activeNavigation} open={mobileNavOpen} overviewAvailable={state.phase === 'briefing'} onNavigate={navigate} onClose={closeMobileNav} navRef={navRef} />
+        <ShellNavigation active={activeNavigation} open={mobileNavOpen} overviewAvailable={state.phase === 'briefing'} agendaAvailable={state.phase === 'briefing'} onNavigate={navigate} onClose={closeMobileNav} navRef={navRef} />
         <div ref={shellMainRef} className="shell-main">
           {adapter ? <TopBar state={state} seed={adapter.scenario.seed} workerState={workerState} saveState={saveState} pwaState={pwaUpdateState} onMenuToggle={() => setMobileNavOpen((open) => !open)} menuOpen={mobileNavOpen} menuButtonRef={menuButtonRef} /> : <header className="topbar"><button ref={menuButtonRef} type="button" className="menu-toggle button button-secondary" aria-expanded={mobileNavOpen} aria-controls="main-navigation" onClick={() => setMobileNavOpen((open) => !open)}>Menu</button><div className="brand-lockup"><span className="brand-mark" aria-hidden="true">K</span><div><p className="eyebrow">KORYTO26 / PRVNÍ MANDÁT</p><p className="brand-name">Kormidlo republiky</p></div></div></header>}
           <main className="app-content" id="main-content" aria-labelledby="current-view-heading">
-            <p className="sr-only" id="current-view-heading">{NAV_ITEMS.find((item) => item.id === activeNavigation)?.label ?? 'Přehled'}</p>
+            <p className="sr-only" id="current-view-heading">{PHASE_LABELS[state.phase]}</p>
             <SaveControls state={state} saveRuntime={saveRuntimeRef.current} saveState={saveState} onSave={saveNow} onExport={exportSave} onImport={importSave} />
             {integrationError ? <ErrorState message={integrationError} onRetry={retry} /> : adapter === null ? <LoadingState /> : <>
           {state.phase === 'briefing' && <Briefing adapter={adapter} onContinue={startBriefing} opening={workerState.status === 'dispatching'} />}
