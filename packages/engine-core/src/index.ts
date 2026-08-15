@@ -1,12 +1,38 @@
 import type { ISODate } from '@koryto26/shared';
+import { FICTIONAL_SCENARIO_PACK } from '../../rulepacks/src/fixture.ts';
+import type { FictionalScenarioPack } from '../../rulepacks/src/index.ts';
 
 // The phase field is part of canonical state and therefore changes snapshot identity.
-export const ENGINE_SCHEMA_VERSION = 2 as const;
+export const ENGINE_SCHEMA_VERSION = 3 as const;
 
 export type DateString = ISODate;
 
 export type ScheduleUnit = 'day' | 'month';
-export type EnginePhase = 'briefing' | 'agenda';
+export type EnginePhase = 'briefing' | 'agenda' | 'negotiation';
+
+export type NegotiationOutcome = 'accepted' | 'rejected' | 'countered' | 'deferred';
+
+export interface NegotiationOffer {
+  readonly offerId: string;
+  readonly actorId: string;
+  readonly subject: string;
+  readonly expiresOn: DateString;
+  readonly issuedDayIndex: number;
+}
+
+export interface NegotiationResolution {
+  readonly offerId: string;
+  readonly outcome: NegotiationOutcome;
+  readonly reason: string;
+  /** Bounded influence points on a 0–10 scale; never parliamentary seats. */
+  readonly supportEffect: number;
+}
+
+export interface NegotiationState {
+  readonly status: 'idle' | 'open' | 'offered' | NegotiationOutcome;
+  readonly offer?: NegotiationOffer;
+  readonly resolution?: NegotiationResolution;
+}
 
 export interface ScheduleDuration {
   readonly unit: ScheduleUnit;
@@ -21,6 +47,8 @@ export interface CanonicalState {
   readonly paused: boolean;
   readonly treasury: number;
   readonly phase: EnginePhase;
+  readonly scenario: FictionalScenarioPack;
+  readonly negotiation: NegotiationState;
 }
 
 export type EngineCommand =
@@ -39,12 +67,21 @@ export type EngineCommand =
     }
   | {
       readonly type: 'open-agenda';
-    };
+    }
+  | { readonly type: 'open-negotiation' }
+  | { readonly type: 'make-offer'; readonly offerId: string; readonly actorId: string; readonly subject: string; readonly expiresOn: string }
+  | { readonly type: 'respond-to-offer'; readonly offerId: string };
+
+export type EngineEvent =
+  | { readonly type: 'phase-transition'; readonly from: EnginePhase; readonly to: EnginePhase }
+  | { readonly type: 'offer-created'; readonly offerId: string; readonly actorId: string; readonly subject: string; readonly expiresOn: DateString }
+  | { readonly type: 'negotiation-resolved'; readonly offerId: string; readonly outcome: NegotiationOutcome; readonly reason: string; readonly supportEffect: number };
 
 export interface CommandApplication {
   readonly accepted: boolean;
   readonly state: CanonicalState;
   readonly errors: readonly string[];
+  readonly eventSequence: readonly EngineEvent[];
 }
 
 export interface InvariantReport {
@@ -67,6 +104,24 @@ export interface EngineViewModel {
   readonly paused: boolean;
   readonly treasury: number;
   readonly phase: EnginePhase;
+  readonly scenario?: { readonly scenarioId: string; readonly title: string; readonly role: string; readonly totalSeats: number; readonly parties: readonly { readonly partyId: string; readonly label: string; readonly seats: number }[] };
+  readonly negotiation?: EngineNegotiationProjection;
+}
+
+export interface EngineNegotiationProjection {
+  readonly status: NegotiationState['status'];
+  readonly offer?: Readonly<{
+    readonly offerId: string;
+    readonly actorId: string;
+    readonly subject: string;
+    readonly expiresOn: DateString;
+  }>;
+  readonly resolution?: Readonly<{
+    readonly offerId: string;
+    readonly outcome: NegotiationOutcome;
+    readonly reason: string;
+    readonly supportEffect: number;
+  }>;
 }
 
 export interface Scheduler {
@@ -97,6 +152,8 @@ export function createInitialState(
     paused: false,
     treasury: 0,
     phase: 'briefing',
+    scenario: FICTIONAL_SCENARIO_PACK,
+    negotiation: { status: 'idle' },
   };
   const report = validateInvariants(state);
   if (!report.valid) {
@@ -130,22 +187,27 @@ export function createScheduler(): Scheduler {
 
 const scheduler = createScheduler();
 
+function rejectedApplication(state: CanonicalState, errors: readonly string[]): CommandApplication {
+  return { accepted: false, state, errors, eventSequence: [] };
+}
+
 export function applyCommand(
   state: CanonicalState,
   command: EngineCommand,
 ): CommandApplication {
   const initialErrors = validateInvariants(state);
   if (initialErrors.errors.length > 0) {
-    return { accepted: false, state, errors: initialErrors.errors };
+    return rejectedApplication(state, initialErrors.errors);
   }
 
   const commandErrors = validateCommand(command);
   if (commandErrors.length > 0) {
-    return { accepted: false, state, errors: commandErrors };
+    return rejectedApplication(state, commandErrors);
   }
 
   try {
     let nextState: CanonicalState;
+    let eventSequence: readonly EngineEvent[] = [];
     switch (command.type) {
       case 'advance':
         nextState = scheduler.advance(state, command);
@@ -161,20 +223,47 @@ export function applyCommand(
         break;
       case 'open-agenda':
         if (state.phase !== 'briefing') {
-          return { accepted: false, state, errors: ['INVALID_PHASE_TRANSITION: open-agenda requires briefing phase'] };
+          return rejectedApplication(state, ['INVALID_PHASE_TRANSITION: open-agenda requires briefing phase']);
         }
         nextState = { ...state, phase: 'agenda' };
+        eventSequence = [{ type: 'phase-transition', from: state.phase, to: nextState.phase }];
         break;
+      case 'open-negotiation':
+        if (state.phase !== 'agenda') return rejectedApplication(state, ['INVALID_PHASE_TRANSITION: open-negotiation requires agenda phase']);
+        nextState = { ...state, phase: 'negotiation', negotiation: { status: 'open' } };
+        eventSequence = [{ type: 'phase-transition', from: state.phase, to: nextState.phase }];
+        break;
+      case 'make-offer': {
+        if (state.phase !== 'negotiation' || !['open', 'countered', 'deferred'].includes(state.negotiation.status)) return rejectedApplication(state, ['INVALID_PHASE_TRANSITION: make-offer requires an open negotiation']);
+        const actor = state.scenario.parties.find((party) => party.partyId === command.actorId);
+        if (actor === undefined) return rejectedApplication(state, ['UNKNOWN_ACTOR: offer actor is not in the fictional scenario']);
+        if (command.expiresOn <= state.date) return rejectedApplication(state, ['EXPIRED_OFFER: offer expiry must be after the current date']);
+        nextState = { ...state, negotiation: { status: 'offered', offer: { offerId: command.offerId, actorId: actor.partyId, subject: command.subject, expiresOn: command.expiresOn as DateString, issuedDayIndex: state.dayIndex } } };
+        eventSequence = [{ type: 'offer-created', offerId: command.offerId, actorId: actor.partyId, subject: command.subject, expiresOn: command.expiresOn as DateString }];
+        break;
+      }
+      case 'respond-to-offer': {
+        const offer = state.negotiation.offer;
+        if (state.phase !== 'negotiation' || state.negotiation.status !== 'offered' || offer === undefined) return rejectedApplication(state, ['INVALID_PHASE_TRANSITION: respond-to-offer requires an active offer']);
+        if (offer.offerId !== command.offerId) return rejectedApplication(state, ['REQUEST_MISMATCH: response offerId does not match the active offer']);
+        if (state.date >= offer.expiresOn) return rejectedApplication(state, ['EXPIRED_OFFER: the offer is no longer active']);
+        const score = deterministicResponseScore(state.seed, offer);
+        const outcome: NegotiationOutcome = (['accepted', 'rejected', 'countered', 'deferred'] as const)[score];
+        const reason = outcome === 'accepted' ? 'Synthetic rule: offer aligns with the actor mandate.' : outcome === 'rejected' ? 'Synthetic rule: offer conflicts with the actor mandate.' : outcome === 'countered' ? 'Synthetic rule: actor requests a different concession.' : 'Synthetic rule: actor defers the decision.';
+        nextState = { ...state, negotiation: { status: outcome, offer, resolution: { offerId: offer.offerId, outcome, reason, supportEffect: outcome === 'accepted' ? 10 : outcome === 'countered' ? 3 : 0 } } };
+        eventSequence = [{ type: 'negotiation-resolved', offerId: offer.offerId, outcome, reason, supportEffect: outcome === 'accepted' ? 10 : outcome === 'countered' ? 3 : 0 }];
+        break;
+      }
     }
 
     const nextErrors = validateInvariants(nextState);
     if (nextErrors.errors.length > 0) {
-      return { accepted: false, state, errors: nextErrors.errors };
+      return rejectedApplication(state, nextErrors.errors);
     }
-    return { accepted: true, state: nextState, errors: [] };
+    return { accepted: true, state: nextState, errors: [], eventSequence };
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Command application failed';
-    return { accepted: false, state, errors: [message] };
+    return rejectedApplication(state, [message]);
   }
 }
 
@@ -191,6 +280,8 @@ export function createSnapshot(state: CanonicalState): EngineSnapshot {
     paused: state.paused,
     treasury: state.treasury,
     phase: state.phase,
+    scenario: state.scenario,
+    negotiation: state.negotiation,
   };
   const hashInput = JSON.stringify(canonicalState);
   return {
@@ -207,7 +298,7 @@ export function toViewModel(state: CanonicalState): EngineViewModel {
     throw new Error(`Cannot create view model from invalid state: ${report.errors.join('; ')}`);
   }
   const [year, month] = state.date.split('-').map(Number);
-  return {
+  const view: EngineViewModel = {
     date: state.date,
     dayIndex: state.dayIndex,
     month,
@@ -216,6 +307,39 @@ export function toViewModel(state: CanonicalState): EngineViewModel {
     treasury: state.treasury,
     phase: state.phase,
   };
+  if (state.phase === 'negotiation') {
+    const negotiation: EngineNegotiationProjection = {
+      status: state.negotiation.status,
+      ...(state.negotiation.offer === undefined ? {} : {
+        offer: {
+          offerId: state.negotiation.offer.offerId,
+          actorId: state.negotiation.offer.actorId,
+          subject: state.negotiation.offer.subject,
+          expiresOn: state.negotiation.offer.expiresOn,
+        },
+      }),
+      ...(state.negotiation.resolution === undefined ? {} : {
+        resolution: {
+          offerId: state.negotiation.resolution.offerId,
+          outcome: state.negotiation.resolution.outcome,
+          reason: state.negotiation.resolution.reason,
+          supportEffect: state.negotiation.resolution.supportEffect,
+        },
+      }),
+    };
+    return {
+      ...view,
+      scenario: {
+        scenarioId: state.scenario.scenarioId,
+        title: state.scenario.title,
+        role: state.scenario.role.label,
+        totalSeats: state.scenario.totalSeats,
+        parties: state.scenario.parties.map(({ partyId, label, seats }) => ({ partyId, label, seats })),
+      },
+      negotiation,
+    };
+  }
+  return view;
 }
 
 export function validateInvariants(state: CanonicalState): InvariantReport {
@@ -241,9 +365,10 @@ export function validateInvariants(state: CanonicalState): InvariantReport {
   if (!Number.isSafeInteger(state.treasury)) {
     errors.push('treasury must be a safe integer');
   }
-  if (state.phase !== 'briefing' && state.phase !== 'agenda') {
-    errors.push('phase must be briefing or agenda');
+  if (state.phase !== 'briefing' && state.phase !== 'agenda' && state.phase !== 'negotiation') {
+    errors.push('phase must be briefing, agenda, or negotiation');
   }
+  if (state.scenario !== FICTIONAL_SCENARIO_PACK || !['idle', 'open', 'offered', 'accepted', 'rejected', 'countered', 'deferred'].includes(state.negotiation.status)) errors.push('scenario and negotiation state are invalid');
   return { valid: errors.length === 0, errors };
 }
 
@@ -272,11 +397,24 @@ function validateCommand(command: EngineCommand): string[] {
       return hasExactKeys(command, ['type'])
         ? []
         : ['open-agenda command must not contain a payload or additional fields'];
+    case 'open-negotiation':
+      return hasExactKeys(command, ['type']) ? [] : ['open-negotiation command must not contain a payload or additional fields'];
+    case 'make-offer':
+      return hasExactKeys(command, ['type', 'offerId', 'actorId', 'subject', 'expiresOn']) && typeof command.offerId === 'string' && command.offerId.trim().length > 0 && typeof command.actorId === 'string' && command.actorId.trim().length > 0 && typeof command.subject === 'string' && command.subject.trim().length > 0 && isIsoDate(command.expiresOn)
+        ? [] : ['make-offer command is malformed'];
+    case 'respond-to-offer':
+      return hasExactKeys(command, ['type', 'offerId']) && typeof command.offerId === 'string' && command.offerId.trim().length > 0 ? [] : ['respond-to-offer command is malformed'];
     default: {
       const unsupported = command as unknown as { readonly type: string };
       return [`unsupported command type: ${unsupported.type}`];
     }
   }
+}
+
+function deterministicResponseScore(seed: number, offer: NegotiationOffer): number {
+  let score = seed >>> 0;
+  for (const character of `${offer.actorId}|${offer.subject}|${offer.offerId}`) score = (score * 31 + character.charCodeAt(0)) >>> 0;
+  return score % 4;
 }
 
 function validateStateAndDuration(

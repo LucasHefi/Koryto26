@@ -104,6 +104,69 @@ export interface RulePackRegistry {
   readonly checksum: ChecksumMetadata
 }
 
+export interface FictionalScenarioParty {
+  readonly partyId: string
+  readonly label: string
+  readonly seats: number
+  readonly evidence: 'simulated' | 'synthetic-test'
+}
+
+export interface FictionalScenarioPack {
+  readonly schemaVersion: 1
+  readonly kind: 'fictional-scenario-pack'
+  readonly scenarioId: string
+  readonly title: string
+  readonly evidence: 'simulated' | 'synthetic-test'
+  readonly role: { readonly roleId: string; readonly label: string; readonly evidence: 'simulated' | 'synthetic-test' }
+  readonly totalSeats: number
+  readonly parties: readonly FictionalScenarioParty[]
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const prototype = Object.getPrototypeOf(value)
+  return prototype === Object.prototype || prototype === null
+}
+
+function hasOwn(record: Record<string, unknown>, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(record, key)
+}
+
+export function validateFictionalScenarioPack(input: unknown): FictionalScenarioPack {
+  if (!isPlainObject(input)) throw new TypeError('ScenarioPack must be a plain object.')
+  const value = input
+  const expected = ['schemaVersion', 'kind', 'scenarioId', 'title', 'evidence', 'role', 'totalSeats', 'parties']
+  if (Object.keys(value).some((key) => !expected.includes(key))) throw new TypeError('ScenarioPack contains an unknown field.')
+  if (expected.some((key) => !hasOwn(value, key))) throw new TypeError('ScenarioPack is missing a required field.')
+  if (value.schemaVersion !== 1 || value.kind !== 'fictional-scenario-pack') throw new TypeError('ScenarioPack discriminator is invalid.')
+  const text = (field: string): string => {
+    const result = value[field]
+    if (typeof result !== 'string' || result.trim() === '') throw new TypeError(`ScenarioPack.${field} must be non-empty.`)
+    return result
+  }
+  const evidence = value.evidence
+  if (evidence !== 'simulated' && evidence !== 'synthetic-test') throw new TypeError('ScenarioPack evidence must be simulated or synthetic-test.')
+  if (!Number.isSafeInteger(value.totalSeats) || (value.totalSeats as number) <= 0) throw new TypeError('ScenarioPack totalSeats must be positive.')
+  if (!Array.isArray(value.parties) || value.parties.length < 3) throw new TypeError('ScenarioPack needs at least three parties.')
+  const parties = value.parties.map((item, index) => {
+    if (!isPlainObject(item)) throw new TypeError(`ScenarioPack party ${index} is invalid.`)
+    const party = item
+    if (Object.keys(party).some((key) => !['partyId', 'label', 'seats', 'evidence'].includes(key))) throw new TypeError('ScenarioPack party contains an unknown field.')
+    if (['partyId', 'label', 'seats', 'evidence'].some((key) => !hasOwn(party, key))) throw new TypeError('ScenarioPack party is missing a required field.')
+    if (typeof party.partyId !== 'string' || typeof party.label !== 'string' || party.partyId.trim() === '' || party.label.trim() === '') throw new TypeError('ScenarioPack party text is invalid.')
+    if (!Number.isSafeInteger(party.seats) || (party.seats as number) < 0) throw new TypeError('ScenarioPack party seats are invalid.')
+    if (party.evidence !== 'simulated' && party.evidence !== 'synthetic-test') throw new TypeError('ScenarioPack party evidence is invalid.')
+    return { partyId: party.partyId as string, label: party.label as string, seats: party.seats as number, evidence: party.evidence as 'simulated' | 'synthetic-test' }
+  })
+  if (new Set(parties.map((party) => party.partyId)).size !== parties.length) throw new TypeError('ScenarioPack party IDs must be unique.')
+  if (parties.reduce((sum, party) => sum + party.seats, 0) !== value.totalSeats) throw new TypeError('ScenarioPack seats must be conserved.')
+  if (!isPlainObject(value.role)) throw new TypeError('ScenarioPack role is invalid.')
+  const role = value.role
+  if (Object.keys(role).some((key) => !['roleId', 'label', 'evidence'].includes(key)) || ['roleId', 'label', 'evidence'].some((key) => !hasOwn(role, key)) || typeof role.roleId !== 'string' || typeof role.label !== 'string' || role.roleId.trim() === '' || role.label.trim() === '') throw new TypeError('ScenarioPack role is invalid.')
+  if (role.evidence !== 'simulated' && role.evidence !== 'synthetic-test') throw new TypeError('ScenarioPack role evidence is invalid.')
+  return Object.freeze({ schemaVersion: 1, kind: 'fictional-scenario-pack', scenarioId: text('scenarioId'), title: text('title'), evidence, role: Object.freeze({ roleId: role.roleId, label: role.label, evidence: role.evidence }), totalSeats: value.totalSeats, parties: Object.freeze(parties.map((party) => Object.freeze(party))) })
+}
+
 export type RulePackValidationCode =
   | 'INVALID_INPUT_SHAPE'
   | 'INVALID_FIELD'

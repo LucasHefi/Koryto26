@@ -47,12 +47,15 @@ test('serializes concurrent actions into deterministic command and transport seq
   ])
 
   assert.equal(results.every((result) => result.ok), true)
-  assert.deepEqual(worker.receivedRequests().map((request) => ({
-    sequence: request.sequence,
-    commandId: request.command.commandId,
-    expectedSequence: request.command.expectedSequence,
-    delta: request.command.payload.delta,
-  })), [
+  assert.deepEqual(worker.receivedRequests().map((request) => {
+    if (request.command.type !== 'adjust-treasury') throw new Error('Expected adjust-treasury command.')
+    return {
+      sequence: request.sequence,
+      commandId: request.command.commandId,
+      expectedSequence: request.command.expectedSequence,
+      delta: request.command.payload.delta,
+    }
+  }), [
     { sequence: 1, commandId: 'app-command-1', expectedSequence: 0, delta: 10 },
     { sequence: 2, commandId: 'app-command-2', expectedSequence: 1, delta: 5 },
   ])
@@ -98,6 +101,25 @@ test('rejects malformed worker envelopes without throwing or mutating engine sta
   assert.equal(responses.length, 2)
   assert.deepEqual(responses.map((response) => (response as { kind: string; requestId: string; sequence: number }).kind), ['ErrorEnvelope', 'ErrorEnvelope'])
   assert.deepEqual(worker.receivedRequests(), [])
+})
+
+test('rejects malformed wire negotiation input without advancing worker ledger', () => {
+  const worker = runtime()
+  const before = worker.receivedRequests()
+  const messages: unknown[] = []
+  const unsubscribe = worker.subscribe((message) => messages.push(message))
+  worker.postMessage({
+    protocolVersion: 1, kind: 'EngineCommandRequest', requestId: 'invalid-offer', sequence: 1,
+    command: {
+      schemaVersion: 1, kind: 'EngineCommand', commandId: 'invalid-offer-command', idempotencyKey: 'invalid-offer-key',
+      issuedAt: '2026-08-13T00:00:00.000Z', expectedSequence: 0, type: 'make-offer',
+      payload: { offerId: ' ', actorId: 'party:river', subject: 'support', expiresOn: '2025-01-05' },
+    },
+  })
+  unsubscribe()
+  assert.deepEqual(worker.receivedRequests(), before)
+  assert.equal(messages.length, 1)
+  assert.equal((messages[0] as { readonly kind: string }).kind, 'ErrorEnvelope')
 })
 
 test('rejects duplicate and out-of-order transport identities before engine mutation', () => {
@@ -159,6 +181,94 @@ test('rejects an invalid command before it reaches the worker and enters an erro
   assert.equal(app.getState().status, 'error')
 })
 
+test('rejects malformed response actions without throwing or reaching the worker', async () => {
+  const malformedActions: readonly unknown[] = [
+    { type: 'respond-to-offer-requested' },
+    { type: 'respond-to-offer-requested', offerId: null },
+    { type: 'respond-to-offer-requested', offerId: 42 },
+  ]
+
+  for (const malformed of malformedActions) {
+    const worker = runtime()
+    const app = createApplicationIntegration({ transport: worker })
+    const result = await app.dispatchAction(malformed as AppAction)
+
+    assert.equal(result.ok, false)
+    if (!result.ok) {
+      assert.equal(result.error.code, 'INVALID_COMMAND')
+      assert.equal(result.state.status, 'error')
+      assert.equal(result.state.sequence, 0)
+    }
+    assert.equal(app.getState().status, 'error')
+    assert.equal(worker.receivedRequests().length, 0)
+  }
+})
+
+test('rejects null and primitive application actions without throwing or advancing state', async () => {
+  const worker = runtime()
+  const app = createApplicationIntegration({ transport: worker })
+
+  for (const malformed of [null, 42]) {
+    const result = await app.dispatchAction(malformed as unknown as AppAction)
+    assert.equal(result.ok, false)
+    if (!result.ok) {
+      assert.equal(result.error.code, 'INVALID_COMMAND')
+      assert.equal(result.state.status, 'error')
+      assert.equal(result.state.sequence, 0)
+    }
+    const state = app.getState()
+    assert.equal(state.status, 'error')
+    if (state.status === 'error') assert.equal(state.sequence, 0)
+    assert.equal(worker.receivedRequests().length, 0)
+  }
+})
+
+test('rejects unknown, cyclic, and inherited application actions without mutation', async () => {
+  const cyclic = { type: 'open-agenda-requested' } as Record<string, unknown>
+  cyclic.self = cyclic
+
+  const inheritedOffer = Object.create({ offerId: 'offer-1' }) as Record<string, unknown>
+  inheritedOffer.type = 'respond-to-offer-requested'
+
+  const symbolExtra = { type: 'open-agenda-requested' } as Record<string | symbol, unknown>
+  symbolExtra[Symbol('unexpected')] = true
+
+  const malformedActions: readonly unknown[] = [
+    { type: 'unsupported-action' },
+    { type: 'open-agenda-requested', unexpected: true },
+    symbolExtra,
+    cyclic,
+    inheritedOffer,
+  ]
+
+  for (const malformed of malformedActions) {
+    const worker = runtime()
+    const app = createApplicationIntegration({ transport: worker })
+    const result = await app.dispatchAction(malformed as AppAction)
+
+    assert.equal(result.ok, false)
+    if (!result.ok) {
+      assert.equal(result.error.code, 'INVALID_COMMAND')
+      assert.equal(result.state.status, 'error')
+      assert.equal(result.state.sequence, 0)
+    }
+    assert.equal(app.getState().status, 'error')
+    assert.equal(worker.receivedRequests().length, 0)
+  }
+})
+
+test('accepts a valid null-prototype application action', async () => {
+  const worker = runtime()
+  const app = createApplicationIntegration({ transport: worker })
+  const action = Object.create(null) as { type: 'open-agenda-requested' }
+  action.type = 'open-agenda-requested'
+
+  const result = await app.dispatchAction(action)
+
+  assert.equal(result.ok, true)
+  assert.equal(worker.receivedRequests().length, 1)
+})
+
 test('does not leak canonical worker state through the view-model or application state', async () => {
   const app = createApplicationIntegration({ transport: runtime() })
 
@@ -195,6 +305,72 @@ test('freezes the active response view-model and prevents state mutation', async
     assert.equal(currentState.viewModel.phase, 'briefing')
   }
 })
+
+test('deeply freezes the active negotiation view-model projection', async () => {
+  const app = createApplicationIntegration({ transport: runtime() })
+  await app.dispatchAction({ type: 'open-agenda-requested' })
+  await app.dispatchAction({ type: 'open-negotiation-requested' })
+  await app.dispatchAction({ type: 'make-offer-requested', offerId: 'offer-1', actorId: 'party:river', subject: 'support', expiresOn: '2025-01-05' })
+
+  const result = await app.dispatchAction({ type: 'respond-to-offer-requested', offerId: 'offer-1' })
+
+  assert.equal(result.ok, true)
+  if (!result.ok) return
+  const viewModel: ApplicationViewModel = result.value.viewModel
+  if (viewModel.scenario === undefined || viewModel.negotiation === undefined || viewModel.negotiation.offer === undefined || viewModel.negotiation.resolution === undefined) return
+  const scenario = viewModel.scenario
+  const negotiation = viewModel.negotiation
+  assert.equal(Object.isFrozen(viewModel), true)
+  assert.equal(Object.isFrozen(viewModel.scenario), true)
+  assert.equal(Object.isFrozen(viewModel.scenario.parties), true)
+  assert.equal(Object.isFrozen(viewModel.scenario.parties[0]), true)
+  assert.equal(Object.isFrozen(viewModel.negotiation), true)
+  assert.equal(Object.isFrozen(viewModel.negotiation.offer), true)
+  assert.equal(Object.isFrozen(viewModel.negotiation.resolution), true)
+
+  assertMutationThrows(() => { Object.defineProperty(viewModel, 'phase', { value: 'agenda' }) })
+  assertMutationThrows(() => { Object.defineProperty(scenario, 'title', { value: 'mutated' }) })
+  assertMutationThrows(() => { Object.defineProperty(scenario.parties, '0', { value: { label: 'mutated' } }) })
+  assertMutationThrows(() => { Object.defineProperty(scenario.parties[0], 'label', { value: 'mutated' }) })
+  assertMutationThrows(() => { Object.defineProperty(negotiation, 'status', { value: 'open' }) })
+  assertMutationThrows(() => { Object.defineProperty(negotiation.offer, 'offerId', { value: 'mutated' }) })
+  assertMutationThrows(() => { Object.defineProperty(negotiation.resolution, 'reason', { value: 'mutated' }) })
+  assert.equal(viewModel.phase, 'negotiation')
+  assert.equal(viewModel.negotiation.offer.offerId, 'offer-1')
+})
+
+test('keeps the active worker and application negotiation projection narrow', async () => {
+  const worker = runtime()
+  const responses: unknown[] = []
+  worker.subscribe((message) => responses.push(message))
+  const app = createApplicationIntegration({ transport: worker })
+
+  await app.dispatchAction({ type: 'open-agenda-requested' })
+  await app.dispatchAction({ type: 'open-negotiation-requested' })
+  await app.dispatchAction({ type: 'make-offer-requested', offerId: 'offer-1', actorId: 'party:river', subject: 'support', expiresOn: '2025-01-05' })
+  const result = await app.dispatchAction({ type: 'respond-to-offer-requested', offerId: 'offer-1' })
+
+  assert.equal(result.ok, true)
+  const workerView = (responses.at(-1) as { readonly viewModel: Record<string, unknown> }).viewModel
+  const applicationView = result.ok ? result.value.viewModel as unknown as Record<string, unknown> : undefined
+  for (const view of [workerView, applicationView]) {
+    if (view === undefined) throw new Error('Expected an active application negotiation view.')
+    const negotiation = view.negotiation as Record<string, unknown>
+    const offer = negotiation.offer as Record<string, unknown>
+    const resolution = negotiation.resolution as Record<string, unknown>
+    assert.deepEqual(Object.keys(view).sort(), ['date', 'dayIndex', 'month', 'negotiation', 'paused', 'phase', 'scenario', 'treasury', 'year'])
+    assert.deepEqual(Object.keys(negotiation).sort(), ['offer', 'resolution', 'status'])
+    assert.deepEqual(Object.keys(offer).sort(), ['actorId', 'expiresOn', 'offerId', 'subject'])
+    assert.deepEqual(Object.keys(resolution).sort(), ['offerId', 'outcome', 'reason', 'supportEffect'])
+    assert.equal('issuedDayIndex' in offer, false)
+  }
+})
+
+function assertMutationThrows(action: () => void): void {
+  let threw = false
+  try { action() } catch { threw = true }
+  assert.equal(threw, true)
+}
 
 function verticalApp() {
   return createApp({

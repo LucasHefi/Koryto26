@@ -3,9 +3,26 @@ import type { WorkerBridgeTransport } from '../../worker-bridge/src/transport.ts
 
 export type AppAction =
   | { readonly type: 'open-agenda-requested' }
+  | { readonly type: 'open-negotiation-requested' }
+  | { readonly type: 'make-offer-requested'; readonly offerId: string; readonly actorId: string; readonly subject: string; readonly expiresOn: string }
+  | { readonly type: 'respond-to-offer-requested'; readonly offerId: string }
   | { readonly type: 'advance-requested'; readonly unit: 'day' | 'month'; readonly amount: number }
   | { readonly type: 'treasury-adjustment-requested'; readonly delta: number }
   | { readonly type: 'pause-requested'; readonly paused: boolean }
+
+export type ApplicationScenarioProjection = Readonly<{
+  readonly scenarioId: string
+  readonly title: string
+  readonly role: string
+  readonly totalSeats: number
+  readonly parties: readonly Readonly<{ readonly partyId: string; readonly label: string; readonly seats: number }>[]
+}>
+
+export type ApplicationNegotiationProjection = Readonly<{
+  readonly status: 'idle' | 'open' | 'offered' | 'accepted' | 'rejected' | 'countered' | 'deferred'
+  readonly offer?: Readonly<{ readonly offerId: string; readonly actorId: string; readonly subject: string; readonly expiresOn: string }>
+  readonly resolution?: Readonly<{ readonly offerId: string; readonly outcome: Exclude<ApplicationNegotiationProjection['status'], 'idle' | 'open' | 'offered'>; readonly reason: string; readonly supportEffect: number }>
+}>
 
 export type ApplicationViewModel = Readonly<{
   readonly date: string
@@ -14,7 +31,9 @@ export type ApplicationViewModel = Readonly<{
   readonly year: number
   readonly paused: boolean
   readonly treasury: number
-  readonly phase: 'briefing' | 'agenda'
+  readonly phase: 'briefing' | 'agenda' | 'negotiation'
+  readonly scenario?: ApplicationScenarioProjection
+  readonly negotiation?: ApplicationNegotiationProjection
 }>
 
 export type ApplicationErrorCode = 'INVALID_COMMAND' | 'BRIDGE_PROTOCOL' | 'REMOTE_ERROR' | 'APPLICATION_CLOSED'

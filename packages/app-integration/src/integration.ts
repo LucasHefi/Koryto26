@@ -51,7 +51,9 @@ export function createApplicationIntegration(
       return { ok: false, error, state: errorState(error) }
     }
 
-    const validationError = validateAction(action)
+    const validationError = !isApplicationActionShape(action)
+      ? { code: 'INVALID_COMMAND' as const, message: 'Invalid application action.' }
+      : validateAction(action)
     if (validationError !== undefined) {
       setError(validationError)
       return { ok: false, error: validationError, state: errorState(validationError) }
@@ -113,8 +115,15 @@ export function createApplicationIntegration(
   }
 }
 
+function cloneAndFreeze<T>(value: T): T {
+  if (value === null || typeof value !== 'object') return value
+  if (Array.isArray(value)) return Object.freeze(value.map((item) => cloneAndFreeze(item))) as T
+  const clone = Object.fromEntries(Object.entries(value).map(([key, nested]) => [key, cloneAndFreeze(nested)]))
+  return Object.freeze(clone) as T
+}
+
 function readyResult(response: AppViewResponse) {
-  const viewModel = Object.freeze({ ...response.viewModel })
+  const viewModel = cloneAndFreeze(response.viewModel)
   const state: Extract<ApplicationState, { readonly status: 'ready' }> = {
     status: 'ready',
     sequence: response.sequence,
@@ -134,27 +143,89 @@ function errorState(error: ApplicationError): Extract<ApplicationState, { readon
   return { status: 'error', error, sequence: 0 }
 }
 
+function isApplicationActionShape(action: unknown): action is AppAction {
+  if (action === null || typeof action !== 'object' || Array.isArray(action)) return false
+  return typeof readOwnDataValue(action, 'type') === 'string'
+}
+
 function validateAction(action: AppAction): ApplicationError | undefined {
-  if (action.type === 'open-agenda-requested') return undefined
-  if (action.type === 'advance-requested') {
-    if (!Number.isSafeInteger(action.amount) || action.amount <= 0) {
-      return { code: 'INVALID_COMMAND', message: 'Advance amount must be a positive safe integer.' }
+  switch (action.type) {
+    case 'open-agenda-requested':
+      return hasExactOwnKeys(action, ['type']) ? undefined : invalidAction('Invalid open-agenda action.')
+    case 'open-negotiation-requested':
+      return hasExactOwnKeys(action, ['type']) ? undefined : invalidAction('Invalid open-negotiation action.')
+    case 'make-offer-requested':
+      if (!hasExactOwnKeys(action, ['type', 'offerId', 'actorId', 'subject', 'expiresOn'])) {
+        return invalidAction('Invalid make-offer action.')
+      }
+      return [
+        readOwnDataValue(action, 'offerId'),
+        readOwnDataValue(action, 'actorId'),
+        readOwnDataValue(action, 'subject'),
+        readOwnDataValue(action, 'expiresOn'),
+      ].every(isNonEmptyString)
+        ? undefined
+        : invalidAction('Offer fields must be non-empty.')
+    case 'respond-to-offer-requested':
+      if (!hasExactOwnKeys(action, ['type', 'offerId'])) return invalidAction('Invalid respond-to-offer action.')
+      return isNonEmptyString(readOwnDataValue(action, 'offerId'))
+        ? undefined
+        : invalidAction('offerId must be non-empty.')
+    case 'advance-requested': {
+      if (!hasExactOwnKeys(action, ['type', 'unit', 'amount'])) return invalidAction('Invalid advance action.')
+      const unit = readOwnDataValue(action, 'unit')
+      const amount = readOwnDataValue(action, 'amount')
+      if (unit !== 'day' && unit !== 'month') {
+        return invalidAction('Advance unit must be day or month.')
+      }
+      if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount <= 0) {
+        return invalidAction('Advance amount must be a positive safe integer.')
+      }
+      return undefined
     }
+    case 'treasury-adjustment-requested': {
+      if (!hasExactOwnKeys(action, ['type', 'delta'])) return invalidAction('Invalid treasury-adjustment action.')
+      const delta = readOwnDataValue(action, 'delta')
+      return typeof delta === 'number' && Number.isSafeInteger(delta)
+        ? undefined
+        : invalidAction('Treasury delta must be a safe integer.')
+    }
+    case 'pause-requested':
+      if (!hasExactOwnKeys(action, ['type', 'paused'])) return invalidAction('Invalid pause action.')
+      return typeof readOwnDataValue(action, 'paused') === 'boolean'
+        ? undefined
+        : invalidAction('Paused must be boolean.')
+    default:
+      return invalidAction('Unsupported application action.')
+  }
+}
+
+function invalidAction(message: string): ApplicationError {
+  return { code: 'INVALID_COMMAND', message }
+}
+
+function hasExactOwnKeys(value: object, expectedKeys: readonly string[]): boolean {
+  try {
+    const ownKeys = Reflect.ownKeys(value)
+    return ownKeys.length === expectedKeys.length && expectedKeys.every((key) => ownKeys.includes(key))
+  } catch {
+    return false
+  }
+}
+
+function readOwnDataValue(value: object, key: string): unknown {
+  try {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)
+    return descriptor !== undefined && Object.prototype.hasOwnProperty.call(descriptor, 'value')
+      ? descriptor.value
+      : undefined
+  } catch {
     return undefined
   }
-  if (action.type === 'treasury-adjustment-requested') {
-    if (!Number.isSafeInteger(action.delta)) {
-      return { code: 'INVALID_COMMAND', message: 'Treasury delta must be a safe integer.' }
-    }
-    return undefined
-  }
-  if (action.type === 'pause-requested') {
-    if (typeof action.paused !== 'boolean') {
-      return { code: 'INVALID_COMMAND', message: 'Paused must be boolean.' }
-    }
-    return undefined
-  }
-  return { code: 'INVALID_COMMAND', message: 'Unsupported application action.' }
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() !== ''
 }
 
 function toWorkerCommand(
@@ -171,6 +242,12 @@ function toWorkerCommand(
         issuedAt,
         expectedSequence,
       })
+    case 'open-negotiation-requested':
+      return createCommandEnvelope({ commandId, idempotencyKey: commandId, issuedAt, expectedSequence, type: 'open-negotiation', payload: {} })
+    case 'make-offer-requested':
+      return createCommandEnvelope({ commandId, idempotencyKey: commandId, issuedAt, expectedSequence, type: 'make-offer', payload: { offerId: action.offerId, actorId: action.actorId, subject: action.subject, expiresOn: action.expiresOn } })
+    case 'respond-to-offer-requested':
+      return createCommandEnvelope({ commandId, idempotencyKey: commandId, issuedAt, expectedSequence, type: 'respond-to-offer', payload: { offerId: action.offerId } })
     case 'advance-requested':
       return createCommandEnvelope({
         commandId,
