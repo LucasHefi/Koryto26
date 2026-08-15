@@ -110,7 +110,7 @@ describe('engine-core walking skeleton', () => {
   it('opens agenda exactly once without changing seed or date invariants', () => {
     const initial = createInitialState(99, '2025-06-15');
     const result = applyCommand(initial, { type: 'open-agenda' });
-    expect(result).toEqual({ accepted: true, state: { ...initial, phase: 'agenda' }, errors: [] });
+    expect(result).toEqual({ accepted: true, state: { ...initial, phase: 'agenda' }, errors: [], eventSequence: [{ type: 'phase-transition', from: 'briefing', to: 'agenda' }] });
     expect(result.state.seed).toBe(initial.seed);
     expect(result.state.date).toBe(initial.date);
     const repeated = applyCommand(result.state, { type: 'open-agenda' });

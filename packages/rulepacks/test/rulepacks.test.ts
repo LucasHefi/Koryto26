@@ -6,6 +6,7 @@ import {
   selectRulePack,
   serializeRulePackRegistry,
   loadRulePackRegistry,
+  validateFictionalScenarioPack,
 } from '../src/index.ts'
 import { SYNTHETIC_RULE_PACK_REGISTRY } from '../src/fixture.ts'
 
@@ -119,6 +120,40 @@ test('selects a RulePack at inclusive start and returns OPEN at exclusive end/ga
     reason: 'NO_COVERING_PERIOD',
     message: 'No RulePack period covers 2099-03-01.',
   })
+})
+
+test('fictional scenario validation rejects inherited and nested non-plain objects', () => {
+  const inherited = Object.create({ ...SYNTHETIC_RULE_PACK_REGISTRY })
+  inherited.schemaVersion = 1
+  assert.throws(() => validateFictionalScenarioPack(inherited), (error: unknown) => error instanceof TypeError && error.message.includes('plain object'))
+  const pack = {
+    schemaVersion: 1, kind: 'fictional-scenario-pack', scenarioId: 'scenario:test', title: 'Test scenario', evidence: 'synthetic-test',
+    role: { roleId: 'role:test', label: 'Test role', evidence: 'simulated' }, totalSeats: 3,
+    parties: [
+      { partyId: 'party:test-1', label: 'Test party 1', seats: 1, evidence: 'simulated' },
+      { partyId: 'party:test-2', label: 'Test party 2', seats: 1, evidence: 'simulated' },
+      { partyId: 'party:test-3', label: 'Test party 3', seats: 1, evidence: 'simulated' },
+    ],
+  }
+  assert.throws(() => validateFictionalScenarioPack({ ...pack, parties: [Object.create(pack.parties[0]), ...pack.parties.slice(1)] }), (error: unknown) => error instanceof TypeError && error.message.includes('party 0 is invalid'))
+})
+
+test('fictional scenario validation rejects sparse fields inherited from polluted Object.prototype', () => {
+  const keys = ['schemaVersion', 'kind', 'scenarioId', 'title', 'evidence', 'role', 'totalSeats', 'parties'] as const
+  const previous = new Map<string, PropertyDescriptor | undefined>()
+  try {
+    for (const key of keys) {
+      previous.set(key, Object.getOwnPropertyDescriptor(Object.prototype, key))
+      Object.defineProperty(Object.prototype, key, { configurable: true, value: key === 'schemaVersion' ? 1 : key === 'kind' ? 'fictional-scenario-pack' : key === 'totalSeats' ? 3 : key === 'parties' ? [] : key === 'role' ? {} : 'inherited' })
+    }
+    assert.throws(() => validateFictionalScenarioPack({}), (error: unknown) => error instanceof TypeError && error.message === 'ScenarioPack is missing a required field.')
+  } finally {
+    for (const key of keys) {
+      const descriptor = previous.get(key)
+      if (descriptor === undefined) delete (Object.prototype as Record<string, unknown>)[key]
+      else Object.defineProperty(Object.prototype, key, descriptor)
+    }
+  }
 })
 
 test('rejects duplicate period IDs and duplicate RulePack versions', () => {

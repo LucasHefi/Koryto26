@@ -1,4 +1,4 @@
-import type { RulePackRegistry } from './index.ts'
+import { validateFictionalScenarioPack, type RulePackRegistry, type FictionalScenarioPack } from './index.ts'
 
 /**
  * Synthetic test data only. It is intentionally not historical evidence and
@@ -75,3 +75,19 @@ export const SYNTHETIC_RULE_PACK_REGISTRY = {
   ],
   checksum: { algorithm: 'sha-256', scope: 'rule-pack-registry', value: 'a'.repeat(64) },
 } satisfies RulePackRegistry
+
+/** Synthetic test data only; this republic and its parties are fictional. */
+export const FICTIONAL_SCENARIO_PACK: FictionalScenarioPack = validateFictionalScenarioPack({
+  schemaVersion: 1,
+  kind: 'fictional-scenario-pack',
+  scenarioId: 'scenario:synthetic-republic',
+  title: 'Synthetic Republic — negotiation test scenario',
+  evidence: 'synthetic-test',
+  role: { roleId: 'role:reform-mandate', label: 'Fictional reform mandate', evidence: 'simulated' },
+  totalSeats: 100,
+  parties: [
+    { partyId: 'party:river', label: 'River Alliance (fictional)', seats: 40, evidence: 'simulated' },
+    { partyId: 'party:harbor', label: 'Harbor Forum (fictional)', seats: 35, evidence: 'simulated' },
+    { partyId: 'party:orchard', label: 'Orchard League (fictional)', seats: 25, evidence: 'simulated' },
+  ],
+})

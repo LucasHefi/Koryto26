@@ -3,7 +3,6 @@ export const WORKER_BRIDGE_PROTOCOL_VERSION = 1 as const;
 export type JsonPrimitive = null | string | boolean | number;
 export type JsonValue = JsonPrimitive | readonly JsonValue[] | JsonObject;
 export type JsonObject = { readonly [key: string]: JsonValue };
-
 export type ProtocolValidationCode = 'INVALID_MESSAGE' | 'UNSUPPORTED_VERSION';
 export type ProtocolValidationError = {
   readonly code: ProtocolValidationCode;
@@ -30,11 +29,56 @@ export interface OpenAgendaIntent {
   readonly type: 'open-agenda';
 }
 
-export type OpenAgendaCommand = EngineCommandFields & OpenAgendaIntent & { readonly payload: Record<string, never> };
-export type GenericEngineCommand = EngineCommandFields & { readonly type: string; readonly payload: JsonObject };
-export type EngineCommand = OpenAgendaCommand | GenericEngineCommand;
+type EmptyPayload = Record<string, never>;
 
-export type EngineCommandInput = Omit<EngineCommand, 'schemaVersion' | 'kind'>;
+export interface AdvanceCommand extends EngineCommandFields {
+  readonly type: 'advance';
+  readonly payload: { readonly unit: 'day' | 'month'; readonly amount: number };
+}
+
+export interface AdjustTreasuryCommand extends EngineCommandFields {
+  readonly type: 'adjust-treasury';
+  readonly payload: { readonly delta: number };
+}
+
+export interface SetPausedCommand extends EngineCommandFields {
+  readonly type: 'set-paused';
+  readonly payload: { readonly paused: boolean };
+}
+
+export interface AdjustScoreCommand extends EngineCommandFields {
+  readonly type: 'adjust-score';
+  readonly payload: { readonly delta: number };
+}
+
+export interface OpenAgendaCommand extends EngineCommandFields, OpenAgendaIntent {
+  readonly payload: EmptyPayload;
+}
+
+export interface OpenNegotiationCommand extends EngineCommandFields {
+  readonly type: 'open-negotiation';
+  readonly payload: EmptyPayload;
+}
+
+export interface MakeOfferCommand extends EngineCommandFields {
+  readonly type: 'make-offer';
+  readonly payload: { readonly offerId: string; readonly actorId: string; readonly subject: string; readonly expiresOn: string };
+}
+
+export interface RespondToOfferCommand extends EngineCommandFields {
+  readonly type: 'respond-to-offer';
+  readonly payload: { readonly offerId: string };
+}
+
+export type NegotiationIntent = OpenNegotiationCommand | MakeOfferCommand | RespondToOfferCommand;
+
+export type LegacyEngineCommand = AdvanceCommand | AdjustTreasuryCommand | SetPausedCommand | AdjustScoreCommand;
+/** Compatibility name for the finite legacy command set; unknown commands are not accepted. */
+export type GenericEngineCommand = LegacyEngineCommand;
+export type EngineCommand = OpenAgendaCommand | NegotiationIntent | LegacyEngineCommand;
+
+type WithoutEnvelope<T> = T extends EngineCommand ? Omit<T, 'schemaVersion' | 'kind'> : never;
+export type EngineCommandInput = WithoutEnvelope<EngineCommand>;
 
 export interface EngineCommandRequest {
   readonly protocolVersion: typeof WORKER_BRIDGE_PROTOCOL_VERSION;
@@ -103,6 +147,10 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return prototype === Object.prototype || prototype === null;
 }
 
+function hasOwn(record: Record<string, unknown>, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(record, key);
+}
+
 function validationError(message: string, path?: string): ProtocolValidationError {
   return path === undefined ? { code: 'INVALID_MESSAGE', message } : { code: 'INVALID_MESSAGE', message, path };
 }
@@ -118,8 +166,9 @@ function rejectUnknownFields(record: Record<string, unknown>, allowed: readonly 
 }
 
 function requiredString(record: Record<string, unknown>, key: string, path: string): Result<string, ProtocolValidationError> {
+  if (!hasOwn(record, key)) return fail(validationError(`Expected a non-empty string at ${path}.${key}.`, `${path}.${key}`));
   const value = record[key];
-  return typeof value === 'string' && value.length > 0
+  return typeof value === 'string' && value.trim().length > 0
     ? ok(value)
     : fail(validationError(`Expected a non-empty string at ${path}.${key}.`, `${path}.${key}`));
 }
@@ -171,6 +220,9 @@ function validateJsonObject(value: unknown, path: string): Result<JsonObject, Pr
 }
 
 function validateProtocolHeader(record: Record<string, unknown>, expectedKind: string): Result<true, ProtocolValidationError> {
+  if (!hasOwn(record, 'protocolVersion') || !hasOwn(record, 'kind')) {
+    return fail(validationError(`Expected protocolVersion ${WORKER_BRIDGE_PROTOCOL_VERSION} and kind ${expectedKind}.`, '$'));
+  }
   if (record.protocolVersion !== WORKER_BRIDGE_PROTOCOL_VERSION) {
     return {
       ok: false,
@@ -189,6 +241,8 @@ export function parseEngineCommand(input: unknown): Result<EngineCommand, Protoc
   if (!isPlainObject(input)) return fail(validationError('EngineCommand must be a plain object.', '$.command'));
   const fields = rejectUnknownFields(input, ['schemaVersion', 'kind', 'commandId', 'idempotencyKey', 'issuedAt', 'expectedSequence', 'type', 'payload'], '$.command');
   if (fields.ok === false) return fields;
+  const requiredFields = ['schemaVersion', 'kind', 'commandId', 'idempotencyKey', 'issuedAt', 'expectedSequence', 'type', 'payload'];
+  if (requiredFields.some((key) => !hasOwn(input, key))) return fail(validationError('EngineCommand is missing a required field.', '$.command'));
   if (input.schemaVersion !== 1 || input.kind !== 'EngineCommand') {
     return fail(validationError('Expected EngineCommand schemaVersion 1 and kind EngineCommand.', '$.command'));
   }
@@ -205,24 +259,55 @@ export function parseEngineCommand(input: unknown): Result<EngineCommand, Protoc
   if (type.ok === false) return type;
   const payload = validateJsonObject(input.payload, '$.command.payload');
   if (payload.ok === false) return payload;
-  if (type.value === 'open-agenda' && Object.keys(payload.value).length !== 0) {
-    return fail(validationError('open-agenda payload must be an empty object.', '$.command.payload'));
-  }
-  return ok({
+  const commandFields = {
     schemaVersion: 1,
     kind: 'EngineCommand',
     commandId: commandId.value,
     idempotencyKey: idempotencyKey.value,
     issuedAt: issuedAt.value,
     expectedSequence: input.expectedSequence,
-    type: type.value,
-    payload: payload.value,
-  });
+  } as const;
+  const exactPayload = (keys: readonly string[]): boolean => Object.keys(payload.value).length === keys.length && keys.every((key) => Object.prototype.hasOwnProperty.call(payload.value, key));
+  switch (type.value) {
+    case 'open-agenda':
+    case 'open-negotiation':
+      return Object.keys(payload.value).length === 0
+        ? ok({ ...commandFields, type: type.value, payload: {} })
+        : fail(validationError(`${type.value} payload must be an empty object.`, '$.command.payload'));
+    case 'advance':
+      return exactPayload(['unit', 'amount']) && (payload.value.unit === 'day' || payload.value.unit === 'month') && typeof payload.value.amount === 'number'
+        ? ok({ ...commandFields, type: 'advance', payload: { unit: payload.value.unit, amount: payload.value.amount } })
+        : fail(validationError('advance payload is malformed.', '$.command.payload'));
+    case 'adjust-treasury':
+    case 'adjust-score':
+      return exactPayload(['delta']) && typeof payload.value.delta === 'number'
+        ? ok({ ...commandFields, type: type.value, payload: { delta: payload.value.delta } })
+        : fail(validationError(`${type.value} payload is malformed.`, '$.command.payload'));
+    case 'set-paused':
+      return exactPayload(['paused']) && typeof payload.value.paused === 'boolean'
+        ? ok({ ...commandFields, type: 'set-paused', payload: { paused: payload.value.paused } })
+        : fail(validationError('set-paused payload is malformed.', '$.command.payload'));
+    case 'make-offer':
+      return exactPayload(['offerId', 'actorId', 'subject', 'expiresOn']) && !keysAreNotStrings(payload.value, ['offerId', 'actorId', 'subject', 'expiresOn'])
+        ? ok({ ...commandFields, type: 'make-offer', payload: { offerId: payload.value.offerId as string, actorId: payload.value.actorId as string, subject: payload.value.subject as string, expiresOn: payload.value.expiresOn as string } })
+        : fail(validationError('make-offer payload is malformed.', '$.command.payload'));
+    case 'respond-to-offer':
+      return exactPayload(['offerId']) && !keysAreNotStrings(payload.value, ['offerId'])
+        ? ok({ ...commandFields, type: 'respond-to-offer', payload: { offerId: payload.value.offerId as string } })
+        : fail(validationError('respond-to-offer payload is malformed.', '$.command.payload'));
+    default:
+      return fail(validationError(`Unsupported EngineCommand type ${type.value}.`, '$.command.type'));
+  }
+}
+
+function keysAreNotStrings(record: JsonObject, keys: readonly string[]): boolean {
+  return keys.some((key) => typeof record[key] !== 'string' || (record[key] as string).trim().length === 0);
 }
 
 function parseRequestRecord(record: Record<string, unknown>): Result<EngineCommandRequest, ProtocolValidationError> {
   const fields = rejectUnknownFields(record, ['protocolVersion', 'kind', 'requestId', 'sequence', 'command'], '$');
   if (fields.ok === false) return fields;
+  if (['protocolVersion', 'kind', 'requestId', 'sequence', 'command'].some((key) => !hasOwn(record, key))) return fail(validationError('EngineCommandRequest is missing a required field.', '$'));
   const header = validateProtocolHeader(record, 'EngineCommandRequest');
   if (header.ok === false) return header;
   const requestId = requiredString(record, 'requestId', '$');
@@ -242,6 +327,7 @@ function parseRequestRecord(record: Record<string, unknown>): Result<EngineComma
 function parseViewModelRecord(record: Record<string, unknown>): Result<ViewModelEnvelope, ProtocolValidationError> {
   const fields = rejectUnknownFields(record, ['protocolVersion', 'kind', 'requestId', 'sequence', 'stateHash', 'viewModel'], '$');
   if (fields.ok === false) return fields;
+  if (['protocolVersion', 'kind', 'requestId', 'sequence', 'stateHash', 'viewModel'].some((key) => !hasOwn(record, key))) return fail(validationError('ViewModelEnvelope is missing a required field.', '$'));
   const header = validateProtocolHeader(record, 'ViewModelEnvelope');
   if (header.ok === false) return header;
   const requestId = requiredString(record, 'requestId', '$');
@@ -264,12 +350,14 @@ function parseViewModelRecord(record: Record<string, unknown>): Result<ViewModel
 function parseErrorRecord(record: Record<string, unknown>): Result<ErrorEnvelope, ProtocolValidationError> {
   const fields = rejectUnknownFields(record, ['protocolVersion', 'kind', 'requestId', 'sequence', 'error'], '$');
   if (fields.ok === false) return fields;
+  if (['protocolVersion', 'kind', 'requestId', 'sequence', 'error'].some((key) => !hasOwn(record, key))) return fail(validationError('ErrorEnvelope is missing a required field.', '$'));
   const header = validateProtocolHeader(record, 'ErrorEnvelope');
   if (header.ok === false) return header;
   const requestId = requiredString(record, 'requestId', '$');
   if (requestId.ok === false) return requestId;
   if (!validPositiveInteger(record.sequence)) return fail(validationError('sequence must be a positive safe integer.', '$.sequence'));
   if (!isPlainObject(record.error)) return fail(validationError('error must be a plain object.', '$.error'));
+  if (!hasOwn(record.error, 'code') || !hasOwn(record.error, 'message')) return fail(validationError('ErrorEnvelope error is missing a required field.', '$.error'));
   const errorFields = rejectUnknownFields(record.error, ['code', 'message', 'details'], '$.error');
   if (errorFields.ok === false) return errorFields;
   const code = requiredString(record.error, 'code', '$.error');
@@ -277,7 +365,7 @@ function parseErrorRecord(record: Record<string, unknown>): Result<ErrorEnvelope
   const message = requiredString(record.error, 'message', '$.error');
   if (message.ok === false) return message;
   let details: JsonObject | undefined;
-  if (record.error.details !== undefined) {
+  if (hasOwn(record.error, 'details')) {
     const parsedDetails = validateJsonObject(record.error.details, '$.error.details');
     if (parsedDetails.ok === false) return parsedDetails;
     details = parsedDetails.value;
@@ -293,11 +381,23 @@ function parseErrorRecord(record: Record<string, unknown>): Result<ErrorEnvelope
 }
 
 export function createEngineCommand(input: EngineCommandInput): EngineCommand {
-  return { schemaVersion: 1, kind: 'EngineCommand', ...input };
+  return { schemaVersion: 1, kind: 'EngineCommand', ...input } as EngineCommand;
 }
 
 export function createOpenAgendaCommand(input: Omit<EngineCommandInput, 'type' | 'payload'>): OpenAgendaCommand {
   return { schemaVersion: 1, kind: 'EngineCommand', ...input, type: 'open-agenda', payload: {} };
+}
+
+export function createOpenNegotiationCommand(input: Omit<EngineCommandInput, 'type' | 'payload'>): OpenNegotiationCommand {
+  return { schemaVersion: 1, kind: 'EngineCommand', ...input, type: 'open-negotiation', payload: {} };
+}
+
+export function createMakeOfferCommand(input: Omit<MakeOfferCommand, 'schemaVersion' | 'kind' | 'type'>): MakeOfferCommand {
+  return { schemaVersion: 1, kind: 'EngineCommand', ...input, type: 'make-offer' };
+}
+
+export function createRespondToOfferCommand(input: Omit<RespondToOfferCommand, 'schemaVersion' | 'kind' | 'type'>): RespondToOfferCommand {
+  return { schemaVersion: 1, kind: 'EngineCommand', ...input, type: 'respond-to-offer' };
 }
 
 export function createEngineCommandRequest(input: EngineCommandRequestInput): EngineCommandRequest {
@@ -333,6 +433,7 @@ export const parseEngineCommandTransportEnvelope = parseWorkerBridgeRequest;
 
 export function parseWorkerBridgeResponse(input: unknown): Result<WorkerBridgeResponse, ProtocolValidationError> {
   if (!isPlainObject(input)) return fail(validationError('Worker bridge response must be a plain object.'));
+  if (!hasOwn(input, 'kind')) return fail(validationError('Expected kind ViewModelEnvelope or ErrorEnvelope.', '$.kind'));
   if (input.kind === 'ViewModelEnvelope') return parseViewModelRecord(input);
   if (input.kind === 'ErrorEnvelope') return parseErrorRecord(input);
   return fail(validationError('Expected kind ViewModelEnvelope or ErrorEnvelope.', '$.kind'));

@@ -1,7 +1,6 @@
-import { createEngineCommand, createErrorEnvelope, parseWorkerBridgeRequest, type EngineCommand, type EngineCommandRequest, type EngineCommandRequestInput, type JsonObject, type WorkerBridgeResponse } from '../../worker-bridge/src/protocol.ts'
+import { createErrorEnvelope, parseWorkerBridgeRequest, type EngineCommand, type EngineCommandInput, type EngineCommandRequest, type EngineCommandRequestInput, type JsonObject, type WorkerBridgeResponse } from '../../worker-bridge/src/protocol.ts'
 import { applyCommand, createInitialState, createSnapshot, toViewModel, type CanonicalState, type EngineCommand as DomainCommand } from '../../engine-core/src/index.ts'
 import type { EngineWorkerOptions, EngineWorkerTransport } from './ports.ts'
-function asJsonObject(value: Record<string, unknown>): JsonObject { return value as JsonObject }
 function commandToDomain(command: EngineCommand): DomainCommand | undefined {
   switch (command.type) {
     case 'advance':
@@ -19,6 +18,13 @@ function commandToDomain(command: EngineCommand): DomainCommand | undefined {
         ? { type: 'set-paused', paused: command.payload.paused }
         : undefined
     case 'open-agenda': return { type: 'open-agenda' }
+    case 'open-negotiation': return { type: 'open-negotiation' }
+    case 'make-offer':
+      return typeof command.payload.offerId === 'string' && typeof command.payload.actorId === 'string' && typeof command.payload.subject === 'string' && typeof command.payload.expiresOn === 'string'
+        ? { type: 'make-offer', offerId: command.payload.offerId, actorId: command.payload.actorId, subject: command.payload.subject, expiresOn: command.payload.expiresOn }
+        : undefined
+    case 'respond-to-offer':
+      return typeof command.payload.offerId === 'string' ? { type: 'respond-to-offer', offerId: command.payload.offerId } : undefined
     default: return undefined
   }
 }
@@ -102,8 +108,8 @@ export function createEngineWorkerTransport(options: EngineWorkerOptions): Engin
     receivedRequests() { return requests.slice() },
   }
 }
-export function createCommandEnvelope(input: { readonly commandId: string; readonly idempotencyKey: string; readonly issuedAt: string; readonly expectedSequence: number; readonly type: string; readonly payload: Record<string, unknown> }): EngineCommand {
-  return createEngineCommand({ commandId: input.commandId, idempotencyKey: input.idempotencyKey, issuedAt: input.issuedAt, expectedSequence: input.expectedSequence, type: input.type, payload: asJsonObject(input.payload) })
+export function createCommandEnvelope(input: EngineCommandInput): EngineCommand {
+  return { schemaVersion: 1, kind: 'EngineCommand', ...input } as EngineCommand
 }
 export function createInitialWorkerRequest(input: EngineCommandRequestInput): EngineCommandRequest { return { protocolVersion: 1, kind: 'EngineCommandRequest', ...input } }
 export type { CanonicalState }

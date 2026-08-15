@@ -32,21 +32,57 @@ test('engine snapshot is deterministic for the same seed and command log', () =>
   const second = replay(0x26)
 
   assert.deepEqual(second, first)
-  assert.equal(first.schemaVersion, 2)
+  assert.equal(first.schemaVersion, 3)
   assert.deepEqual(first.state, {
-    schemaVersion: 2,
+    schemaVersion: 3,
     seed: 0x26,
     date: '2025-04-03',
     dayIndex: 62,
     paused: false,
     treasury: 125,
     phase: 'briefing',
+    scenario: {
+      schemaVersion: 1,
+      kind: 'fictional-scenario-pack',
+      scenarioId: 'scenario:synthetic-republic',
+      title: 'Synthetic Republic — negotiation test scenario',
+      evidence: 'synthetic-test',
+      role: {
+        roleId: 'role:reform-mandate',
+        label: 'Fictional reform mandate',
+        evidence: 'simulated',
+      },
+      totalSeats: 100,
+      parties: [
+        {
+          partyId: 'party:river',
+          label: 'River Alliance (fictional)',
+          seats: 40,
+          evidence: 'simulated',
+        },
+        {
+          partyId: 'party:harbor',
+          label: 'Harbor Forum (fictional)',
+          seats: 35,
+          evidence: 'simulated',
+        },
+        {
+          partyId: 'party:orchard',
+          label: 'Orchard League (fictional)',
+          seats: 25,
+          evidence: 'simulated',
+        },
+      ],
+    },
+    negotiation: {
+      status: 'idle',
+    },
   })
   assert.equal(
     first.hashInput,
-    '{"schemaVersion":2,"seed":38,"date":"2025-04-03","dayIndex":62,"paused":false,"treasury":125,"phase":"briefing"}',
+    '{"schemaVersion":3,"seed":38,"date":"2025-04-03","dayIndex":62,"paused":false,"treasury":125,"phase":"briefing","scenario":{"schemaVersion":1,"kind":"fictional-scenario-pack","scenarioId":"scenario:synthetic-republic","title":"Synthetic Republic — negotiation test scenario","evidence":"synthetic-test","role":{"roleId":"role:reform-mandate","label":"Fictional reform mandate","evidence":"simulated"},"totalSeats":100,"parties":[{"partyId":"party:river","label":"River Alliance (fictional)","seats":40,"evidence":"simulated"},{"partyId":"party:harbor","label":"Harbor Forum (fictional)","seats":35,"evidence":"simulated"},{"partyId":"party:orchard","label":"Orchard League (fictional)","seats":25,"evidence":"simulated"}]},"negotiation":{"status":"idle"}}',
   )
-  assert.equal(first.hash, 'fnv1a64:7dd0b556707f7fed')
+  assert.equal(first.hash, 'fnv1a64:c884192fa5655900')
 })
 
 test('engine rejects invalid commands without mutating the prior state', () => {

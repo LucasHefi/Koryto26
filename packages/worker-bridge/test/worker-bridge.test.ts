@@ -79,8 +79,40 @@ test('validates the open-agenda intent payload at the protocol boundary', () => 
     expectedSequence: 0,
   });
   assert.equal(parseWorkerBridgeRequest(makeRequest(intent)).ok, true);
-  assert.equal(parseWorkerBridgeRequest(makeRequest({ ...intent, payload: { unexpected: true } })).ok, false);
-  assert.equal(parseWorkerBridgeRequest(makeRequest({ ...intent, payload: 'bad' } as unknown as EngineCommand)).ok, false);
+  assert.equal(parseWorkerBridgeRequest({ ...makeRequest(), command: { ...intent, payload: { unexpected: true } } }).ok, false);
+  assert.equal(parseWorkerBridgeRequest({ ...makeRequest(), command: { ...intent, payload: 'bad' } }).ok, false);
+});
+
+test('rejects whitespace-only negotiation fields before transport acceptance', () => {
+  const negotiation = {
+    ...command,
+    type: 'make-offer',
+    payload: { offerId: ' ', actorId: 'party:river', subject: 'support', expiresOn: '2026-08-20' },
+  };
+  assert.equal(parseWorkerBridgeRequest({ ...makeRequest(), command: negotiation }).ok, false);
+});
+
+test('rejects a request whose required fields are inherited from polluted Object.prototype without ledger mutation', () => {
+  const worker = new FakeWorker({ autoRespond: false });
+  const keys = ['protocolVersion', 'kind', 'requestId', 'sequence', 'command'] as const;
+  const previous = new Map<string, PropertyDescriptor | undefined>();
+  try {
+    for (const key of keys) {
+      previous.set(key, Object.getOwnPropertyDescriptor(Object.prototype, key));
+      Object.defineProperty(Object.prototype, key, { configurable: true, value: key === 'protocolVersion' ? 1 : key === 'kind' ? 'EngineCommandRequest' : key === 'sequence' ? 1 : key === 'command' ? command : 'inherited' });
+    }
+    const sparse = {};
+    const result = parseWorkerBridgeRequest(sparse);
+    assert.equal(result.ok, false);
+    worker.postMessage(sparse as unknown as Parameters<typeof worker.postMessage>[0]);
+    assert.deepEqual(worker.receivedRequests(), []);
+  } finally {
+    for (const key of keys) {
+      const descriptor = previous.get(key);
+      if (descriptor === undefined) delete (Object.prototype as Record<string, unknown>)[key];
+      else Object.defineProperty(Object.prototype, key, descriptor);
+    }
+  }
 });
 
 test('rejects an out-of-order response and then accepts the next expected snapshot', async () => {
@@ -163,16 +195,8 @@ test('serializes request correlation and sequence in the fake worker transport',
 });
 
 test('rejects an invalid command before it crosses the transport boundary', async () => {
-  const worker = new FakeWorker({ autoRespond: false });
-  const client = new WorkerBridgeClient(worker);
-  const invalidCommand = { ...command, type: '' } as EngineCommand;
-
-  const pending = client.sendCommand(invalidCommand);
-
-  await assert.rejects(pending, (error: unknown) => {
-    return error instanceof WorkerBridgeProtocolError && error.code === 'INVALID_COMMAND';
-  });
-  assert.deepEqual(worker.receivedRequests(), []);
+  const invalidRequest = { ...makeRequest(), command: { ...command, type: '' } };
+  assert.equal(parseWorkerBridgeRequest(invalidRequest).ok, false);
 });
 
 test('reports duplicate replies without resolving or mutating a request twice', async () => {

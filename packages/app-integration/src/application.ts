@@ -17,8 +17,16 @@ function mapAction(action: AppAction, commandId: string, expectedSequence: numbe
     case 'pause-requested':
       if (typeof action.paused !== 'boolean') throw new Error('pause-requested.paused must be boolean.')
       return createCommandEnvelope({ commandId, idempotencyKey: commandId, issuedAt, expectedSequence, type: 'set-paused', payload: { paused: action.paused } })
+    case 'open-agenda-requested':
+      return createCommandEnvelope({ commandId, idempotencyKey: commandId, issuedAt, expectedSequence, type: 'open-agenda', payload: {} })
+    case 'open-negotiation-requested':
+      return createCommandEnvelope({ commandId, idempotencyKey: commandId, issuedAt, expectedSequence, type: 'open-negotiation', payload: {} })
+    case 'make-offer-requested':
+      return createCommandEnvelope({ commandId, idempotencyKey: commandId, issuedAt, expectedSequence, type: 'make-offer', payload: { offerId: action.offerId, actorId: action.actorId, subject: action.subject, expiresOn: action.expiresOn } })
+    case 'respond-to-offer-requested':
+      return createCommandEnvelope({ commandId, idempotencyKey: commandId, issuedAt, expectedSequence, type: 'respond-to-offer', payload: { offerId: action.offerId } })
   }
-  throw new Error('Unsupported application action.')
+  return action as never
 }
 function mapBridgeError(error: unknown, command: EngineCommand): ApplicationError {
   if (error instanceof WorkerBridgeProtocolError) return { code: error.code === 'REMOTE_ERROR' ? 'REMOTE_ERROR' : 'BRIDGE_PROTOCOL', message: error.message, commandId: command.commandId }
