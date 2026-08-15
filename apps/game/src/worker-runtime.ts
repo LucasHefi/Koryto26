@@ -49,6 +49,7 @@ export function createWorkerBackedRuntime(options: WorkerBackedRuntimeOptions = 
   const listeners = new Set<(state: WorkerRuntimeState) => void>()
   let state: WorkerRuntimeState = { status: 'idle' }
   let closed = false
+  let inFlightAgenda: Promise<boolean> | null = null
 
   const publish = (next: WorkerRuntimeState): void => {
     state = next
@@ -56,7 +57,10 @@ export function createWorkerBackedRuntime(options: WorkerBackedRuntimeOptions = 
   }
 
   return {
-    async openAgenda(): Promise<boolean> {
+    openAgenda(): Promise<boolean> {
+      if (inFlightAgenda !== null) return inFlightAgenda
+
+      const operation = (async (): Promise<boolean> => {
       if (closed) {
         publish({ status: 'error', code: 'APPLICATION_CLOSED', message: 'Integrace aplikace je uzavřená.' })
         return false
@@ -75,6 +79,12 @@ export function createWorkerBackedRuntime(options: WorkerBackedRuntimeOptions = 
         date: result.value.viewModel.date,
       })
       return true
+      })()
+      const guardedOperation = operation.finally(() => {
+        if (inFlightAgenda === guardedOperation) inFlightAgenda = null
+      })
+      inFlightAgenda = guardedOperation
+      return guardedOperation
     },
     getState: () => state,
     subscribe(listener) {
@@ -90,6 +100,7 @@ export function createWorkerBackedRuntime(options: WorkerBackedRuntimeOptions = 
     close() {
       if (closed) return
       closed = true
+      inFlightAgenda = null
       application.close()
       listeners.clear()
     },

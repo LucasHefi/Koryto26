@@ -25,6 +25,126 @@ test('game shell exposes a mount point and Czech mobile viewport contract', () =
   assert.match(mainSource, /import ['"]\.\/styles\.css['"]/)
 })
 
+test('command-center shell exposes semantic navigation, utility status, and mobile drawer contracts', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  const stylesSource = readFileSync(resolve(sourceRoot, 'styles.css'), 'utf8')
+  for (const label of ['Přehled', 'Agenda', 'Stát', 'Politika', 'Média a veřejnost', 'Více']) assert.match(mainSource, new RegExp(label))
+  assert.match(mainSource, /<nav id="main-navigation"[^>]*aria-label="Hlavní navigace"/)
+  assert.match(mainSource, /<main className="app-content"/)
+  assert.match(mainSource, /<footer className="app-footer"/)
+  assert.match(mainSource, /aria-expanded=\{menuOpen\}/)
+  assert.match(mainSource, /aria-controls="main-navigation"/)
+  assert.match(mainSource, /event.key === 'Escape'/)
+  assert.match(mainSource, /menuButtonRef\.current\?\.focus\(\)/)
+  assert.match(mainSource, /Připravujeme/)
+  assert.match(stylesSource, /backdrop-filter: blur/)
+  assert.match(stylesSource, /@media \(prefers-reduced-motion: reduce\)/)
+  assert.match(stylesSource, /@media \(forced-colors: active\)/)
+  assert.match(stylesSource, /min-height: 2\.75rem/)
+})
+
+test('command-center keeps desktop Menu hidden and gates Agenda navigation on worker success', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  const stylesSource = readFileSync(resolve(sourceRoot, 'styles.css'), 'utf8')
+  assert.match(stylesSource, /\.button\.menu-toggle\s*\{[^}]*display:\s*none/)
+  assert.match(stylesSource, /@media \(max-width: 47\.99rem\)[\s\S]*\.button\.menu-toggle\s*\{\s*display:\s*inline-flex/)
+  assert.match(mainSource, /if \(id === 'agenda' && state\.phase === 'briefing'\)/)
+  assert.match(mainSource, /void workerRuntime\.openAgenda\(\)\.then\(\(opened\) => \{[\s\S]*if \(!opened\) return[\s\S]*dispatch\(\{ type: 'start-briefing' \}\)[\s\S]*setActiveNavigation\('agenda'\)/)
+  assert.match(mainSource, /const \[activeNavigation, setActiveNavigation\] = useState<NavigationId>\('overview'\)/)
+})
+
+test('command-center navigation follows hydrated and reset game phases', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  assert.match(mainSource, /useEffect\(\(\) => \{\s*setActiveNavigation\(state\.phase === 'briefing' \? 'overview' : 'agenda'\)\s*\}, \[state\.phase\]\)/)
+})
+
+test('overview is disabled after briefing instead of exposing an enabled no-op', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  assert.match(mainSource, /overviewAvailable/)
+  assert.match(mainSource, /Dostupné v briefingu/)
+  assert.match(mainSource, /disabled=\{!available\}/)
+  assert.match(mainSource, /if \(id === 'overview' && state\.phase !== 'briefing'\)/)
+})
+
+test('mobile drawer has an explicit close path and keyboard focus containment', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  assert.match(mainSource, /aria-label="Zavřít menu"/)
+  assert.match(mainSource, /className="shell-nav-backdrop"/)
+  assert.match(mainSource, /role=\{open \? 'dialog' : undefined\}/)
+  assert.match(mainSource, /aria-modal=\{open \? true : undefined\}/)
+  assert.match(mainSource, /shellMain\.inert = mobileNavOpen/)
+  assert.match(mainSource, /shellMain\.setAttribute\('aria-hidden', 'true'\)/)
+  assert.match(mainSource, /shellMain\.removeAttribute\('aria-hidden'\)/)
+  assert.match(mainSource, /window\.addEventListener\('keydown'/)
+  assert.match(mainSource, /window\.addEventListener\('focusin'/)
+  assert.match(mainSource, /event\.key (?:===|!==) 'Tab'/)
+  assert.match(mainSource, /controls\.at\(-1\)/)
+  assert.match(mainSource, /controls\[0\]/)
+  assert.match(mainSource, /:not\(\[hidden\]\)/)
+  assert.match(mainSource, /getComputedStyle\(control\)/)
+  assert.match(mainSource, /style\.display !== 'none'/)
+  assert.match(mainSource, /tabIndex=\{-1\}/)
+  assert.match(mainSource, /aria-hidden="true"/)
+})
+
+test('runtime coalesces concurrent agenda requests and permits a later request', async () => {
+  const requests: Array<{ readonly requestId: string; readonly sequence: number }> = []
+  const listeners = new Set<(message: unknown) => void>()
+  const pending: Array<() => void> = []
+  const transport = {
+    postMessage(message: { readonly requestId: string; readonly sequence: number }) {
+      requests.push(message)
+      pending.push(() => {
+        for (const listener of listeners) listener({
+          protocolVersion: 1,
+          kind: 'ViewModelEnvelope',
+          requestId: message.requestId,
+          sequence: message.sequence,
+          stateHash: `fnv1a64:${message.sequence}`,
+          viewModel: {
+            date: message.sequence === 1 ? '2026-04-02' : '2026-04-03',
+            phase: 'agenda',
+            treasury: 0,
+            deficit: 0,
+            parties: [],
+            decision: { id: 'decision', title: 'Rozhodnutí', options: [] },
+            timeline: [],
+          },
+        })
+      })
+    },
+    subscribe(listener: (message: unknown) => void) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+  }
+  const runtime = createWorkerBackedRuntime({ transport })
+  const first = runtime.openAgenda()
+  const second = runtime.openAgenda()
+  assert.equal(first, second)
+  assert.equal(requests.length, 1)
+  pending.shift()?.()
+  assert.equal(await first, true)
+  assert.equal(await second, true)
+  const firstSnapshot = runtime.getState()
+  assert.equal(firstSnapshot.status, 'ready')
+  if (firstSnapshot.status === 'ready') assert.equal(firstSnapshot.date, '2026-04-02')
+  const later = runtime.openAgenda()
+  assert.equal(requests.length, 2)
+  pending.shift()?.()
+  assert.equal(await later, true)
+  const laterSnapshot = runtime.getState()
+  assert.equal(laterSnapshot.status, 'ready')
+  if (laterSnapshot.status === 'ready') assert.equal(laterSnapshot.date, '2026-04-03')
+  runtime.close()
+})
+
+test('small secondary copy uses the verified faint token without disabled opacity loss', () => {
+  const stylesSource = readFileSync(resolve(sourceRoot, 'styles.css'), 'utf8')
+  assert.match(stylesSource, /--faint:\s*#7f8b87/)
+  assert.doesNotMatch(stylesSource, /\.nav-item:disabled[^}]*opacity:/)
+})
+
 test('browser PWA shell exposes manifest, service worker, and safe registration boundary', () => {
   const index = readFileSync(resolve(appRoot, 'index.html'), 'utf8')
   assert.match(index, /<link rel="manifest" href="\.\/manifest\.webmanifest"\s*\/>/)
