@@ -1,4 +1,13 @@
 import type { ISODate } from '@koryto26/shared';
+import { createBudgetCycle, createStateBudgetProposal, transitionBudget, type BudgetCycle } from '../../budget-cycle/src/index.ts';
+import {
+  createBudgetRulePack,
+  createOrdinaryRulePack,
+  runLegislationPipeline,
+  type LegislationKind,
+  type LegislationPhase,
+  type LegislationPipelineEvent,
+} from '../../legislation/src/index.ts';
 import { FICTIONAL_SCENARIO_PACK } from '../../rulepacks/src/fixture.ts';
 import type { FictionalScenarioPack } from '../../rulepacks/src/index.ts';
 
@@ -8,7 +17,7 @@ export const ENGINE_SCHEMA_VERSION = 3 as const;
 export type DateString = ISODate;
 
 export type ScheduleUnit = 'day' | 'month';
-export type EnginePhase = 'briefing' | 'agenda' | 'negotiation';
+export type EnginePhase = 'briefing' | 'agenda' | 'negotiation' | 'implementation';
 
 export type NegotiationOutcome = 'accepted' | 'rejected' | 'countered' | 'deferred';
 
@@ -34,6 +43,46 @@ export interface NegotiationState {
   readonly resolution?: NegotiationResolution;
 }
 
+export type ImplementationStatus = 'planned' | 'in_progress' | 'delayed' | 'partial' | 'complete' | 'blocked';
+
+export interface ImplementationUncertainty {
+  readonly kind: 'synthetic-bounded';
+  readonly minDays: number;
+  readonly maxDays: number;
+}
+
+export interface ImplementationPlan {
+  readonly institution: string;
+  readonly resources: number;
+  readonly approvedOn: DateString;
+  readonly dueDate: DateString;
+  readonly lagDays: number;
+  readonly status: ImplementationStatus;
+  readonly effectiveOn?: DateString;
+  readonly reason?: string;
+  readonly uncertainty?: ImplementationUncertainty;
+}
+
+export interface CanonicalLegislationRecord {
+  readonly proposalId: string;
+  readonly title: string;
+  readonly kind: LegislationKind;
+  readonly procedure: readonly LegislationPhase[];
+  readonly events: readonly LegislationPipelineEvent[];
+  readonly approvedOn: DateString;
+  readonly implementation: ImplementationPlan;
+  /** Budget-cycle internals stay canonical and are never projected to the application. */
+  readonly budgetCycle?: BudgetCycle;
+}
+
+export interface EngineLegislationProjection {
+  readonly proposalId: string;
+  readonly title: string;
+  readonly kind: LegislationKind;
+  readonly events: readonly LegislationPipelineEvent[];
+  readonly implementation: Readonly<ImplementationPlan>;
+}
+
 export interface ScheduleDuration {
   readonly unit: ScheduleUnit;
   readonly amount: number;
@@ -49,6 +98,7 @@ export interface CanonicalState {
   readonly phase: EnginePhase;
   readonly scenario: FictionalScenarioPack;
   readonly negotiation: NegotiationState;
+  readonly legislation?: CanonicalLegislationRecord;
 }
 
 export type EngineCommand =
@@ -70,12 +120,37 @@ export type EngineCommand =
     }
   | { readonly type: 'open-negotiation' }
   | { readonly type: 'make-offer'; readonly offerId: string; readonly actorId: string; readonly subject: string; readonly expiresOn: string }
-  | { readonly type: 'respond-to-offer'; readonly offerId: string };
+  | { readonly type: 'respond-to-offer'; readonly offerId: string }
+  | {
+      readonly type: 'propose-legislation';
+      readonly proposalId: string;
+      readonly title: string;
+      readonly kind: LegislationKind;
+      readonly institution: string;
+      readonly resources: number;
+      readonly implementationLagDays: number;
+    };
 
 export type EngineEvent =
   | { readonly type: 'phase-transition'; readonly from: EnginePhase; readonly to: EnginePhase }
   | { readonly type: 'offer-created'; readonly offerId: string; readonly actorId: string; readonly subject: string; readonly expiresOn: DateString }
-  | { readonly type: 'negotiation-resolved'; readonly offerId: string; readonly outcome: NegotiationOutcome; readonly reason: string; readonly supportEffect: number };
+  | { readonly type: 'negotiation-resolved'; readonly offerId: string; readonly outcome: NegotiationOutcome; readonly reason: string; readonly supportEffect: number }
+  | LegislationPipelineEvent
+  | {
+      readonly type: 'implementation-planned';
+      readonly proposalId: string;
+      readonly approvedOn: DateString;
+      readonly dueDate: DateString;
+      readonly lagDays: number;
+    }
+  | {
+      readonly type: 'implementation-resolved';
+      readonly proposalId: string;
+      readonly status: ImplementationStatus;
+      readonly reason: string;
+      readonly effectiveOn?: DateString;
+      readonly uncertainty?: ImplementationUncertainty;
+    };
 
 export interface CommandApplication {
   readonly accepted: boolean;
@@ -106,6 +181,7 @@ export interface EngineViewModel {
   readonly phase: EnginePhase;
   readonly scenario?: { readonly scenarioId: string; readonly title: string; readonly role: string; readonly totalSeats: number; readonly parties: readonly { readonly partyId: string; readonly label: string; readonly seats: number }[] };
   readonly negotiation?: EngineNegotiationProjection;
+  readonly legislation?: EngineLegislationProjection;
 }
 
 export interface EngineNegotiationProjection {
@@ -209,9 +285,13 @@ export function applyCommand(
     let nextState: CanonicalState;
     let eventSequence: readonly EngineEvent[] = [];
     switch (command.type) {
-      case 'advance':
-        nextState = scheduler.advance(state, command);
+      case 'advance': {
+        const advanced = scheduler.advance(state, command);
+        const resolution = resolveImplementation(advanced);
+        nextState = resolution.state;
+        eventSequence = resolution.events;
         break;
+      }
       case 'adjust-treasury':
         nextState = {
           ...state,
@@ -254,6 +334,24 @@ export function applyCommand(
         eventSequence = [{ type: 'negotiation-resolved', offerId: offer.offerId, outcome, reason, supportEffect: outcome === 'accepted' ? 10 : outcome === 'countered' ? 3 : 0 }];
         break;
       }
+      case 'propose-legislation': {
+        if (state.phase !== 'negotiation') return rejectedApplication(state, ['INVALID_PHASE_TRANSITION: propose-legislation requires negotiation phase']);
+        if (state.legislation !== undefined) return rejectedApplication(state, ['DUPLICATE_PROPOSAL: legislation already exists in this simulation']);
+        const record = createLegislationRecord(state, command);
+        nextState = { ...state, phase: 'implementation', legislation: record };
+        eventSequence = [
+          ...record.events,
+          { type: 'phase-transition', from: state.phase, to: nextState.phase },
+          {
+            type: 'implementation-planned',
+            proposalId: record.proposalId,
+            approvedOn: record.approvedOn,
+            dueDate: record.implementation.dueDate,
+            lagDays: record.implementation.lagDays,
+          },
+        ];
+        break;
+      }
     }
 
     const nextErrors = validateInvariants(nextState);
@@ -272,7 +370,7 @@ export function createSnapshot(state: CanonicalState): EngineSnapshot {
   if (!report.valid) {
     throw new Error(`Cannot snapshot invalid state: ${report.errors.join('; ')}`);
   }
-  const canonicalState = {
+  const canonicalState: CanonicalState = {
     schemaVersion: state.schemaVersion,
     seed: state.seed,
     date: state.date,
@@ -282,6 +380,7 @@ export function createSnapshot(state: CanonicalState): EngineSnapshot {
     phase: state.phase,
     scenario: state.scenario,
     negotiation: state.negotiation,
+    ...(state.legislation === undefined ? {} : { legislation: state.legislation }),
   };
   const hashInput = JSON.stringify(canonicalState);
   return {
@@ -307,6 +406,14 @@ export function toViewModel(state: CanonicalState): EngineViewModel {
     treasury: state.treasury,
     phase: state.phase,
   };
+  const legislation = state.legislation === undefined ? {} : { legislation: projectLegislation(state.legislation) };
+  const scenario = {
+    scenarioId: state.scenario.scenarioId,
+    title: state.scenario.title,
+    role: state.scenario.role.label,
+    totalSeats: state.scenario.totalSeats,
+    parties: state.scenario.parties.map(({ partyId, label, seats }) => ({ partyId, label, seats })),
+  };
   if (state.phase === 'negotiation') {
     const negotiation: EngineNegotiationProjection = {
       status: state.negotiation.status,
@@ -327,19 +434,14 @@ export function toViewModel(state: CanonicalState): EngineViewModel {
         },
       }),
     };
-    return {
+    return deepFreeze({
       ...view,
-      scenario: {
-        scenarioId: state.scenario.scenarioId,
-        title: state.scenario.title,
-        role: state.scenario.role.label,
-        totalSeats: state.scenario.totalSeats,
-        parties: state.scenario.parties.map(({ partyId, label, seats }) => ({ partyId, label, seats })),
-      },
+      scenario,
       negotiation,
-    };
+      ...legislation,
+    });
   }
-  return view;
+  return deepFreeze({ ...view, ...(state.phase === 'implementation' ? { scenario } : {}), ...legislation });
 }
 
 export function validateInvariants(state: CanonicalState): InvariantReport {
@@ -365,10 +467,18 @@ export function validateInvariants(state: CanonicalState): InvariantReport {
   if (!Number.isSafeInteger(state.treasury)) {
     errors.push('treasury must be a safe integer');
   }
-  if (state.phase !== 'briefing' && state.phase !== 'agenda' && state.phase !== 'negotiation') {
-    errors.push('phase must be briefing, agenda, or negotiation');
+  if (state.phase !== 'briefing' && state.phase !== 'agenda' && state.phase !== 'negotiation' && state.phase !== 'implementation') {
+    errors.push('phase must be briefing, agenda, negotiation, or implementation');
   }
-  if (state.scenario !== FICTIONAL_SCENARIO_PACK || !['idle', 'open', 'offered', 'accepted', 'rejected', 'countered', 'deferred'].includes(state.negotiation.status)) errors.push('scenario and negotiation state are invalid');
+  if (state.scenario !== FICTIONAL_SCENARIO_PACK || !isRecord(state.negotiation) || !['idle', 'open', 'offered', 'accepted', 'rejected', 'countered', 'deferred'].includes(state.negotiation.status)) {
+    errors.push('scenario and negotiation state are invalid');
+  }
+  if (state.legislation !== undefined) {
+    errors.push(...validateLegislationRecord(state.legislation));
+    if (state.phase !== 'implementation') errors.push('legislation requires implementation phase');
+  } else if (state.phase === 'implementation') {
+    errors.push('implementation phase requires legislation');
+  }
   return { valid: errors.length === 0, errors };
 }
 
@@ -404,11 +514,164 @@ function validateCommand(command: EngineCommand): string[] {
         ? [] : ['make-offer command is malformed'];
     case 'respond-to-offer':
       return hasExactKeys(command, ['type', 'offerId']) && typeof command.offerId === 'string' && command.offerId.trim().length > 0 ? [] : ['respond-to-offer command is malformed'];
+    case 'propose-legislation':
+      return hasExactKeys(command, ['type', 'proposalId', 'title', 'kind', 'institution', 'resources', 'implementationLagDays'])
+        && typeof command.proposalId === 'string'
+        && command.proposalId.trim().length > 0
+        && typeof command.title === 'string'
+        && command.title.trim().length > 0
+        && (command.kind === 'ordinary' || command.kind === 'budget')
+        && typeof command.institution === 'string'
+        && command.institution.trim().length > 0
+        && Number.isSafeInteger(command.resources)
+        && command.resources >= 0
+        && Number.isSafeInteger(command.implementationLagDays)
+        && command.implementationLagDays > 0
+        ? []
+        : ['propose-legislation command is malformed'];
     default: {
       const unsupported = command as unknown as { readonly type: string };
       return [`unsupported command type: ${unsupported.type}`];
     }
   }
+}
+
+function createLegislationRecord(
+  state: CanonicalState,
+  command: Extract<EngineCommand, { readonly type: 'propose-legislation' }>,
+): CanonicalLegislationRecord {
+  const proposal = {
+    proposalId: command.proposalId,
+    title: command.title,
+    kind: command.kind,
+  };
+  const rulePack = command.kind === 'budget' ? createBudgetRulePack() : createOrdinaryRulePack();
+  const pipeline = runLegislationPipeline(proposal, rulePack);
+  let budgetCycle: BudgetCycle | undefined;
+  if (command.kind === 'budget') {
+    const budgetProposal = createStateBudgetProposal({
+      budgetId: command.proposalId,
+      fiscalYear: Number(state.date.slice(0, 4)),
+      proposedOn: state.date,
+      annualSpending: command.resources,
+      annualRevenue: command.resources,
+    });
+    const proposed = createBudgetCycle(budgetProposal);
+    const committee = transitionBudget(proposed, 'committee');
+    const chamber = transitionBudget(committee, 'chamber');
+    budgetCycle = transitionBudget(chamber, 'signed');
+  }
+  const implementation: ImplementationPlan = {
+    institution: command.institution,
+    resources: command.resources,
+    approvedOn: state.date,
+    dueDate: addDays(state.date, command.implementationLagDays),
+    lagDays: command.implementationLagDays,
+    status: 'planned',
+  };
+  return deepFreeze({
+    proposalId: command.proposalId,
+    title: command.title,
+    kind: command.kind,
+    procedure: pipeline.events
+      .map((event) => event.phase)
+      .filter((phase): phase is LegislationPhase => phase !== 'enacted'),
+    events: pipeline.events,
+    approvedOn: state.date,
+    implementation,
+    ...(budgetCycle === undefined ? {} : { budgetCycle }),
+  });
+}
+
+function resolveImplementation(state: CanonicalState): { readonly state: CanonicalState; readonly events: readonly EngineEvent[] } {
+  const record = state.legislation;
+  if (record === undefined || record.implementation.status !== 'planned' || state.date < record.implementation.dueDate) {
+    return { state, events: [] };
+  }
+
+  const branch = Math.abs(state.seed) % 3;
+  const status: ImplementationStatus = branch === 0 ? 'complete' : branch === 1 ? 'delayed' : 'partial';
+  const reason = status === 'complete'
+    ? 'Synthetic rule: institutional capacity completed the implementation.'
+    : status === 'delayed'
+      ? 'Synthetic rule: institutional capacity delayed the implementation.'
+      : 'Synthetic rule: available resources delivered only a partial implementation.';
+  const uncertainty: ImplementationUncertainty | undefined = status === 'complete'
+    ? undefined
+    : status === 'delayed'
+      ? { kind: 'synthetic-bounded', minDays: 1, maxDays: 3 }
+      : { kind: 'synthetic-bounded', minDays: 1, maxDays: 2 };
+  const implementation: ImplementationPlan = {
+    ...record.implementation,
+    status,
+    reason,
+    ...(status === 'delayed' ? {} : { effectiveOn: state.date }),
+    ...(uncertainty === undefined ? {} : { uncertainty }),
+  };
+  const nextRecord = deepFreeze({ ...record, implementation });
+  return {
+    state: { ...state, legislation: nextRecord },
+    events: [{
+      type: 'implementation-resolved',
+      proposalId: record.proposalId,
+      status,
+      reason,
+      ...(status === 'delayed' ? {} : { effectiveOn: state.date }),
+      ...(uncertainty === undefined ? {} : { uncertainty }),
+    }],
+  };
+}
+
+function projectLegislation(record: CanonicalLegislationRecord): EngineLegislationProjection {
+  return {
+    proposalId: record.proposalId,
+    title: record.title,
+    kind: record.kind,
+    events: record.events.map((event) => ({ ...event })),
+    implementation: {
+      ...record.implementation,
+      ...(record.implementation.uncertainty === undefined ? {} : { uncertainty: { ...record.implementation.uncertainty } }),
+    },
+  };
+}
+
+function validateLegislationRecord(value: unknown): readonly string[] {
+  if (!isPlainRecord(value)) return ['legislation must be a plain object'];
+  const record = value as Partial<CanonicalLegislationRecord>;
+  const errors: string[] = [];
+  if (typeof record.proposalId !== 'string' || record.proposalId.trim().length === 0) errors.push('legislation proposalId must be non-empty');
+  if (typeof record.title !== 'string' || record.title.trim().length === 0) errors.push('legislation title must be non-empty');
+  if (record.kind !== 'ordinary' && record.kind !== 'budget') errors.push('legislation kind must be ordinary or budget');
+  if (!Array.isArray(record.procedure) || record.procedure.length === 0) errors.push('legislation procedure must be non-empty');
+  if (!Array.isArray(record.events) || record.events.length === 0) errors.push('legislation events must be non-empty');
+  if (!isIsoDate(record.approvedOn)) errors.push('legislation approvedOn must be a valid date');
+  if (!isPlainRecord(record.implementation)) {
+    errors.push('legislation implementation must be a plain object');
+  } else {
+    const implementation = record.implementation as Partial<ImplementationPlan>;
+    if (typeof implementation.institution !== 'string' || implementation.institution.trim().length === 0) errors.push('implementation institution must be non-empty');
+    if (!Number.isSafeInteger(implementation.resources) || (implementation.resources ?? -1) < 0) errors.push('implementation resources must be a non-negative safe integer');
+    if (!isIsoDate(implementation.approvedOn) || !isIsoDate(implementation.dueDate)) errors.push('implementation dates must be valid');
+    if (!Number.isSafeInteger(implementation.lagDays) || (implementation.lagDays ?? 0) <= 0) errors.push('implementation lagDays must be positive');
+    if (!['planned', 'in_progress', 'delayed', 'partial', 'complete', 'blocked'].includes(implementation.status ?? '')) errors.push('implementation status is invalid');
+    if (isIsoDate(implementation.approvedOn) && isIsoDate(implementation.dueDate) && implementation.dueDate <= implementation.approvedOn) errors.push('implementation dueDate must be after approvedOn');
+    if (implementation.effectiveOn !== undefined && !isIsoDate(implementation.effectiveOn)) errors.push('implementation effectiveOn must be a valid date');
+    if (implementation.reason !== undefined && (typeof implementation.reason !== 'string' || implementation.reason.trim().length === 0)) errors.push('implementation reason must be non-empty');
+    if (implementation.uncertainty !== undefined) {
+      const uncertainty = implementation.uncertainty;
+      if (!isPlainRecord(uncertainty)) {
+        errors.push('implementation uncertainty is invalid');
+      } else {
+        const minDays = uncertainty.minDays;
+        const maxDays = uncertainty.maxDays;
+        if (uncertainty.kind !== 'synthetic-bounded' || !Number.isSafeInteger(minDays) || !Number.isSafeInteger(maxDays) || (minDays ?? -1) < 0 || (maxDays ?? -1) < (minDays ?? -1)) {
+          errors.push('implementation uncertainty is invalid');
+        }
+      }
+    }
+  }
+  if (record.budgetCycle !== undefined && !isPlainRecord(record.budgetCycle)) errors.push('budgetCycle must be a plain object');
+  return errors;
 }
 
 function deterministicResponseScore(seed: number, offer: NegotiationOffer): number {
@@ -432,6 +695,23 @@ function validateStateAndDuration(
     errors.push('scheduler state must satisfy invariants');
   }
   return errors;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function deepFreeze<T>(value: T, seen = new WeakSet<object>()): T {
+  if (value === null || typeof value !== 'object') return value;
+  if (seen.has(value)) return value;
+  seen.add(value);
+  for (const key of Reflect.ownKeys(value)) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (descriptor !== undefined && 'value' in descriptor) deepFreeze(descriptor.value, seen);
+  }
+  return Object.freeze(value);
 }
 
 function isRecord(value: unknown): value is Record<string, never> {

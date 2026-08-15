@@ -70,12 +70,25 @@ export interface RespondToOfferCommand extends EngineCommandFields {
   readonly payload: { readonly offerId: string };
 }
 
+export interface ProposeLegislationCommand extends EngineCommandFields {
+  readonly type: 'propose-legislation';
+  readonly payload: {
+    readonly proposalId: string;
+    readonly title: string;
+    readonly kind: 'ordinary' | 'budget';
+    readonly institution: string;
+    readonly resources: number;
+    readonly implementationLagDays: number;
+  };
+}
+
 export type NegotiationIntent = OpenNegotiationCommand | MakeOfferCommand | RespondToOfferCommand;
+export type LegislationIntent = ProposeLegislationCommand;
 
 export type LegacyEngineCommand = AdvanceCommand | AdjustTreasuryCommand | SetPausedCommand | AdjustScoreCommand;
 /** Compatibility name for the finite legacy command set; unknown commands are not accepted. */
 export type GenericEngineCommand = LegacyEngineCommand;
-export type EngineCommand = OpenAgendaCommand | NegotiationIntent | LegacyEngineCommand;
+export type EngineCommand = OpenAgendaCommand | NegotiationIntent | LegislationIntent | LegacyEngineCommand;
 
 type WithoutEnvelope<T> = T extends EngineCommand ? Omit<T, 'schemaVersion' | 'kind'> : never;
 export type EngineCommandInput = WithoutEnvelope<EngineCommand>;
@@ -141,14 +154,49 @@ export type ErrorEnvelopeInput = {
   };
 };
 
+type OwnDataProperty =
+  | { readonly safe: false }
+  | { readonly safe: true; readonly present: false }
+  | { readonly safe: true; readonly present: true; readonly value: unknown };
+
+function readOwnDataProperty(value: object, key: string): OwnDataProperty {
+  try {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (descriptor === undefined) return { safe: true, present: false };
+    if (!Object.prototype.hasOwnProperty.call(descriptor, 'value')) return { safe: false };
+    return { safe: true, present: true, value: descriptor.value };
+  } catch {
+    return { safe: false };
+  }
+}
+
+function safeOwnKeys(value: object): readonly PropertyKey[] | undefined {
+  try {
+    return Reflect.ownKeys(value);
+  } catch {
+    return undefined;
+  }
+}
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
+  if (typeof value !== 'object' || value === null) return false;
+  try {
+    if (Array.isArray(value)) return false;
+    const prototype = Object.getPrototypeOf(value);
+    return prototype === Object.prototype || prototype === null;
+  } catch {
+    return false;
+  }
 }
 
 function hasOwn(record: Record<string, unknown>, key: string): boolean {
-  return Object.prototype.hasOwnProperty.call(record, key);
+  const property = readOwnDataProperty(record, key);
+  return property.safe && property.present;
+}
+
+function ownValue(record: Record<string, unknown>, key: string): unknown {
+  const property = readOwnDataProperty(record, key);
+  return property.safe && property.present ? property.value : undefined;
 }
 
 function validationError(message: string, path?: string): ProtocolValidationError {
@@ -157,17 +205,25 @@ function validationError(message: string, path?: string): ProtocolValidationErro
 
 function rejectUnknownFields(record: Record<string, unknown>, allowed: readonly string[], path: string): Result<true, ProtocolValidationError> {
   const allowedFields = new Set(allowed);
-  for (const key of Object.keys(record)) {
-    if (!allowedFields.has(key)) {
-      return fail(validationError(`Unknown protocol field ${key}.`, `${path}.${key}`));
+  const ownKeys = safeOwnKeys(record);
+  if (ownKeys === undefined) return fail(validationError('Protocol object could not be inspected safely.', path));
+  for (const key of ownKeys) {
+    const field = typeof key === 'string' ? key : String(key);
+    const property = typeof key === 'string' ? readOwnDataProperty(record, key) : undefined;
+    if (property === undefined || !property.safe) {
+      return fail(validationError(`Protocol field ${field} must be a data property.`, `${path}.${field}`));
+    }
+    if (!allowedFields.has(field)) {
+      return fail(validationError(`Unknown protocol field ${field}.`, `${path}.${field}`));
     }
   }
   return ok(true);
 }
 
 function requiredString(record: Record<string, unknown>, key: string, path: string): Result<string, ProtocolValidationError> {
-  if (!hasOwn(record, key)) return fail(validationError(`Expected a non-empty string at ${path}.${key}.`, `${path}.${key}`));
-  const value = record[key];
+  const property = readOwnDataProperty(record, key);
+  if (!property.safe || !property.present) return fail(validationError(`Expected a non-empty string at ${path}.${key}.`, `${path}.${key}`));
+  const value = property.value;
   return typeof value === 'string' && value.trim().length > 0
     ? ok(value)
     : fail(validationError(`Expected a non-empty string at ${path}.${key}.`, `${path}.${key}`));
@@ -191,10 +247,22 @@ function validateJsonValue(input: unknown, path = '$', ancestors = new Set<objec
 
   const nextAncestors = new Set(ancestors);
   nextAncestors.add(input);
-  if (Array.isArray(input)) {
+  let inputIsArray = false;
+  try {
+    inputIsArray = Array.isArray(input);
+  } catch {
+    return fail(validationError('Value could not be inspected safely.', path));
+  }
+  if (inputIsArray) {
+    const length = readOwnDataProperty(input, 'length');
+    if (!length.safe || !length.present || !validNonNegativeInteger(length.value)) {
+      return fail(validationError('Arrays must expose a safe length.', path));
+    }
     const values: JsonValue[] = [];
-    for (let index = 0; index < input.length; index += 1) {
-      const result = validateJsonValue(input[index], `${path}[${index}]`, nextAncestors);
+    for (let index = 0; index < length.value; index += 1) {
+      const item = readOwnDataProperty(input, String(index));
+      if (!item.safe || !item.present) return fail(validationError('Array items must be data properties.', `${path}[${index}]`));
+      const result = validateJsonValue(item.value, `${path}[${index}]`, nextAncestors);
       if (result.ok === false) return result;
       values.push(result.value);
     }
@@ -203,8 +271,13 @@ function validateJsonValue(input: unknown, path = '$', ancestors = new Set<objec
   if (!isPlainObject(input)) return fail(validationError('Objects must be plain JSON objects.', path));
 
   const object: Record<string, JsonValue> = {};
-  for (const [key, value] of Object.entries(input)) {
-    const result = validateJsonValue(value, `${path}.${key}`, nextAncestors);
+  const ownKeys = safeOwnKeys(input);
+  if (ownKeys === undefined) return fail(validationError('Object could not be inspected safely.', path));
+  for (const key of ownKeys) {
+    if (typeof key !== 'string') return fail(validationError('JSON objects may only contain string keys.', path));
+    const property = readOwnDataProperty(input, key);
+    if (!property.safe || !property.present) return fail(validationError('Object fields must be data properties.', `${path}.${key}`));
+    const result = validateJsonValue(property.value, `${path}.${key}`, nextAncestors);
     if (result.ok === false) return result;
     object[key] = result.value;
   }
@@ -220,10 +293,12 @@ function validateJsonObject(value: unknown, path: string): Result<JsonObject, Pr
 }
 
 function validateProtocolHeader(record: Record<string, unknown>, expectedKind: string): Result<true, ProtocolValidationError> {
-  if (!hasOwn(record, 'protocolVersion') || !hasOwn(record, 'kind')) {
+  const protocolVersion = readOwnDataProperty(record, 'protocolVersion');
+  const kind = readOwnDataProperty(record, 'kind');
+  if (!protocolVersion.safe || !protocolVersion.present || !kind.safe || !kind.present) {
     return fail(validationError(`Expected protocolVersion ${WORKER_BRIDGE_PROTOCOL_VERSION} and kind ${expectedKind}.`, '$'));
   }
-  if (record.protocolVersion !== WORKER_BRIDGE_PROTOCOL_VERSION) {
+  if (protocolVersion.value !== WORKER_BRIDGE_PROTOCOL_VERSION) {
     return {
       ok: false,
       error: {
@@ -233,7 +308,7 @@ function validateProtocolHeader(record: Record<string, unknown>, expectedKind: s
       },
     };
   }
-  if (record.kind !== expectedKind) return fail(validationError(`Expected kind ${expectedKind}.`, '$.kind'));
+  if (kind.value !== expectedKind) return fail(validationError(`Expected kind ${expectedKind}.`, '$.kind'));
   return ok(true);
 }
 
@@ -243,7 +318,9 @@ export function parseEngineCommand(input: unknown): Result<EngineCommand, Protoc
   if (fields.ok === false) return fields;
   const requiredFields = ['schemaVersion', 'kind', 'commandId', 'idempotencyKey', 'issuedAt', 'expectedSequence', 'type', 'payload'];
   if (requiredFields.some((key) => !hasOwn(input, key))) return fail(validationError('EngineCommand is missing a required field.', '$.command'));
-  if (input.schemaVersion !== 1 || input.kind !== 'EngineCommand') {
+  const schemaVersion = ownValue(input, 'schemaVersion');
+  const kind = ownValue(input, 'kind');
+  if (schemaVersion !== 1 || kind !== 'EngineCommand') {
     return fail(validationError('Expected EngineCommand schemaVersion 1 and kind EngineCommand.', '$.command'));
   }
   const commandId = requiredString(input, 'commandId', '$.command');
@@ -252,12 +329,13 @@ export function parseEngineCommand(input: unknown): Result<EngineCommand, Protoc
   if (idempotencyKey.ok === false) return idempotencyKey;
   const issuedAt = requiredString(input, 'issuedAt', '$.command');
   if (issuedAt.ok === false) return issuedAt;
-  if (!validNonNegativeInteger(input.expectedSequence)) {
+  const expectedSequence = ownValue(input, 'expectedSequence');
+  if (!validNonNegativeInteger(expectedSequence)) {
     return fail(validationError('expectedSequence must be a non-negative safe integer.', '$.command.expectedSequence'));
   }
   const type = requiredString(input, 'type', '$.command');
   if (type.ok === false) return type;
-  const payload = validateJsonObject(input.payload, '$.command.payload');
+  const payload = validateJsonObject(ownValue(input, 'payload'), '$.command.payload');
   if (payload.ok === false) return payload;
   const commandFields = {
     schemaVersion: 1,
@@ -265,7 +343,7 @@ export function parseEngineCommand(input: unknown): Result<EngineCommand, Protoc
     commandId: commandId.value,
     idempotencyKey: idempotencyKey.value,
     issuedAt: issuedAt.value,
-    expectedSequence: input.expectedSequence,
+    expectedSequence,
   } as const;
   const exactPayload = (keys: readonly string[]): boolean => Object.keys(payload.value).length === keys.length && keys.every((key) => Object.prototype.hasOwnProperty.call(payload.value, key));
   switch (type.value) {
@@ -295,13 +373,39 @@ export function parseEngineCommand(input: unknown): Result<EngineCommand, Protoc
       return exactPayload(['offerId']) && !keysAreNotStrings(payload.value, ['offerId'])
         ? ok({ ...commandFields, type: 'respond-to-offer', payload: { offerId: payload.value.offerId as string } })
         : fail(validationError('respond-to-offer payload is malformed.', '$.command.payload'));
+    case 'propose-legislation':
+      return exactPayload(['proposalId', 'title', 'kind', 'institution', 'resources', 'implementationLagDays'])
+        && !keysAreNotStrings(payload.value, ['proposalId', 'title', 'institution'])
+        && (payload.value.kind === 'ordinary' || payload.value.kind === 'budget')
+        && typeof payload.value.resources === 'number'
+        && Number.isSafeInteger(payload.value.resources)
+        && payload.value.resources >= 0
+        && typeof payload.value.implementationLagDays === 'number'
+        && Number.isSafeInteger(payload.value.implementationLagDays)
+        && payload.value.implementationLagDays > 0
+        ? ok({
+          ...commandFields,
+          type: 'propose-legislation',
+          payload: {
+            proposalId: payload.value.proposalId as string,
+            title: payload.value.title as string,
+            kind: payload.value.kind,
+            institution: payload.value.institution as string,
+            resources: payload.value.resources,
+            implementationLagDays: payload.value.implementationLagDays,
+          },
+        })
+        : fail(validationError('propose-legislation payload is malformed.', '$.command.payload'));
     default:
       return fail(validationError(`Unsupported EngineCommand type ${type.value}.`, '$.command.type'));
   }
 }
 
 function keysAreNotStrings(record: JsonObject, keys: readonly string[]): boolean {
-  return keys.some((key) => typeof record[key] !== 'string' || (record[key] as string).trim().length === 0);
+  return keys.some((key) => {
+    const value = ownValue(record, key);
+    return typeof value !== 'string' || value.trim().length === 0;
+  });
 }
 
 function parseRequestRecord(record: Record<string, unknown>): Result<EngineCommandRequest, ProtocolValidationError> {
@@ -312,14 +416,15 @@ function parseRequestRecord(record: Record<string, unknown>): Result<EngineComma
   if (header.ok === false) return header;
   const requestId = requiredString(record, 'requestId', '$');
   if (requestId.ok === false) return requestId;
-  if (!validPositiveInteger(record.sequence)) return fail(validationError('sequence must be a positive safe integer.', '$.sequence'));
-  const command = parseEngineCommand(record.command);
+  const sequence = ownValue(record, 'sequence');
+  if (!validPositiveInteger(sequence)) return fail(validationError('sequence must be a positive safe integer.', '$.sequence'));
+  const command = parseEngineCommand(ownValue(record, 'command'));
   if (command.ok === false) return command;
   return ok({
     protocolVersion: WORKER_BRIDGE_PROTOCOL_VERSION,
     kind: 'EngineCommandRequest',
     requestId: requestId.value,
-    sequence: record.sequence,
+    sequence,
     command: command.value,
   });
 }
@@ -332,16 +437,17 @@ function parseViewModelRecord(record: Record<string, unknown>): Result<ViewModel
   if (header.ok === false) return header;
   const requestId = requiredString(record, 'requestId', '$');
   if (requestId.ok === false) return requestId;
-  if (!validPositiveInteger(record.sequence)) return fail(validationError('sequence must be a positive safe integer.', '$.sequence'));
+  const sequence = ownValue(record, 'sequence');
+  if (!validPositiveInteger(sequence)) return fail(validationError('sequence must be a positive safe integer.', '$.sequence'));
   const stateHash = requiredString(record, 'stateHash', '$');
   if (stateHash.ok === false) return stateHash;
-  const viewModel = validateJsonValue(record.viewModel, '$.viewModel');
+  const viewModel = validateJsonValue(ownValue(record, 'viewModel'), '$.viewModel');
   if (viewModel.ok === false) return viewModel;
   return ok({
     protocolVersion: WORKER_BRIDGE_PROTOCOL_VERSION,
     kind: 'ViewModelEnvelope',
     requestId: requestId.value,
-    sequence: record.sequence,
+    sequence,
     stateHash: stateHash.value,
     viewModel: viewModel.value,
   });
@@ -355,18 +461,20 @@ function parseErrorRecord(record: Record<string, unknown>): Result<ErrorEnvelope
   if (header.ok === false) return header;
   const requestId = requiredString(record, 'requestId', '$');
   if (requestId.ok === false) return requestId;
-  if (!validPositiveInteger(record.sequence)) return fail(validationError('sequence must be a positive safe integer.', '$.sequence'));
-  if (!isPlainObject(record.error)) return fail(validationError('error must be a plain object.', '$.error'));
-  if (!hasOwn(record.error, 'code') || !hasOwn(record.error, 'message')) return fail(validationError('ErrorEnvelope error is missing a required field.', '$.error'));
-  const errorFields = rejectUnknownFields(record.error, ['code', 'message', 'details'], '$.error');
+  const sequence = ownValue(record, 'sequence');
+  if (!validPositiveInteger(sequence)) return fail(validationError('sequence must be a positive safe integer.', '$.sequence'));
+  const errorRecord = ownValue(record, 'error');
+  if (!isPlainObject(errorRecord)) return fail(validationError('error must be a plain object.', '$.error'));
+  if (!hasOwn(errorRecord, 'code') || !hasOwn(errorRecord, 'message')) return fail(validationError('ErrorEnvelope error is missing a required field.', '$.error'));
+  const errorFields = rejectUnknownFields(errorRecord, ['code', 'message', 'details'], '$.error');
   if (errorFields.ok === false) return errorFields;
-  const code = requiredString(record.error, 'code', '$.error');
+  const code = requiredString(errorRecord, 'code', '$.error');
   if (code.ok === false) return code;
-  const message = requiredString(record.error, 'message', '$.error');
+  const message = requiredString(errorRecord, 'message', '$.error');
   if (message.ok === false) return message;
   let details: JsonObject | undefined;
-  if (hasOwn(record.error, 'details')) {
-    const parsedDetails = validateJsonObject(record.error.details, '$.error.details');
+  if (hasOwn(errorRecord, 'details')) {
+    const parsedDetails = validateJsonObject(ownValue(errorRecord, 'details'), '$.error.details');
     if (parsedDetails.ok === false) return parsedDetails;
     details = parsedDetails.value;
   }
@@ -375,7 +483,7 @@ function parseErrorRecord(record: Record<string, unknown>): Result<ErrorEnvelope
     protocolVersion: WORKER_BRIDGE_PROTOCOL_VERSION,
     kind: 'ErrorEnvelope',
     requestId: requestId.value,
-    sequence: record.sequence,
+    sequence,
     error,
   });
 }
@@ -398,6 +506,10 @@ export function createMakeOfferCommand(input: Omit<MakeOfferCommand, 'schemaVers
 
 export function createRespondToOfferCommand(input: Omit<RespondToOfferCommand, 'schemaVersion' | 'kind' | 'type'>): RespondToOfferCommand {
   return { schemaVersion: 1, kind: 'EngineCommand', ...input, type: 'respond-to-offer' };
+}
+
+export function createProposeLegislationCommand(input: Omit<ProposeLegislationCommand, 'schemaVersion' | 'kind' | 'type'>): ProposeLegislationCommand {
+  return { schemaVersion: 1, kind: 'EngineCommand', ...input, type: 'propose-legislation' };
 }
 
 export function createEngineCommandRequest(input: EngineCommandRequestInput): EngineCommandRequest {
@@ -425,18 +537,27 @@ export function createErrorEnvelope(input: ErrorEnvelopeInput): ErrorEnvelope {
 }
 
 export function parseWorkerBridgeRequest(input: unknown): Result<WorkerBridgeRequest, ProtocolValidationError> {
-  if (!isPlainObject(input)) return fail(validationError('Worker bridge request must be a plain object.'));
-  return parseRequestRecord(input);
+  try {
+    if (!isPlainObject(input)) return fail(validationError('Worker bridge request must be a plain object.'));
+    return parseRequestRecord(input);
+  } catch {
+    return fail(validationError('Worker bridge request could not be validated safely.'));
+  }
 }
 
 export const parseEngineCommandTransportEnvelope = parseWorkerBridgeRequest;
 
 export function parseWorkerBridgeResponse(input: unknown): Result<WorkerBridgeResponse, ProtocolValidationError> {
-  if (!isPlainObject(input)) return fail(validationError('Worker bridge response must be a plain object.'));
-  if (!hasOwn(input, 'kind')) return fail(validationError('Expected kind ViewModelEnvelope or ErrorEnvelope.', '$.kind'));
-  if (input.kind === 'ViewModelEnvelope') return parseViewModelRecord(input);
-  if (input.kind === 'ErrorEnvelope') return parseErrorRecord(input);
-  return fail(validationError('Expected kind ViewModelEnvelope or ErrorEnvelope.', '$.kind'));
+  try {
+    if (!isPlainObject(input)) return fail(validationError('Worker bridge response must be a plain object.'));
+    const kind = ownValue(input, 'kind');
+    if (!hasOwn(input, 'kind')) return fail(validationError('Expected kind ViewModelEnvelope or ErrorEnvelope.', '$.kind'));
+    if (kind === 'ViewModelEnvelope') return parseViewModelRecord(input);
+    if (kind === 'ErrorEnvelope') return parseErrorRecord(input);
+    return fail(validationError('Expected kind ViewModelEnvelope or ErrorEnvelope.', '$.kind'));
+  } catch {
+    return fail(validationError('Worker bridge response could not be validated safely.'));
+  }
 }
 
 export function isWorkerBridgeRequest(input: unknown): input is WorkerBridgeRequest {

@@ -8,6 +8,7 @@ import {
   createEngineCommandRequest,
   createErrorEnvelope,
   createOpenAgendaCommand,
+  createProposeLegislationCommand,
   createViewModelEnvelope,
   parseWorkerBridgeRequest,
   parseWorkerBridgeResponse,
@@ -83,6 +84,41 @@ test('validates the open-agenda intent payload at the protocol boundary', () => 
   assert.equal(parseWorkerBridgeRequest({ ...makeRequest(), command: { ...intent, payload: 'bad' } }).ok, false);
 });
 
+test('accepts a valid legislation command envelope and rejects malformed payloads', () => {
+  const legislation = createProposeLegislationCommand({
+    commandId: 'legislation-1',
+    idempotencyKey: 'legislation-1',
+    issuedAt: '2026-08-13T00:00:00.000Z',
+    expectedSequence: 0,
+    payload: {
+      proposalId: 'law-1',
+      title: 'Public services act',
+      kind: 'ordinary',
+      institution: 'Ministry of Synthetic Services',
+      resources: 100,
+      implementationLagDays: 3,
+    },
+  });
+  assert.equal(parseWorkerBridgeRequest(makeRequest(legislation)).ok, true);
+
+  const malformedPayloads = [
+    { ...legislation.payload, proposalId: ' ' },
+    { ...legislation.payload, title: null },
+    { ...legislation.payload, kind: 'unknown' },
+    { ...legislation.payload, institution: 42 },
+    { ...legislation.payload, resources: -1 },
+    { ...legislation.payload, implementationLagDays: 0 },
+    { ...legislation.payload, unexpected: true },
+  ];
+  for (const payload of malformedPayloads) {
+    const result = parseWorkerBridgeRequest({
+      ...makeRequest(),
+      command: { ...legislation, payload },
+    });
+    assert.equal(result.ok, false);
+  }
+});
+
 test('rejects whitespace-only negotiation fields before transport acceptance', () => {
   const negotiation = {
     ...command,
@@ -113,6 +149,67 @@ test('rejects a request whose required fields are inherited from polluted Object
       else Object.defineProperty(Object.prototype, key, descriptor);
     }
   }
+});
+
+test('rejects accessor-backed request fields without invoking accessors or mutating the worker ledger', () => {
+  const worker = new FakeWorker({ autoRespond: false });
+  const responses: unknown[] = [];
+  worker.subscribe((message) => responses.push(message));
+  const request = { ...makeRequest() } as Record<string, unknown>;
+  let getterReads = 0;
+  Object.defineProperty(request, 'requestId', {
+    configurable: true,
+    enumerable: true,
+    get: () => {
+      getterReads += 1;
+      throw new Error('getter-hit');
+    },
+  });
+
+  let parsed: ReturnType<typeof parseWorkerBridgeRequest> | undefined;
+  let parseThrew = false;
+  try {
+    parsed = parseWorkerBridgeRequest(request);
+  } catch {
+    parseThrew = true;
+  }
+  assert.equal(parseThrew, false);
+  assert.equal(parsed?.ok, false);
+  assert.equal(getterReads, 0);
+
+  let postThrew = false;
+  try {
+    worker.postMessage(request as unknown as Parameters<typeof worker.postMessage>[0]);
+  } catch {
+    postThrew = true;
+  }
+  assert.equal(postThrew, false);
+  assert.deepEqual(worker.receivedRequests(), []);
+  assert.equal(responses.length, 1);
+  assert.equal((responses[0] as { readonly kind: string }).kind, 'ErrorEnvelope');
+
+  const proxy = new Proxy(makeRequest(), {
+    ownKeys: () => { throw new Error('ownKeys-hit'); },
+  });
+  let proxyParsed: ReturnType<typeof parseWorkerBridgeRequest> | undefined;
+  let proxyParseThrew = false;
+  try {
+    proxyParsed = parseWorkerBridgeRequest(proxy);
+  } catch {
+    proxyParseThrew = true;
+  }
+  assert.equal(proxyParseThrew, false);
+  assert.equal(proxyParsed?.ok, false);
+
+  let proxyPostThrew = false;
+  try {
+    worker.postMessage(proxy as unknown as Parameters<typeof worker.postMessage>[0]);
+  } catch {
+    proxyPostThrew = true;
+  }
+  assert.equal(proxyPostThrew, false);
+  assert.deepEqual(worker.receivedRequests(), []);
+  assert.equal(responses.length, 2);
 });
 
 test('rejects an out-of-order response and then accepts the next expected snapshot', async () => {

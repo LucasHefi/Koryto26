@@ -1,6 +1,41 @@
-import { createErrorEnvelope, parseWorkerBridgeRequest, type EngineCommand, type EngineCommandInput, type EngineCommandRequest, type EngineCommandRequestInput, type JsonObject, type WorkerBridgeResponse } from '../../worker-bridge/src/protocol.ts'
-import { applyCommand, createInitialState, createSnapshot, toViewModel, type CanonicalState, type EngineCommand as DomainCommand } from '../../engine-core/src/index.ts'
-import type { EngineWorkerOptions, EngineWorkerTransport } from './ports.ts'
+import { createErrorEnvelope, parseWorkerBridgeRequest, type EngineCommand, type EngineCommandInput, type EngineCommandRequest, type EngineCommandRequestInput, type WorkerBridgeResponse } from '../../worker-bridge/src/protocol.ts'
+import { applyCommand, createInitialState, createSnapshot, toViewModel, type CanonicalState, type EngineCommand as DomainCommand, type EngineViewModel } from '../../engine-core/src/index.ts'
+import type { LegislationPipelineEvent } from '../../legislation/src/index.ts'
+import type { ApplicationLegislationEvent, ApplicationViewModel, EngineWorkerOptions, EngineWorkerTransport } from './ports.ts'
+
+type SafeOwnDataProperty =
+  | { readonly safe: false }
+  | { readonly safe: true; readonly present: false }
+  | { readonly safe: true; readonly present: true; readonly value: unknown }
+
+function readSafeOwnDataProperty(value: object, key: string): SafeOwnDataProperty {
+  try {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)
+    if (descriptor === undefined) return { safe: true, present: false }
+    if (!Object.prototype.hasOwnProperty.call(descriptor, 'value')) return { safe: false }
+    return { safe: true, present: true, value: descriptor.value }
+  } catch {
+    return { safe: false }
+  }
+}
+
+function fallbackRequestMetadata(message: unknown): { requestId: string; sequence: number } {
+  const fallback = { requestId: 'invalid-request', sequence: 1 }
+  if (typeof message !== 'object' || message === null) return fallback
+
+  const requestId = readSafeOwnDataProperty(message, 'requestId')
+  if (requestId.safe && requestId.present && typeof requestId.value === 'string' && requestId.value.length > 0) {
+    fallback.requestId = requestId.value
+  }
+
+  const sequence = readSafeOwnDataProperty(message, 'sequence')
+  if (sequence.safe && sequence.present && typeof sequence.value === 'number' && Number.isSafeInteger(sequence.value) && sequence.value > 0) {
+    fallback.sequence = sequence.value
+  }
+
+  return fallback
+}
+
 function commandToDomain(command: EngineCommand): DomainCommand | undefined {
   switch (command.type) {
     case 'advance':
@@ -25,6 +60,23 @@ function commandToDomain(command: EngineCommand): DomainCommand | undefined {
         : undefined
     case 'respond-to-offer':
       return typeof command.payload.offerId === 'string' ? { type: 'respond-to-offer', offerId: command.payload.offerId } : undefined
+    case 'propose-legislation':
+      return typeof command.payload.proposalId === 'string'
+        && typeof command.payload.title === 'string'
+        && (command.payload.kind === 'ordinary' || command.payload.kind === 'budget')
+        && typeof command.payload.institution === 'string'
+        && Number.isSafeInteger(command.payload.resources)
+        && Number.isSafeInteger(command.payload.implementationLagDays)
+        ? {
+          type: 'propose-legislation',
+          proposalId: command.payload.proposalId,
+          title: command.payload.title,
+          kind: command.payload.kind,
+          institution: command.payload.institution,
+          resources: command.payload.resources,
+          implementationLagDays: command.payload.implementationLagDays,
+        }
+        : undefined
     default: return undefined
   }
 }
@@ -54,17 +106,15 @@ export function createEngineWorkerTransport(options: EngineWorkerOptions): Engin
       return
     }
     state = result.state
-    const response: WorkerBridgeResponse = { protocolVersion: 1, kind: 'ViewModelEnvelope', requestId: request.requestId, sequence: request.sequence, stateHash: createSnapshot(state).hash, viewModel: toViewModel(state) as unknown as JsonObject }
+    const response: WorkerBridgeResponse = { protocolVersion: 1, kind: 'ViewModelEnvelope', requestId: request.requestId, sequence: request.sequence, stateHash: createSnapshot(state).hash, viewModel: projectApplicationView(toViewModel(state)) }
     emit(response)
   }
   return {
     postMessage(message) {
       const parsed = parseWorkerBridgeRequest(message)
       if (parsed.ok === false) {
-        const candidate = typeof message === 'object' && message !== null ? message as unknown as Record<string, unknown> : {}
-        const requestId = typeof candidate.requestId === 'string' && candidate.requestId.length > 0 ? candidate.requestId : 'invalid-request'
-        const sequence = typeof candidate.sequence === 'number' && Number.isSafeInteger(candidate.sequence) && candidate.sequence > 0 ? candidate.sequence : 1
-        emit(createErrorEnvelope({ requestId, sequence, error: { code: parsed.error.code, message: parsed.error.message } }))
+        const metadata = fallbackRequestMetadata(message)
+        emit(createErrorEnvelope({ requestId: metadata.requestId, sequence: metadata.sequence, error: { code: parsed.error.code, message: parsed.error.message } }))
         return
       }
       const request = parsed.value
@@ -113,3 +163,79 @@ export function createCommandEnvelope(input: EngineCommandInput): EngineCommand 
 }
 export function createInitialWorkerRequest(input: EngineCommandRequestInput): EngineCommandRequest { return { protocolVersion: 1, kind: 'EngineCommandRequest', ...input } }
 export type { CanonicalState }
+
+function projectApplicationView(view: EngineViewModel): ApplicationViewModel {
+  return recursivelyFreeze({
+    date: view.date,
+    dayIndex: view.dayIndex,
+    month: view.month,
+    year: view.year,
+    paused: view.paused,
+    treasury: view.treasury,
+    phase: view.phase,
+    ...(view.scenario === undefined ? {} : {
+      scenario: {
+        scenarioId: view.scenario.scenarioId,
+        title: view.scenario.title,
+        role: view.scenario.role,
+        totalSeats: view.scenario.totalSeats,
+        parties: view.scenario.parties.map((party) => ({ partyId: party.partyId, label: party.label, seats: party.seats })),
+      },
+    }),
+    ...(view.negotiation === undefined ? {} : {
+      negotiation: {
+        status: view.negotiation.status,
+        ...(view.negotiation.offer === undefined ? {} : { offer: { ...view.negotiation.offer } }),
+        ...(view.negotiation.resolution === undefined ? {} : { resolution: { ...view.negotiation.resolution } }),
+      },
+    }),
+    ...(view.legislation === undefined ? {} : {
+      legislation: {
+        proposalId: view.legislation.proposalId,
+        title: view.legislation.title,
+        kind: view.legislation.kind,
+        events: view.legislation.events.map(projectApplicationEvent),
+        implementation: {
+          institution: view.legislation.implementation.institution,
+          resources: view.legislation.implementation.resources,
+          approvedOn: view.legislation.implementation.approvedOn,
+          dueDate: view.legislation.implementation.dueDate,
+          lagDays: view.legislation.implementation.lagDays,
+          status: view.legislation.implementation.status,
+          ...(view.legislation.implementation.effectiveOn === undefined ? {} : { effectiveOn: view.legislation.implementation.effectiveOn }),
+          ...(view.legislation.implementation.reason === undefined ? {} : { reason: view.legislation.implementation.reason }),
+          ...(view.legislation.implementation.uncertainty === undefined ? {} : { uncertainty: { ...view.legislation.implementation.uncertainty } }),
+        },
+      },
+    }),
+  })
+}
+
+function recursivelyFreeze<T>(value: T): T {
+  if (value === null || typeof value !== 'object') return value
+  for (const nested of Object.values(value as Record<string, unknown>)) recursivelyFreeze(nested)
+  return Object.isFrozen(value) ? value : Object.freeze(value) as T
+}
+
+function projectApplicationEvent(event: LegislationPipelineEvent): ApplicationLegislationEvent {
+  return 'majority' in event
+    ? {
+      sequence: event.sequence,
+      type: event.type,
+      proposalId: event.proposalId,
+      title: event.title,
+      kind: event.kind,
+      phase: event.phase,
+      majority: event.majority,
+      rulePackId: event.rulePackId,
+    }
+    : {
+      sequence: event.sequence,
+      type: event.type,
+      proposalId: event.proposalId,
+      title: event.title,
+      kind: event.kind,
+      phase: event.phase,
+      rulePackId: event.rulePackId,
+    }
+}

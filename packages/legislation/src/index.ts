@@ -73,6 +73,7 @@ export interface LegislationPipelineSuccess {
 export type LegislationPipelineResult = LegislationPipelineSuccess
 
 export type LegislationPipelineErrorCode =
+  | 'INVALID_PROPOSAL'
   | 'INVALID_RULE_PACK'
   | 'IMPOSSIBLE_TRANSITION'
   | 'VOTE_REJECTED'
@@ -177,8 +178,33 @@ export function runLegislationPipeline(
 }
 
 function validateProposal(proposal: LegislationProposal): void {
-  if (proposal.proposalId.length === 0 || proposal.title.length === 0) {
-    throw new LegislationPipelineError('INVALID_RULE_PACK', 'A proposal needs a non-empty ID and title.')
+  if (!isPlainRecord(proposal)) {
+    throw new LegislationPipelineError('INVALID_PROPOSAL', 'A proposal must be a plain object.')
+  }
+  const allowedFields = new Set(['proposalId', 'title', 'kind', 'votesByPhase'])
+  if (Object.keys(proposal).some((key) => !allowedFields.has(key))) {
+    throw new LegislationPipelineError('INVALID_PROPOSAL', 'A proposal contains an unknown field.')
+  }
+  if (
+    typeof proposal.proposalId !== 'string' ||
+    proposal.proposalId.trim().length === 0 ||
+    typeof proposal.title !== 'string' ||
+    proposal.title.trim().length === 0
+  ) {
+    throw new LegislationPipelineError('INVALID_PROPOSAL', 'A proposal needs a non-empty ID and title.')
+  }
+  if (proposal.kind !== 'ordinary' && proposal.kind !== 'budget') {
+    throw new LegislationPipelineError('INVALID_PROPOSAL', 'A proposal kind must be ordinary or budget.')
+  }
+  if (proposal.votesByPhase !== undefined) {
+    if (!isPlainRecord(proposal.votesByPhase)) {
+      throw new LegislationPipelineError('INVALID_PROPOSAL', 'votesByPhase must be a plain object.')
+    }
+    const phases = new Set<LegislationPhase>(['draft', 'committee', 'chamber', 'senate', 'president'])
+    if (Object.keys(proposal.votesByPhase).some((phase) => !phases.has(phase as LegislationPhase))) {
+      throw new LegislationPipelineError('INVALID_PROPOSAL', 'votesByPhase contains an unknown phase.')
+    }
+    for (const tally of Object.values(proposal.votesByPhase)) validateTally(tally)
   }
 }
 
@@ -186,14 +212,18 @@ function validateRulePack(
   kind: LegislationKind,
   rulePack: RulePack,
 ): readonly LegislationPhase[] {
+  if (!isPlainRecord(rulePack)) {
+    throw new LegislationPipelineError('INVALID_RULE_PACK', 'A legislation rule pack must be a plain object.')
+  }
   if (rulePack.schemaVersion !== LEGISLATION_SCHEMA_VERSION) {
     throw new LegislationPipelineError('INVALID_RULE_PACK', 'Unsupported legislation rule-pack schema version.')
   }
 
-  const procedure = rulePack.procedureByKind[kind]
-  if (procedure === undefined || procedure.length === 0) {
+  const configuredProcedure: unknown = rulePack.procedureByKind[kind]
+  if (!Array.isArray(configuredProcedure) || configuredProcedure.length === 0) {
     throw new LegislationPipelineError('INVALID_RULE_PACK', `No procedure is configured for ${kind} proposals.`)
   }
+  const procedure = configuredProcedure as readonly LegislationPhase[]
 
   if (procedure[0] !== 'draft' || procedure[procedure.length - 1] !== 'president') {
     throw new LegislationPipelineError(
@@ -226,6 +256,9 @@ function validateRulePack(
         'INVALID_RULE_PACK',
         `Majority rule phase ${phaseRule.phase} does not match configured phase ${phase}.`,
       )
+    }
+    if (!['none', 'simple', 'absolute', 'qualified'].includes(phaseRule.majority)) {
+      throw new LegislationPipelineError('INVALID_RULE_PACK', `Unknown majority rule for phase ${phase}.`)
     }
     if (
       phaseRule.majority === 'qualified' &&
@@ -284,10 +317,22 @@ function assertPhaseApproved(proposal: LegislationProposal, phase: LegislationPh
 }
 
 function validateTally(tally: VoteTally): void {
+  if (!isPlainRecord(tally)) {
+    throw new LegislationPipelineError('INVALID_VOTES', 'Vote tallies must be plain objects.')
+  }
+  if (Object.keys(tally).some((key) => key !== 'yes' && key !== 'no' && key !== 'abstain')) {
+    throw new LegislationPipelineError('INVALID_VOTES', 'Vote tallies contain an unknown field.')
+  }
   const values = [tally.yes, tally.no, tally.abstain ?? 0]
   if (values.some((value) => !isInteger(value) || value < 0) || values.every((value) => value === 0)) {
     throw new LegislationPipelineError('INVALID_VOTES', 'Vote tallies must be non-negative integers with at least one vote.')
   }
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const prototype = Object.getPrototypeOf(value)
+  return prototype === Object.prototype || prototype === null
 }
 
 function isInteger(value: number): boolean {
