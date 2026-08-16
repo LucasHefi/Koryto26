@@ -6,9 +6,8 @@ import {
   parseWorkerBridgeResponse,
   projectSnapshot,
   type EngineCommand,
-  type ErrorEnvelope,
   type JsonValue,
-  type ViewModelEnvelope,
+  type JsonObject,
   type WorkerBridgeRequest,
   type WorkerBridgeResponse,
 } from './protocol.ts';
@@ -30,6 +29,10 @@ export interface WorkerBridgeClientOptions {
   readonly timeoutMs?: number;
   /** Observe replies which cannot be applied to a pending request. */
   readonly onProtocolError?: (error: WorkerBridgeProtocolError) => void;
+  /** Bounded instrumentation hook; values are observational and not game state. */
+  readonly onTiming?: (timing: { readonly requestId: string; readonly sequence: number; readonly responseMs: number }) => void;
+  /** Optional monotonic clock supplied by the host; omitted timing is intentionally unmeasured. */
+  readonly now?: () => number;
 }
 
 export interface WorkerBridgeProtocolErrorMetadata {
@@ -65,6 +68,7 @@ export interface SnapshotResponse<TViewModel extends JsonValue = JsonValue> {
   readonly sequence: number;
   readonly stateHash: string;
   readonly viewModel: TViewModel;
+  readonly projection?: JsonObject;
 }
 
 type Pending<TViewModel extends JsonValue> = {
@@ -73,6 +77,7 @@ type Pending<TViewModel extends JsonValue> = {
   readonly resolve: (response: SnapshotResponse<TViewModel>) => void;
   readonly reject: (error: WorkerBridgeProtocolError) => void;
   readonly timeoutHandle: unknown | undefined;
+  readonly startedAt: number | undefined;
 };
 
 type SettledRequest = {
@@ -90,6 +95,9 @@ export class WorkerBridgeClient<TViewModel extends JsonValue = JsonValue> {
   private readonly unsubscribe: () => void;
   private readonly timeoutMs: number | undefined;
   private readonly onProtocolError: ((error: WorkerBridgeProtocolError) => void) | undefined;
+  private readonly onTiming: WorkerBridgeClientOptions['onTiming'];
+  private readonly now: (() => number) | undefined;
+  private failedClosed = false;
 
   private readonly transport: WorkerBridgeTransport;
 
@@ -100,10 +108,15 @@ export class WorkerBridgeClient<TViewModel extends JsonValue = JsonValue> {
     this.transport = transport;
     this.timeoutMs = options.timeoutMs;
     this.onProtocolError = options.onProtocolError;
+    this.onTiming = options.onTiming;
+    this.now = options.now;
     this.unsubscribe = transport.subscribe((message) => this.receive(message));
   }
 
   sendCommand(command: EngineCommand): Promise<SnapshotResponse<TViewModel>> {
+    if (this.failedClosed) {
+      return Promise.reject(new WorkerBridgeProtocolError('INVALID_MESSAGE', 'Worker bridge transport is unavailable.'));
+    }
     const parsedCommand = parseEngineCommand(command);
     if (parsedCommand.ok === false) {
       return Promise.reject(new WorkerBridgeProtocolError('INVALID_COMMAND', parsedCommand.error.message));
@@ -124,13 +137,14 @@ export class WorkerBridgeClient<TViewModel extends JsonValue = JsonValue> {
       const timeoutHandle = this.timeoutMs === undefined
         ? undefined
         : setTimeout(() => this.timeout(requestId, sequence), this.timeoutMs);
-      this.pending.set(requestId, { requestId, sequence, resolve, reject, timeoutHandle });
+      this.pending.set(requestId, { requestId, sequence, resolve, reject, timeoutHandle, startedAt: this.now?.() });
       this.transport.postMessage(request);
     });
   }
 
   close(): void {
     this.unsubscribe();
+    this.transport.close?.();
     for (const pending of this.pending.values()) {
       this.clearPendingTimer(pending);
       pending.reject(new WorkerBridgeProtocolError('INVALID_MESSAGE', 'Worker bridge client was closed.'));
@@ -139,10 +153,12 @@ export class WorkerBridgeClient<TViewModel extends JsonValue = JsonValue> {
   }
 
   private receive(message: unknown): void {
+    if (this.failedClosed) return;
     const parsed = parseWorkerBridgeResponse(message);
     if (parsed.ok === false) {
       const error = new WorkerBridgeProtocolError(parsed.error.code, parsed.error.message);
       this.reportProtocolError(error);
+      this.failedClosed = true;
       this.rejectAll(parsed.error.code, parsed.error.message);
       return;
     }
@@ -187,6 +203,9 @@ export class WorkerBridgeClient<TViewModel extends JsonValue = JsonValue> {
     this.pending.delete(response.requestId);
     this.settled.set(response.requestId, { requestId: response.requestId, sequence: response.sequence, status: 'rejected' });
     this.expectedResponseSequence += 1;
+    if (this.onTiming !== undefined && pending.startedAt !== undefined && this.now !== undefined) {
+      this.onTiming({ requestId: response.requestId, sequence: response.sequence, responseMs: Math.max(0, this.now() - pending.startedAt) });
+    }
     if (response.kind === 'ErrorEnvelope') {
       pending.reject(new WorkerBridgeProtocolError(
         'REMOTE_ERROR',
@@ -206,6 +225,7 @@ export class WorkerBridgeClient<TViewModel extends JsonValue = JsonValue> {
       sequence: response.sequence,
       stateHash: response.stateHash,
       viewModel: response.viewModel,
+      ...(response.projection === undefined ? {} : { projection: response.projection }),
     });
   }
 

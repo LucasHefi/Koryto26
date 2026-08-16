@@ -1,5 +1,6 @@
 import {
   WorkerBridgeClient,
+  WorkerBridgeProtocolError,
   type SnapshotResponse,
 } from '../../worker-bridge/src/index.ts'
 import {
@@ -15,6 +16,7 @@ import type {
   ApplicationViewModel,
   EngineWorkerTransport,
 } from './ports.ts'
+import { parseProjectionSnapshot } from './projection.ts'
 
 const DEFAULT_ISSUED_AT = '2026-08-13T00:00:00.000Z'
 
@@ -33,6 +35,9 @@ export function createApplicationIntegration(
   let closed = false
   const listeners = new Set<(next: ApplicationState) => void>()
   const client = new WorkerBridgeClient<ApplicationViewModel>(options.transport, {
+    timeoutMs: options.timeoutMs,
+    onTiming: options.onTiming,
+    now: options.now,
     onProtocolError: (error) => {
       const applicationError: ApplicationError = {
         code: error.code === 'REMOTE_ERROR' ? 'REMOTE_ERROR' : 'BRIDGE_PROTOCOL',
@@ -50,17 +55,17 @@ export function createApplicationIntegration(
       return { ok: false, error, state: errorState(error) }
     }
 
-    const validationError = validateAction(action)
-    if (validationError !== undefined) {
-      setError(validationError)
-      return { ok: false, error: validationError, state: errorState(validationError) }
+    const validatedAction = validateAction(action)
+    if ('code' in validatedAction) {
+      setError(validatedAction)
+      return { ok: false, error: validatedAction, state: errorState(validatedAction) }
     }
 
     commandNumber += 1
     const commandId = `app-command-${commandNumber}`
     const issuedAt = options.issuedAt ?? DEFAULT_ISSUED_AT
     const expectedSequence = commandNumber - 1
-    const command = toWorkerCommand(action, commandId, issuedAt, expectedSequence)
+    const command = toWorkerCommand(validatedAction, commandId, issuedAt, expectedSequence)
     const previous = state.status === 'ready' ? state.viewModel : undefined
     setState({
       status: 'dispatching',
@@ -76,7 +81,7 @@ export function createApplicationIntegration(
       return { ok: true, value: ready }
     } catch (cause: unknown) {
       const error: ApplicationError = {
-        code: 'REMOTE_ERROR',
+        code: cause instanceof ApplicationBoundaryError || (cause instanceof WorkerBridgeProtocolError && cause.code !== 'REMOTE_ERROR') ? 'BRIDGE_PROTOCOL' : 'REMOTE_ERROR',
         message: cause instanceof Error ? cause.message : 'Worker command failed.',
         ...(cause instanceof Error && 'requestId' in cause && typeof cause.requestId === 'string' ? { requestId: cause.requestId } : {}),
         commandId,
@@ -112,19 +117,92 @@ export function createApplicationIntegration(
   }
 }
 
+class ApplicationBoundaryError extends Error {
+  readonly name = 'ApplicationBoundaryError'
+}
+
 function readyResult(response: AppViewResponse) {
+  const viewModel = parseApplicationViewModel(response.viewModel)
+  if (response.projection === undefined) throw new ApplicationBoundaryError('Worker response is missing projection metadata.')
+  const parsedProjection = parseProjectionSnapshot(response.projection)
+  if (!parsedProjection.ok) throw new ApplicationBoundaryError(parsedProjection.error)
+  const projection = parsedProjection.value
+  if (projection.sequence !== response.sequence || projection.stateHash !== response.stateHash) {
+    throw new ApplicationBoundaryError('Worker response projection does not match its envelope.')
+  }
   const state: Extract<ApplicationState, { readonly status: 'ready' }> = {
     status: 'ready',
     sequence: response.sequence,
     stateHash: response.stateHash,
-    viewModel: response.viewModel,
+    viewModel,
   }
   return {
     requestId: response.requestId,
     sequence: response.sequence,
     stateHash: response.stateHash,
-    viewModel: response.viewModel,
+    viewModel,
+    projection,
     state,
+  }
+}
+
+const APPLICATION_VIEW_MODEL_KEYS = [
+  'date', 'dayIndex', 'month', 'year', 'paused', 'treasury',
+  'sequence', 'tick', 'stateHash', 'kpis', 'deltas', 'changedDomains', 'uncertainty', 'provenance',
+] as const
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const prototype = Object.getPrototypeOf(value)
+  return prototype === Object.prototype || prototype === null
+}
+
+function readData(record: Record<string, unknown>, key: string): unknown {
+  const descriptor = Object.getOwnPropertyDescriptor(record, key)
+  if (descriptor === undefined || !('value' in descriptor)) throw new ApplicationBoundaryError(`Application view model field ${key} is not an own data property.`)
+  return descriptor.value
+}
+
+function parseApplicationViewModel(input: unknown): ApplicationViewModel {
+  try {
+    if (!isPlainRecord(input)) throw new ApplicationBoundaryError('Application view model must be a plain object.')
+    const keys = Reflect.ownKeys(input)
+    if (keys.length !== APPLICATION_VIEW_MODEL_KEYS.length && keys.length !== 6) throw new ApplicationBoundaryError('Application view model contains unknown fields.')
+    if (keys.some((key) => typeof key !== 'string' || !APPLICATION_VIEW_MODEL_KEYS.includes(key as typeof APPLICATION_VIEW_MODEL_KEYS[number]))) throw new ApplicationBoundaryError('Application view model contains unknown fields.')
+    const required = ['date', 'dayIndex', 'month', 'year', 'paused', 'treasury'] as const
+    if (required.some((key) => !Object.prototype.hasOwnProperty.call(input, key))) throw new ApplicationBoundaryError('Application view model is missing a required field.')
+    for (const key of keys) readData(input, key as string)
+    const date = readData(input, 'date')
+    const dayIndex = readData(input, 'dayIndex')
+    const month = readData(input, 'month')
+    const year = readData(input, 'year')
+    const paused = readData(input, 'paused')
+    const treasury = readData(input, 'treasury')
+    const parsedDate = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && (() => {
+      const parsed = new Date(`${date}T00:00:00.000Z`)
+      return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date
+    })()
+    const validDayIndex = typeof dayIndex === 'number' && Number.isSafeInteger(dayIndex) && dayIndex >= 0
+    const validMonth = typeof month === 'number' && Number.isSafeInteger(month) && month >= 1 && month <= 12
+    const validYear = typeof year === 'number' && Number.isSafeInteger(year) && year >= 0
+    if (!parsedDate || !validDayIndex || !validMonth || !validYear || typeof paused !== 'boolean' || typeof treasury !== 'number' || !Number.isFinite(treasury)) {
+      throw new ApplicationBoundaryError('Application view model contains an invalid field.')
+    }
+    const optional = ['sequence', 'tick', 'stateHash', 'kpis', 'deltas', 'changedDomains', 'uncertainty', 'provenance'] as const
+    for (const key of optional) {
+      if (!Object.prototype.hasOwnProperty.call(input, key)) continue
+      const value = readData(input, key)
+      if ((key === 'sequence' || key === 'tick') && (!Number.isSafeInteger(value) || (value as number) < 0)) throw new ApplicationBoundaryError('Application view model contains invalid projection metadata.')
+      if (key === 'stateHash' && typeof value !== 'string') throw new ApplicationBoundaryError('Application view model contains invalid projection metadata.')
+      if ((key === 'kpis' || key === 'deltas') && !isPlainRecord(value)) throw new ApplicationBoundaryError('Application view model contains invalid projection metadata.')
+      if (key === 'changedDomains' && (!Array.isArray(value) || value.some((item) => typeof item !== 'string'))) throw new ApplicationBoundaryError('Application view model contains invalid projection metadata.')
+      if (key === 'uncertainty' && value !== 'known' && value !== 'uncertain' && value !== 'unavailable') throw new ApplicationBoundaryError('Application view model contains invalid projection metadata.')
+      if (key === 'provenance' && value !== 'simulated' && value !== 'derived') throw new ApplicationBoundaryError('Application view model contains invalid projection metadata.')
+    }
+    return Object.freeze({ date, dayIndex: dayIndex as number, month: month as number, year: year as number, paused, treasury })
+  } catch (error) {
+    if (error instanceof ApplicationBoundaryError) throw error
+    throw new ApplicationBoundaryError('Application view model could not be inspected safely.')
   }
 }
 
@@ -132,26 +210,47 @@ function errorState(error: ApplicationError): Extract<ApplicationState, { readon
   return { status: 'error', error, sequence: 0 }
 }
 
-function validateAction(action: AppAction): ApplicationError | undefined {
-  if (action.type === 'advance-requested') {
-    if (!Number.isSafeInteger(action.amount) || action.amount <= 0) {
-      return { code: 'INVALID_COMMAND', message: 'Advance amount must be a positive safe integer.' }
+function validateAction(action: AppAction): AppAction | ApplicationError {
+  if (action === null || typeof action !== 'object' || Array.isArray(action)) return { code: 'INVALID_COMMAND', message: 'Unsupported application action.' }
+  const record = action as unknown as Record<string, unknown>
+  try {
+    const prototype = Object.getPrototypeOf(record)
+    if (prototype !== Object.prototype && prototype !== null) return { code: 'INVALID_COMMAND', message: 'Unsupported application action shape.' }
+    Object.prototype.toString.call(record)
+    const keys = Reflect.ownKeys(record)
+    const own = (key: string): unknown => {
+      const descriptor = Object.getOwnPropertyDescriptor(record, key)
+      return descriptor !== undefined && 'value' in descriptor ? descriptor.value : undefined
     }
-    return undefined
-  }
-  if (action.type === 'treasury-adjustment-requested') {
-    if (!Number.isSafeInteger(action.delta)) {
-      return { code: 'INVALID_COMMAND', message: 'Treasury delta must be a safe integer.' }
+    const type = own('type')
+    if (type !== 'advance-requested' && type !== 'treasury-adjustment-requested' && type !== 'pause-requested') return { code: 'INVALID_COMMAND', message: 'Unsupported application action.' }
+    const allowed = type === 'advance-requested' ? ['type', 'unit', 'amount'] : type === 'treasury-adjustment-requested' ? ['type', 'delta'] : ['type', 'paused']
+    if (keys.length !== allowed.length || keys.some((key) => typeof key !== 'string' || !allowed.includes(key))) return { code: 'INVALID_COMMAND', message: 'Unsupported application action shape.' }
+    if (allowed.some((key) => { const descriptor = Object.getOwnPropertyDescriptor(record, key); return descriptor === undefined || !('value' in descriptor) })) return { code: 'INVALID_COMMAND', message: 'Application action fields must be own data properties.' }
+    if (type === 'advance-requested') {
+      const unit = own('unit')
+      const amount = own('amount')
+      if (unit !== 'day' && unit !== 'month') return { code: 'INVALID_COMMAND', message: 'Advance unit must be day or month.' }
+      if (!Number.isSafeInteger(amount) || (amount as number) <= 0) {
+        return { code: 'INVALID_COMMAND', message: 'Advance amount must be a positive safe integer.' }
+      }
+      return Object.freeze({ type: type as 'advance-requested', unit, amount: amount as number })
     }
-    return undefined
-  }
-  if (action.type === 'pause-requested') {
-    if (typeof action.paused !== 'boolean') {
+    if (type === 'treasury-adjustment-requested') {
+      const delta = own('delta')
+      if (!Number.isSafeInteger(delta)) {
+        return { code: 'INVALID_COMMAND', message: 'Treasury delta must be a safe integer.' }
+      }
+      return Object.freeze({ type: type as 'treasury-adjustment-requested', delta: delta as number })
+    }
+    const paused = own('paused')
+    if (typeof paused !== 'boolean') {
       return { code: 'INVALID_COMMAND', message: 'Paused must be boolean.' }
     }
-    return undefined
+    return Object.freeze({ type: type as 'pause-requested', paused })
+  } catch {
+    return { code: 'INVALID_COMMAND', message: 'Unsupported application action shape.' }
   }
-  return { code: 'INVALID_COMMAND', message: 'Unsupported application action.' }
 }
 
 function toWorkerCommand(

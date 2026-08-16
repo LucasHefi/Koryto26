@@ -10,7 +10,9 @@ import {
   createViewModelEnvelope,
   parseWorkerBridgeRequest,
   parseWorkerBridgeResponse,
+  parseEngineCommand,
   type EngineCommand,
+  createMessagePortTransport,
 } from '../src/index.ts';
 
 const command = createEngineCommand({
@@ -68,6 +70,85 @@ test('rejects invalid protocol versions and malformed messages without throwing'
   assert.equal(responseResult.ok, false);
   if (requestResult.ok === false) assert.equal(requestResult.error.code, 'UNSUPPORTED_VERSION');
   if (responseResult.ok === false) assert.equal(responseResult.error.code, 'INVALID_MESSAGE');
+});
+
+test('rejects an accessor-backed error sequence without invoking its getter', () => {
+  let getterInvoked = false;
+  const response = createErrorEnvelope({
+    requestId: 'request-1',
+    sequence: 1,
+    error: { code: 'COMMAND_REJECTED', message: 'nope' },
+  }) as unknown as Record<string, unknown>;
+  Object.defineProperty(response, 'sequence', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      getterInvoked = true;
+      throw new Error('sequence getter must not run');
+    },
+  });
+
+  let thrown: unknown;
+  try {
+    const result = parseWorkerBridgeResponse(response);
+    assert.equal(result.ok, false);
+    if (result.ok === false) assert.equal(result.error.code, 'INVALID_MESSAGE');
+  } catch (error: unknown) {
+    thrown = error;
+  }
+  assert.equal(thrown, undefined);
+  assert.equal(getterInvoked, false);
+});
+
+test('rejects accessor-backed object payload fields without invoking getters', () => {
+  let getterInvoked = false;
+  const viewModel = {} as Record<string, unknown>;
+  Object.defineProperty(viewModel, 'score', {
+    enumerable: true,
+    get() {
+      getterInvoked = true;
+      return 1;
+    },
+  });
+  const result = parseWorkerBridgeResponse(createViewModelEnvelope({
+    requestId: 'request-1',
+    sequence: 1,
+    stateHash: 'hash',
+    viewModel: viewModel as never,
+  }));
+  assert.equal(result.ok, false);
+  assert.equal(getterInvoked, false);
+});
+
+test('rejects sparse and accessor-backed array payloads without invoking getters', () => {
+  const sparse = [] as unknown[];
+  sparse.length = 1;
+  const sparseResult = parseWorkerBridgeResponse(createViewModelEnvelope({
+    requestId: 'request-1',
+    sequence: 1,
+    stateHash: 'hash',
+    viewModel: sparse as never,
+  }));
+  assert.equal(sparseResult.ok, false);
+
+  let getterInvoked = false;
+  const accessorArray = [1] as unknown[];
+  Object.defineProperty(accessorArray, '0', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      getterInvoked = true;
+      return 1;
+    },
+  });
+  const accessorResult = parseWorkerBridgeResponse(createViewModelEnvelope({
+    requestId: 'request-1',
+    sequence: 1,
+    stateHash: 'hash',
+    viewModel: accessorArray as never,
+  }));
+  assert.equal(accessorResult.ok, false);
+  assert.equal(getterInvoked, false);
 });
 
 test('rejects an out-of-order response and then accepts the next expected snapshot', async () => {
@@ -231,3 +312,144 @@ test('preserves remote error code and details while rejecting the correlated req
       && error.details?.phase === 'review';
   });
 });
+
+test('adapts a MessagePort-like worker boundary and detaches listeners on close', async () => {
+  const listeners = new Set<(event: { readonly data: unknown }) => void>();
+  const posted: unknown[] = [];
+  const port = {
+    postMessage(message: unknown) { posted.push(message); },
+    addEventListener(_type: 'message', listener: (event: { readonly data: unknown }) => void) { listeners.add(listener); },
+    removeEventListener(_type: 'message', listener: (event: { readonly data: unknown }) => void) { listeners.delete(listener); },
+  };
+  const transport = createMessagePortTransport(port);
+  const client = new WorkerBridgeClient(transport);
+  const pending = client.sendCommand(command);
+  const request = posted[0] as { requestId: string; sequence: number };
+  for (const listener of listeners) listener({ data: createViewModelEnvelope({ requestId: request.requestId, sequence: request.sequence, stateHash: 'h', viewModel: { value: 1 } }) });
+  const received = await pending;
+  assert.equal((received.viewModel as { readonly value: number }).value, 1);
+  transport.close?.();
+  assert.equal(listeners.size, 0);
+});
+
+test('emits bounded response timing from an injected monotonic clock', async () => {
+  let now = 10
+  const timings: number[] = []
+  const worker = new FakeWorker({ autoRespond: false })
+  const client = new WorkerBridgeClient(worker, { now: () => now, onTiming: (timing) => timings.push(timing.responseMs) })
+  const pending = client.sendCommand(command)
+  now = 17
+  worker.respond('request-1')
+  await pending
+  assert.deepEqual(timings, [7])
+  assert.equal(timings[0] >= 0 && timings[0] < 1000, true)
+})
+
+test('returns INVALID_MESSAGE instead of throwing for hostile request and response objects', () => {
+  const prototypeTrap = new Proxy({}, { getPrototypeOf() { throw new Error('prototype trap') } })
+  const hostileRequestResult = parseWorkerBridgeRequest(prototypeTrap)
+  assert.equal(hostileRequestResult.ok, false)
+  if (!hostileRequestResult.ok) assert.equal(hostileRequestResult.error.code, 'INVALID_MESSAGE')
+
+  const requestWithThrowingVersion = Object.create(null) as Record<string, unknown>
+  Object.assign(requestWithThrowingVersion, makeRequest())
+  Object.defineProperty(requestWithThrowingVersion, 'protocolVersion', { get() { throw new Error('version getter') } })
+  const requestResult = parseWorkerBridgeRequest(requestWithThrowingVersion)
+  assert.equal(requestResult.ok, false)
+  if (!requestResult.ok) assert.equal(requestResult.error.code, 'INVALID_MESSAGE')
+
+  const responseWithThrowingVersion = Object.create(null) as Record<string, unknown>
+  Object.assign(responseWithThrowingVersion, createViewModelEnvelope({ requestId: 'request-1', sequence: 1, stateHash: 'h', viewModel: { value: 1 } }))
+  Object.defineProperty(responseWithThrowingVersion, 'protocolVersion', { get() { throw new Error('version getter') } })
+  const responseResult = parseWorkerBridgeResponse(responseWithThrowingVersion)
+  assert.equal(responseResult.ok, false)
+  if (!responseResult.ok) assert.equal(responseResult.error.code, 'INVALID_MESSAGE')
+})
+
+test('returns INVALID_MESSAGE instead of throwing for a hostile direct command object', () => {
+  const hostileInputs: unknown[] = [
+    new Proxy({}, { getPrototypeOf() { throw new Error('prototype trap') } }),
+    Object.defineProperty({ ...command }, 'schemaVersion', { get() { throw new Error('version getter') } }),
+  ]
+  const cyclicCommand = { ...command, payload: {} as Record<string, unknown> }
+  cyclicCommand.payload.self = cyclicCommand.payload
+  hostileInputs.push(cyclicCommand)
+
+  for (const input of hostileInputs) {
+    const result = parseEngineCommand(input)
+    assert.equal(result.ok, false)
+    if (!result.ok) assert.equal(result.error.code, 'INVALID_MESSAGE')
+  }
+})
+
+test('rejects a hostile direct command at the client boundary without mutating transport state', async () => {
+  const worker = new FakeWorker({ autoRespond: false })
+  const client = new WorkerBridgeClient(worker)
+  const hostileCommand = new Proxy({}, { getPrototypeOf() { throw new Error('prototype trap') } }) as EngineCommand
+
+  await assert.rejects(client.sendCommand(hostileCommand), (error: unknown) => {
+    return error instanceof WorkerBridgeProtocolError && error.code === 'INVALID_COMMAND'
+  })
+  assert.deepEqual(worker.receivedRequests(), [])
+
+  const pending = client.sendCommand(command)
+  assert.equal(worker.receivedRequests()[0]?.requestId, 'request-1')
+  worker.respond('request-1')
+  await pending
+})
+
+test('rejects inherited, symbol, accessor, and cyclic protocol fields without throwing', () => {
+  const inherited = Object.create({ requestId: 'polluted' })
+  Object.assign(inherited, { ...makeRequest(), requestId: undefined })
+  assert.equal(parseWorkerBridgeRequest(inherited).ok, false)
+  const withSymbol = { ...makeRequest(), [Symbol('hidden')]: 1 }
+  assert.equal(parseWorkerBridgeRequest(withSymbol).ok, false)
+  const accessor = { ...makeRequest() }
+  Object.defineProperty(accessor, 'sequence', { get() { throw new Error('sequence getter') } })
+  assert.equal(parseWorkerBridgeRequest(accessor).ok, false)
+})
+
+test('fails closed after an invalid response and does not accept a later response', async () => {
+  const worker = new FakeWorker({ autoRespond: false })
+  const errors: WorkerBridgeProtocolError[] = []
+  const client = new WorkerBridgeClient(worker, { onProtocolError: (error) => errors.push(error) })
+  const pending = client.sendCommand(command)
+  worker.deliverResponse({ kind: 'ViewModelEnvelope', protocolVersion: 1 })
+  await assert.rejects(pending, (error: unknown) => error instanceof WorkerBridgeProtocolError && error.code === 'INVALID_MESSAGE')
+  worker.deliverResponse(createViewModelEnvelope({ requestId: 'request-1', sequence: 1, stateHash: 'h', viewModel: { value: 1 } }))
+  assert.equal(errors[0]?.code, 'INVALID_MESSAGE')
+  assert.equal(errors.length, 1)
+})
+
+test('fails closed on MessagePort error and rejects all pending requests', async () => {
+  const listeners = new Map<string, Set<(event: { readonly data?: unknown; readonly error?: unknown }) => void>>()
+  const posted: unknown[] = []
+  let closed = 0
+  const port = {
+    postMessage(message: unknown) { posted.push(message) },
+    addEventListener(type: string, listener: (event: { readonly data?: unknown; readonly error?: unknown }) => void) {
+      const registered = listeners.get(type) ?? new Set()
+      registered.add(listener)
+      listeners.set(type, registered)
+    },
+    removeEventListener(type: string, listener: (event: { readonly data?: unknown; readonly error?: unknown }) => void) {
+      listeners.get(type)?.delete(listener)
+    },
+    close() { closed += 1 },
+  }
+  const transport = createMessagePortTransport(port as Parameters<typeof createMessagePortTransport>[0])
+  const client = new WorkerBridgeClient(transport)
+  const first = client.sendCommand(command)
+  const second = client.sendCommand({ ...command, commandId: 'command-2' })
+
+  for (const listener of listeners.get('error') ?? []) listener({ error: new Error('worker crashed') })
+
+  await assert.rejects(first, (error: unknown) => error instanceof WorkerBridgeProtocolError && error.code === 'INVALID_MESSAGE')
+  await assert.rejects(second, (error: unknown) => error instanceof WorkerBridgeProtocolError && error.code === 'INVALID_MESSAGE')
+  assert.equal(posted.length, 2)
+  assert.equal(closed, 1)
+  assert.equal(listeners.get('error')?.size, 0)
+  assert.equal(listeners.get('messageerror')?.size, 0)
+  await assert.rejects(client.sendCommand(command), (error: unknown) => error instanceof WorkerBridgeProtocolError && error.code === 'INVALID_MESSAGE')
+  assert.equal(posted.length, 2)
+})

@@ -3,10 +3,13 @@ export { createApplicationIntegration } from './integration.ts'
 export {
   createCommandEnvelope,
   createEngineWorkerTransport,
+  createUnavailableWorkerTransport,
   createInitialWorkerRequest,
 } from './engine-worker.ts'
 export { composeVerticalSlice } from './composition.ts'
 export { createApp } from './vertical-slice.ts'
+export { createProjectionCoalescer, interpolatePresentation, projectCanonicalState, projectKpis } from './projection.ts'
+export type { ProjectionKpis, ProjectionProvenance, ProjectionSnapshot, ProjectionStatus } from './projection.ts'
 export type {
   PwaPort,
   SavePort,

@@ -1,5 +1,6 @@
 import type { EngineCommand, EngineCommandRequest } from '../../worker-bridge/src/protocol.ts'
-import type { WorkerBridgeTransport } from '../../worker-bridge/src/transport.ts'
+import type { WorkerBridgeTransport, WorkerLike } from '../../worker-bridge/src/transport.ts'
+import type { ProjectionSnapshot } from './projection.ts'
 
 export type AppAction =
   | { readonly type: 'advance-requested'; readonly unit: 'day' | 'month'; readonly amount: number }
@@ -34,6 +35,7 @@ export interface ApplicationReadyResult {
   readonly sequence: number
   readonly stateHash: string
   readonly viewModel: ApplicationViewModel
+  readonly projection: ProjectionSnapshot
   readonly state: Extract<ApplicationState, { readonly status: 'ready' }>
 }
 export type ApplicationDispatchResult =
@@ -47,7 +49,7 @@ export interface ApplicationViewModelPort {
 }
 export interface ApplicationIntegration extends ApplicationCommandPort, ApplicationViewModelPort { readonly close: () => void }
 
-export interface EngineWorkerOptions { readonly seed: number; readonly initialDate?: string; readonly issuedAt?: string }
-export interface ApplicationIntegrationOptions { readonly transport: WorkerBridgeTransport; readonly issuedAt?: string }
+export interface EngineWorkerOptions { readonly seed: number; readonly initialDate?: string; readonly issuedAt?: string; readonly worker?: WorkerLike }
+export interface ApplicationIntegrationOptions { readonly transport: WorkerBridgeTransport; readonly issuedAt?: string; readonly timeoutMs?: number; readonly onTiming?: (timing: { readonly requestId: string; readonly sequence: number; readonly responseMs: number }) => void; readonly now?: () => number }
 export interface EngineWorkerTransport extends WorkerBridgeTransport { readonly receivedRequests: () => readonly EngineCommandRequest[] }
 export type WorkerEngineCommand = EngineCommand

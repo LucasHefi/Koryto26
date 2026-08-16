@@ -1,11 +1,15 @@
 import {
   createApplicationIntegration,
   createEngineWorkerTransport,
+  createUnavailableWorkerTransport,
+  createProjectionCoalescer,
   type ApplicationError,
   type ApplicationIntegration,
   type EngineWorkerTransport,
+  type ProjectionSnapshot,
 } from '../../../packages/app-integration/src/index.ts'
 import type { WorkerBridgeTransport } from '../../../packages/worker-bridge/src/transport.ts'
+import type { WorkerLike } from '../../../packages/worker-bridge/src/transport.ts'
 
 export const GAME_RUNTIME_SEED = 260426 as const
 export const GAME_RUNTIME_DATE = '2026-04-01' as const
@@ -19,8 +23,11 @@ type WorkerRuntimeState =
 
 export interface WorkerBackedRuntime {
   readonly openAgenda: () => Promise<boolean>
+  readonly advanceDay: () => Promise<boolean>
   readonly getState: () => WorkerRuntimeState
   readonly subscribe: (listener: (state: WorkerRuntimeState) => void) => () => void
+  readonly getProjection: () => ProjectionSnapshot | undefined
+  readonly subscribeProjection: (listener: (snapshot: ProjectionSnapshot) => void) => () => void
   readonly receivedRequests: () => readonly unknown[]
   readonly close: () => void
 }
@@ -31,6 +38,18 @@ export interface WorkerBackedRuntimeOptions {
   readonly issuedAt?: string
   /** Test-only transport seam; production uses createEngineWorkerTransport by default. */
   readonly transport?: WorkerBridgeTransport
+}
+
+function createDefaultTransport(seed: number, initialDate: string, issuedAt: string): WorkerBridgeTransport {
+  const workerConstructor = (globalThis as unknown as { Worker?: new (url: URL, options?: { type: 'module' }) => WorkerLike }).Worker
+  if (workerConstructor !== undefined) {
+    try {
+      return createEngineWorkerTransport({ seed, initialDate, issuedAt, worker: new workerConstructor(new URL('./engine.worker.ts', import.meta.url), { type: 'module' }) })
+    } catch {
+      return createUnavailableWorkerTransport()
+    }
+  }
+  return createUnavailableWorkerTransport()
 }
 
 /**
@@ -44,20 +63,21 @@ export function createWorkerBackedRuntime(options: WorkerBackedRuntimeOptions = 
   const seed = options.seed ?? GAME_RUNTIME_SEED
   const initialDate = options.initialDate ?? GAME_RUNTIME_DATE
   const issuedAt = options.issuedAt ?? GAME_RUNTIME_ISSUED_AT
-  const transport = options.transport ?? createEngineWorkerTransport({ seed, initialDate, issuedAt })
-  const application: ApplicationIntegration = createApplicationIntegration({ transport, issuedAt })
+  const transport = options.transport ?? createDefaultTransport(seed, initialDate, issuedAt)
+  const application: ApplicationIntegration = createApplicationIntegration({ transport, issuedAt, timeoutMs: 5000 })
   const listeners = new Set<(state: WorkerRuntimeState) => void>()
   let state: WorkerRuntimeState = { status: 'idle' }
   let closed = false
   let inFlightAgenda: Promise<boolean> | null = null
+  let authoritativeProjection: ProjectionSnapshot | undefined
+  const projectionStream = createProjectionCoalescer()
 
   const publish = (next: WorkerRuntimeState): void => {
     state = next
     for (const listener of listeners) listener(state)
   }
 
-  return {
-    openAgenda(): Promise<boolean> {
+  const advanceDay = (): Promise<boolean> => {
       if (inFlightAgenda !== null) return inFlightAgenda
 
       const operation = (async (): Promise<boolean> => {
@@ -72,6 +92,10 @@ export function createWorkerBackedRuntime(options: WorkerBackedRuntimeOptions = 
         publish({ status: 'error', code: result.error.code, message: result.error.message })
         return false
       }
+      if (result.value.projection !== undefined && (authoritativeProjection === undefined || result.value.projection.sequence > authoritativeProjection.sequence)) {
+        authoritativeProjection = result.value.projection
+        projectionStream.publish(authoritativeProjection)
+      }
 
       publish({
         status: 'ready',
@@ -85,12 +109,18 @@ export function createWorkerBackedRuntime(options: WorkerBackedRuntimeOptions = 
       })
       inFlightAgenda = guardedOperation
       return guardedOperation
-    },
+  }
+
+  return {
+    openAgenda: advanceDay,
+    advanceDay,
     getState: () => state,
     subscribe(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
+    getProjection: () => authoritativeProjection,
+    subscribeProjection: (listener) => projectionStream.subscribe(listener),
     receivedRequests() {
       if ('receivedRequests' in transport && typeof transport.receivedRequests === 'function') {
         return transport.receivedRequests()
@@ -102,6 +132,7 @@ export function createWorkerBackedRuntime(options: WorkerBackedRuntimeOptions = 
       closed = true
       inFlightAgenda = null
       application.close()
+      projectionStream.close()
       listeners.clear()
     },
   }
