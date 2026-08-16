@@ -12,10 +12,11 @@ test('worker owns canonical state and exposes only immutable KPI projection', ()
   const response = handler.handle(request(1, 'one'))
   assert.equal(response?.kind, 'ViewModelEnvelope')
   if (response?.kind === 'ViewModelEnvelope') {
-    assert.equal(response.viewModel.date, '2026-04-02')
-    assert.equal('seed' in response.viewModel, false)
-    assert.equal('state' in response.viewModel, false)
-    assert.equal(response.viewModel.provenance, 'simulated')
+    const viewModel = response.viewModel as Record<string, unknown>
+    assert.equal(viewModel.date, '2026-04-02')
+    assert.equal('seed' in viewModel, false)
+    assert.equal('state' in viewModel, false)
+    assert.equal(viewModel.provenance, 'simulated')
     assert.equal(response.projection?.dayIndex, 1)
     assert.equal(response.projection?.sequence, 1)
   }
@@ -44,7 +45,7 @@ test('domain rejection consumes ordered transport identity but does not mutate s
   assert.equal(rejected?.kind, 'ErrorEnvelope')
   assert.equal((rejected as { readonly error?: { readonly code: string } }).error?.code, 'COMMAND_REJECTED')
   assert.equal(accepted?.kind, 'ViewModelEnvelope')
-  if (accepted?.kind === 'ViewModelEnvelope') assert.equal(accepted.viewModel.date, '2026-04-02')
+  if (accepted?.kind === 'ViewModelEnvelope') assert.equal((accepted.viewModel as Record<string, unknown>).date, '2026-04-02')
 })
 
 test('worker bootstrap accepts validated custom seed and date initialization', () => {
@@ -52,7 +53,7 @@ test('worker bootstrap accepts validated custom seed and date initialization', (
   assert.equal(bootstrap.handle({ kind: 'EngineWorkerInit', seed: 2, initialDate: '2030-05-06' }), undefined)
   const response = bootstrap.handle(request(1, 'custom'))
   assert.equal(response?.kind, 'ViewModelEnvelope')
-  if (response?.kind === 'ViewModelEnvelope') assert.equal(response.viewModel.date, '2030-05-07')
+  if (response?.kind === 'ViewModelEnvelope') assert.equal((response.viewModel as Record<string, unknown>).date, '2030-05-07')
 })
 
 test('worker bootstrap fails closed for hostile init proxies', () => {
@@ -89,7 +90,7 @@ test('worker bootstrap safely copies valid init data before consuming it', () =>
   assert.doesNotThrow(() => assert.equal(bootstrap.handle(hostile), undefined))
   const response = bootstrap.handle(request(1, 'proxy-custom'))
   assert.equal(response?.kind, 'ViewModelEnvelope')
-  if (response?.kind === 'ViewModelEnvelope') assert.equal(response.viewModel.date, '2030-05-07')
+  if (response?.kind === 'ViewModelEnvelope') assert.equal((response.viewModel as Record<string, unknown>).date, '2030-05-07')
 })
 
 test('worker bootstrap rejects a negative seed without replacing the active handler', () => {
@@ -97,5 +98,5 @@ test('worker bootstrap rejects a negative seed without replacing the active hand
   assert.equal(bootstrap.handle({ kind: 'EngineWorkerInit', seed: -1, initialDate: '2030-05-06' }), undefined)
   const response = bootstrap.handle(request(1, 'negative-seed'))
   assert.equal(response?.kind, 'ViewModelEnvelope')
-  if (response?.kind === 'ViewModelEnvelope') assert.equal(response.viewModel.date, '2025-01-02')
+  if (response?.kind === 'ViewModelEnvelope') assert.equal((response.viewModel as Record<string, unknown>).date, '2025-01-02')
 })
