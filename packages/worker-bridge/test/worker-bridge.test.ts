@@ -51,6 +51,23 @@ test('accepts valid versioned request, view-model response, and error envelopes'
   assert.equal(parseWorkerBridgeResponse(error).ok, true);
 });
 
+test('rejects transparent proxy-backed request and response envelopes at the boundary', () => {
+  let requestReads = 0;
+  let responseReads = 0;
+  const request = new Proxy(makeRequest(), { get() { requestReads += 1; throw new Error('request normalization read') } });
+  const response = new Proxy(createViewModelEnvelope({
+    requestId: 'request-1',
+    sequence: 1,
+    stateHash: 'hash',
+    viewModel: { score: 1, label: 'ready' },
+  }), { get() { responseReads += 1; throw new Error('response normalization read') } });
+
+  assert.equal(parseWorkerBridgeRequest(request).ok, false);
+  assert.equal(parseWorkerBridgeResponse(response).ok, false);
+  assert.equal(requestReads, 0);
+  assert.equal(responseReads, 0);
+});
+
 test('rejects invalid protocol versions and malformed messages without throwing', () => {
   const invalidRequest = { ...makeRequest(), protocolVersion: 99 };
   const invalidResponse = {

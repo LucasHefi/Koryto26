@@ -3,8 +3,29 @@ import type { CanonicalState, EngineViewModel } from '../../engine-core/src/inde
 export type ProjectionStatus = 'known' | 'uncertain' | 'unavailable'
 export type ProjectionProvenance = 'simulated' | 'derived'
 export type ProjectionKpis = Readonly<Record<string, number>>
+export const PROJECTION_SCHEMA_VERSION = 1 as const
+
+export type ProjectionMetricId =
+  | 'finance.treasury'
+  | 'finance.public-debt'
+  | 'finance.debt-to-gdp'
+  | 'economy.gdp'
+  | 'economy.inflation'
+
+export interface ProjectionMetric {
+  readonly id: ProjectionMetricId
+  readonly status: ProjectionStatus
+  readonly value?: number
+  readonly unit: 'currency' | 'percent'
+  readonly period: 'as-of'
+  readonly validity: { readonly from: string; readonly to: string | null }
+  readonly delta?: number
+  readonly provenance: 'engine-core' | 'not-modeled'
+  readonly unavailableReason?: 'not-modeled'
+}
 
 export interface ProjectionSnapshot {
+  readonly schemaVersion?: typeof PROJECTION_SCHEMA_VERSION
   readonly sequence: number
   readonly tick: number
   readonly dayIndex: number
@@ -15,6 +36,8 @@ export interface ProjectionSnapshot {
   readonly changedDomains: readonly string[]
   readonly uncertainty: ProjectionStatus
   readonly provenance: ProjectionProvenance
+  /** Versioned typed domain metrics. Present on projections produced by the engine. */
+  readonly metrics?: readonly ProjectionMetric[]
 }
 
 export type ProjectionParseResult = { readonly ok: true; readonly value: ProjectionSnapshot } | { readonly ok: false; readonly error: string }
@@ -30,7 +53,39 @@ function data(record: Record<string, unknown>, key: string): unknown {
 function exact(record: Record<string, unknown>, keys: readonly string[]): boolean {
   return Reflect.ownKeys(record).every((key) => typeof key === 'string' && keys.includes(key)) && Object.keys(record).length === keys.length
 }
+
+function hasSafeProjectionShape(value: unknown, ancestors = new Set<object>()): boolean {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return true
+  if (typeof value === 'number') return Number.isFinite(value)
+  if (typeof value !== 'object' || ancestors.has(value)) return false
+  const nextAncestors = new Set(ancestors); nextAncestors.add(value)
+  let keys: readonly (string | symbol)[]
+  try { keys = Reflect.ownKeys(value) } catch { return false }
+  if (Array.isArray(value)) {
+    if (Object.getPrototypeOf(value) !== Array.prototype) return false
+    const length = Object.getOwnPropertyDescriptor(value, 'length')
+    if (length === undefined || !('value' in length) || !finiteInt(length.value)) return false
+    if (keys.length !== length.value + 1 || !keys.includes('length')) return false
+    for (let index = 0; index < length.value; index += 1) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, String(index))
+      if (descriptor === undefined || !('value' in descriptor) || !hasSafeProjectionShape(descriptor.value, nextAncestors)) return false
+    }
+    return keys.every((key) => key === 'length' || (typeof key === 'string' && /^(0|[1-9]\d*)$/.test(key) && Number(key) < length.value))
+  }
+  if (!plain(value)) return false
+  for (const key of keys) {
+    if (typeof key !== 'string') return false
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)
+    if (descriptor === undefined || !('value' in descriptor) || !hasSafeProjectionShape(descriptor.value, nextAncestors)) return false
+  }
+  return true
+}
 function finiteInt(value: unknown): value is number { return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 }
+function calendarDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const parsed = new Date(`${value}T00:00:00.000Z`)
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
+}
 function frozenRecord(value: unknown): Record<string, number> {
   if (!plain(value)) throw new Error('Expected KPI object')
   if (!Reflect.ownKeys(value).every((key) => typeof key === 'string')) throw new Error('Symbol KPI key')
@@ -39,17 +94,78 @@ function frozenRecord(value: unknown): Record<string, number> {
   return Object.freeze(output)
 }
 
+const METRIC_IDS: readonly ProjectionMetricId[] = ['finance.treasury', 'finance.public-debt', 'finance.debt-to-gdp', 'economy.gdp', 'economy.inflation']
+
+function frozenMetrics(value: unknown): readonly ProjectionMetric[] {
+  if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype) throw new Error('Expected metric array')
+  if (value.length !== METRIC_IDS.length) throw new Error('Metric array is incomplete')
+  const keys = Reflect.ownKeys(value)
+  if (keys.length !== value.length + 1 || !keys.includes('length')) throw new Error('Metric array is not dense')
+  const metrics: ProjectionMetric[] = []
+  const seen = new Set<string>()
+  for (let index = 0; index < value.length; index += 1) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, String(index))
+    if (descriptor === undefined || !('value' in descriptor)) throw new Error('Metric array contains an accessor')
+    const metric = descriptor.value
+    if (!plain(metric)) throw new Error('Metric must be a plain object')
+    const allowed = ['id', 'status', 'value', 'unit', 'period', 'validity', 'delta', 'provenance', 'unavailableReason']
+    if (Reflect.ownKeys(metric).some((key) => typeof key !== 'string' || !allowed.includes(key)) || Object.keys(metric).length < 6) throw new Error('Metric shape is not exact')
+    const id = data(metric, 'id')
+    const status = data(metric, 'status')
+    const unit = data(metric, 'unit')
+    const period = data(metric, 'period')
+    const validity = data(metric, 'validity')
+    const provenance = data(metric, 'provenance')
+    if (typeof id !== 'string' || id !== METRIC_IDS[index] || seen.has(id) || (status !== 'known' && status !== 'uncertain' && status !== 'unavailable') || (unit !== 'currency' && unit !== 'percent') || period !== 'as-of' || (provenance !== 'engine-core' && provenance !== 'not-modeled')) throw new Error('Invalid metric field')
+    if (!plain(validity) || !exact(validity, ['from', 'to']) || !calendarDate(data(validity, 'from')) || (data(validity, 'to') !== null && !calendarDate(data(validity, 'to')))) throw new Error('Invalid metric validity')
+    const hasValue = Object.prototype.hasOwnProperty.call(metric, 'value')
+    const hasDelta = Object.prototype.hasOwnProperty.call(metric, 'delta')
+    const hasReason = Object.prototype.hasOwnProperty.call(metric, 'unavailableReason')
+    if (status === 'unavailable') {
+      if (hasValue || hasDelta || !hasReason || data(metric, 'unavailableReason') !== 'not-modeled') throw new Error('Unavailable metric must not have a value')
+    } else if (!hasValue || typeof data(metric, 'value') !== 'number' || !Number.isFinite(data(metric, 'value')) || !hasDelta || typeof data(metric, 'delta') !== 'number' || !Number.isFinite(data(metric, 'delta')) || hasReason) throw new Error('Known metric requires evidenced value and delta')
+    if (hasValue && (typeof data(metric, 'value') !== 'number' || !Number.isFinite(data(metric, 'value')))) throw new Error('Invalid metric value')
+    const expectedUnit = index === 2 || index === 4 ? 'percent' : 'currency'
+    if (unit !== expectedUnit || (index === 0
+      ? status !== 'known' || provenance !== 'engine-core' || hasReason
+      : status !== 'unavailable' || provenance !== 'not-modeled' || !hasReason || data(metric, 'unavailableReason') !== 'not-modeled')) throw new Error('Invalid metric contract')
+    seen.add(id)
+    metrics.push(Object.freeze({
+      id: id as ProjectionMetricId, status: status as ProjectionStatus, unit: unit as 'currency' | 'percent', period: 'as-of',
+      validity: Object.freeze({ from: data(validity, 'from') as string, to: data(validity, 'to') as string | null }), provenance: provenance as 'engine-core' | 'not-modeled',
+      ...(hasValue ? { value: data(metric, 'value') as number } : {}), ...(hasDelta ? { delta: data(metric, 'delta') as number } : {}), ...(hasReason ? { unavailableReason: 'not-modeled' as const } : {}),
+    }))
+  }
+  return Object.freeze(metrics)
+}
+
+function assertStructuredCloneable(value: unknown): void {
+  const clone = (globalThis as typeof globalThis & { structuredClone?: (value: unknown) => unknown }).structuredClone
+  if (typeof clone !== 'function') throw new Error('Structured clone validation is unavailable')
+  try {
+    clone(value)
+  } catch {
+    throw new Error('Projection is not structured-cloneable')
+  }
+}
+
 export function parseProjectionSnapshot(input: unknown): ProjectionParseResult {
   try {
-    if (!plain(input) || !exact(input, ['sequence', 'tick', 'dayIndex', 'stateHash', 'date', 'kpis', 'deltas', 'changedDomains', 'uncertainty', 'provenance'])) throw new Error('Projection shape is not exact')
+    if (!plain(input)) throw new Error('Projection shape is not exact')
+    const allowedProjectionKeys = ['schemaVersion', 'sequence', 'tick', 'dayIndex', 'stateHash', 'date', 'kpis', 'deltas', 'changedDomains', 'uncertainty', 'provenance', 'metrics']
+    if (Reflect.ownKeys(input).some((key) => typeof key !== 'string' || !allowedProjectionKeys.includes(key)) || Object.keys(input).length < 10) throw new Error('Projection shape is not exact')
+    if (!hasSafeProjectionShape(input)) throw new Error('Projection shape is not safely inspectable')
+    assertStructuredCloneable(input)
+    const hasMetrics = Object.prototype.hasOwnProperty.call(input, 'metrics')
+    const hasSchemaVersion = Object.prototype.hasOwnProperty.call(input, 'schemaVersion')
+    if (hasMetrics !== hasSchemaVersion) throw new Error('Typed projection requires schema version and metrics')
+    if (hasSchemaVersion && data(input, 'schemaVersion') !== PROJECTION_SCHEMA_VERSION) throw new Error('Unsupported projection schema version')
     const sequence = data(input, 'sequence'); const tick = data(input, 'tick'); const dayIndex = data(input, 'dayIndex')
     const stateHash = data(input, 'stateHash'); const date = data(input, 'date'); const uncertainty = data(input, 'uncertainty'); const provenance = data(input, 'provenance')
     const domains = data(input, 'changedDomains')
-    const validDate = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && (() => {
-      const parsed = new Date(`${date}T00:00:00.000Z`)
-      return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date
-    })()
+    const validDate = calendarDate(date)
     const validDomains = Array.isArray(domains) && (() => {
+      if (Object.getPrototypeOf(domains) !== Array.prototype) return false
       const length = domains.length
       const keys = Reflect.ownKeys(domains)
       if (keys.length !== length + 1 || !keys.includes('length')) return false
@@ -61,7 +177,8 @@ export function parseProjectionSnapshot(input: unknown): ProjectionParseResult {
       return true
     })()
     if (!finiteInt(sequence) || !finiteInt(tick) || !finiteInt(dayIndex) || typeof stateHash !== 'string' || !validDate || (uncertainty !== 'known' && uncertainty !== 'uncertain' && uncertainty !== 'unavailable') || (provenance !== 'simulated' && provenance !== 'derived') || !validDomains) throw new Error('Invalid projection field')
-    const snapshot = { sequence, tick, dayIndex, stateHash, date, kpis: frozenRecord(data(input, 'kpis')), deltas: frozenRecord(data(input, 'deltas')), changedDomains: Object.freeze([...domains]), uncertainty, provenance } as ProjectionSnapshot
+    const metrics = hasMetrics ? frozenMetrics(data(input, 'metrics')) : undefined
+    const snapshot = { ...(hasMetrics ? { schemaVersion: PROJECTION_SCHEMA_VERSION } : {}), sequence, tick, dayIndex, stateHash, date, kpis: frozenRecord(data(input, 'kpis')), deltas: frozenRecord(data(input, 'deltas')), changedDomains: Object.freeze([...domains]), uncertainty, provenance, ...(metrics === undefined ? {} : { metrics }) } as ProjectionSnapshot
     return { ok: true, value: Object.freeze(snapshot) }
   } catch (error) { return { ok: false, error: error instanceof Error ? error.message : 'Invalid projection' } }
 }
@@ -72,13 +189,19 @@ function freezeSnapshot(snapshot: ProjectionSnapshot): ProjectionSnapshot {
     kpis: Object.freeze({ ...snapshot.kpis }),
     deltas: Object.freeze({ ...snapshot.deltas }),
     changedDomains: Object.freeze([...snapshot.changedDomains]),
+    ...(snapshot.metrics === undefined ? {} : { schemaVersion: PROJECTION_SCHEMA_VERSION, metrics: Object.freeze(snapshot.metrics.map((metric) => Object.freeze({ ...metric, validity: Object.freeze({ ...metric.validity }) }))) }),
   })
 }
 
 export function projectKpis(viewModel: EngineViewModel, sequence: number, stateHash: string, previous?: ProjectionSnapshot): ProjectionSnapshot {
   const kpis = { treasury: viewModel.treasury }
   const deltas = { treasury: viewModel.treasury - (previous?.kpis.treasury ?? viewModel.treasury) }
+  const metrics: ProjectionMetric[] = [
+    { id: 'finance.treasury', status: 'known', value: viewModel.treasury, unit: 'currency', period: 'as-of', validity: { from: viewModel.date, to: null }, delta: deltas.treasury, provenance: 'engine-core' },
+    ...(['finance.public-debt', 'finance.debt-to-gdp', 'economy.gdp', 'economy.inflation'] as const).map((id) => ({ id, status: 'unavailable' as const, unit: id === 'finance.debt-to-gdp' || id === 'economy.inflation' ? 'percent' as const : 'currency' as const, period: 'as-of' as const, validity: { from: viewModel.date, to: null }, provenance: 'not-modeled' as const, unavailableReason: 'not-modeled' as const })),
+  ]
   return freezeSnapshot({
+    schemaVersion: PROJECTION_SCHEMA_VERSION,
     sequence,
     tick: viewModel.dayIndex,
     dayIndex: viewModel.dayIndex,
@@ -89,6 +212,7 @@ export function projectKpis(viewModel: EngineViewModel, sequence: number, stateH
     changedDomains: deltas.treasury === 0 ? [] : ['finance'],
     uncertainty: 'known',
     provenance: 'simulated',
+    metrics,
   })
 }
 

@@ -16,9 +16,38 @@ test('worker owns canonical state and exposes only immutable KPI projection', ()
     assert.equal(viewModel.date, '2026-04-02')
     assert.equal('seed' in viewModel, false)
     assert.equal('state' in viewModel, false)
-    assert.equal(viewModel.provenance, 'simulated')
+    assert.equal((response.projection as Record<string, unknown>).provenance, 'simulated')
     assert.equal(response.projection?.dayIndex, 1)
     assert.equal(response.projection?.sequence, 1)
+  }
+})
+
+test('worker publishes typed treasury and explicit unavailable domain metrics', () => {
+  const handler = createEngineWorkerHandler(260426, '2026-04-01')
+  const response = handler.handle(request(1, 'typed-metrics'))
+  assert.equal(response?.kind, 'ViewModelEnvelope')
+  if (response?.kind === 'ViewModelEnvelope') {
+    const projection = response.projection as { readonly metrics: readonly Record<string, unknown>[] }
+    assert.deepEqual(projection.metrics.map((metric) => metric.id), [
+      'finance.treasury',
+      'finance.public-debt',
+      'finance.debt-to-gdp',
+      'economy.gdp',
+      'economy.inflation',
+    ])
+    assert.deepEqual(projection.metrics[0], {
+      id: 'finance.treasury',
+      status: 'known',
+      value: 0,
+      unit: 'currency',
+      period: 'as-of',
+      validity: { from: '2026-04-02', to: null },
+      delta: 0,
+      provenance: 'engine-core',
+    })
+    assert.equal(projection.metrics[1]?.status, 'unavailable')
+    assert.equal('value' in (projection.metrics[1] ?? {}), false)
+    assert.equal(projection.metrics[1]?.unavailableReason, 'not-modeled')
   }
 })
 

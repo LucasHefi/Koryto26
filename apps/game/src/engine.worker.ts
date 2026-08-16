@@ -65,7 +65,7 @@ export function createEngineWorkerHandler(seed: number, initialDate: string): En
       idempotencyKeys.add(request.command.idempotencyKey)
       const snapshot = createSnapshot(state)
       projection = projectCanonicalState(state, request.sequence, snapshot.hash, projection)
-      return createViewModelEnvelope({ requestId: request.requestId, sequence: request.sequence, stateHash: snapshot.hash, viewModel: Object.freeze({ ...toViewModel(state), ...projection }) as unknown as JsonObject, projection: projection as unknown as JsonObject })
+      return createViewModelEnvelope({ requestId: request.requestId, sequence: request.sequence, stateHash: snapshot.hash, viewModel: Object.freeze({ ...toViewModel(state) }) as unknown as JsonObject, projection: projection as unknown as JsonObject })
     },
   }
 }

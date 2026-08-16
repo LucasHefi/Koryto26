@@ -196,6 +196,45 @@ function validateJsonObject(value: unknown, path: string): Result<JsonObject, Pr
   return ok(result.value as JsonObject);
 }
 
+function validateExternalEnvelope(value: unknown): boolean {
+  const clone = (globalThis as { structuredClone?: (value: unknown) => unknown }).structuredClone;
+  if (typeof clone !== 'function') return false;
+  try {
+    clone(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function hasSafeExternalShape(value: unknown, ancestors = new Set<object>()): boolean {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return true;
+  if (typeof value === 'number') return Number.isFinite(value);
+  if (typeof value !== 'object' || ancestors.has(value)) return false;
+  const nextAncestors = new Set(ancestors);
+  nextAncestors.add(value);
+  let keys: readonly (string | symbol)[];
+  try { keys = Reflect.ownKeys(value); } catch { return false; }
+  if (Array.isArray(value)) {
+    if (Object.getPrototypeOf(value) !== Array.prototype) return false;
+    const length = Object.getOwnPropertyDescriptor(value, 'length');
+    if (length === undefined || !('value' in length) || !validNonNegativeInteger(length.value)) return false;
+    if (keys.length !== length.value + 1 || !keys.includes('length')) return false;
+    for (let index = 0; index < length.value; index += 1) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+      if (descriptor === undefined || !('value' in descriptor) || !hasSafeExternalShape(descriptor.value, nextAncestors)) return false;
+    }
+    return keys.every((key) => key === 'length' || (typeof key === 'string' && /^(0|[1-9]\d*)$/.test(key) && Number(key) < length.value));
+  }
+  if (!isPlainObject(value)) return false;
+  for (const key of keys) {
+    if (typeof key !== 'string') return false;
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (descriptor === undefined || !('value' in descriptor) || !hasSafeExternalShape(descriptor.value, nextAncestors)) return false;
+  }
+  return true;
+}
+
 function validateProtocolHeader(record: Record<string, unknown>, expectedKind: string): Result<true, ProtocolValidationError> {
   if (ownData(record, 'protocolVersion') !== WORKER_BRIDGE_PROTOCOL_VERSION) {
     return {
@@ -364,7 +403,10 @@ export function createErrorEnvelope(input: ErrorEnvelopeInput): ErrorEnvelope {
 export function parseWorkerBridgeRequest(input: unknown): Result<WorkerBridgeRequest, ProtocolValidationError> {
   try {
     if (!isPlainObject(input)) return fail(validationError('Worker bridge request must be a plain object.'));
-    return parseRequestRecord(input);
+    if (!hasSafeExternalShape(input) || !validateExternalEnvelope(input)) return fail(validationError('Worker bridge request is not cloneable.'));
+    const parsed = parseRequestRecord(input);
+    if (parsed.ok === false) return parsed;
+    return parsed;
   } catch {
     return fail(validationError('Worker bridge request could not be inspected safely.'));
   }
@@ -375,10 +417,15 @@ export const parseEngineCommandTransportEnvelope = parseWorkerBridgeRequest;
 export function parseWorkerBridgeResponse(input: unknown): Result<WorkerBridgeResponse, ProtocolValidationError> {
   try {
     if (!isPlainObject(input)) return fail(validationError('Worker bridge response must be a plain object.'));
+    if (!hasSafeExternalShape(input) || !validateExternalEnvelope(input)) return fail(validationError('Worker bridge response is not cloneable.'));
     const kind = ownData(input, 'kind')
-    if (kind === 'ViewModelEnvelope') return parseViewModelRecord(input);
-    if (kind === 'ErrorEnvelope') return parseErrorRecord(input);
-    return fail(validationError('Expected kind ViewModelEnvelope or ErrorEnvelope.', '$.kind'));
+    const parsed = kind === 'ViewModelEnvelope'
+      ? parseViewModelRecord(input)
+      : kind === 'ErrorEnvelope'
+        ? parseErrorRecord(input)
+        : fail(validationError('Expected kind ViewModelEnvelope or ErrorEnvelope.', '$.kind'));
+    if (parsed.ok === false) return parsed;
+    return parsed;
   } catch {
     return fail(validationError('Worker bridge response could not be inspected safely.'));
   }

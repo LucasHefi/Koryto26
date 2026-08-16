@@ -363,6 +363,102 @@ test('projection parser rejects non-calendar ISO dates', () => {
   assert.equal(parseProjectionSnapshot(invalidDate).ok, false)
 })
 
+test('projection parser rejects an unsupported schema version without metrics', () => {
+  assert.equal(parseProjectionSnapshot({ ...validProjection, schemaVersion: 999 }).ok, false)
+})
+
+test('projection parser rejects schema version without metrics', () => {
+  assert.equal(parseProjectionSnapshot({ ...validProjection, schemaVersion: 1 }).ok, false)
+})
+
+test('projection parser rejects metrics without schema version', () => {
+  assert.equal(parseProjectionSnapshot({ ...validProjection, metrics: [] }).ok, false)
+})
+
+test('projection parser rejects changed domains with a custom array prototype', () => {
+  const changedDomains = ['finance']
+  Object.setPrototypeOf(changedDomains, Object.assign(Object.create(Array.prototype), { inherited: true }))
+  assert.equal(parseProjectionSnapshot({ ...validProjection, changedDomains }).ok, false)
+})
+
+const completeTypedMetrics = [
+  { id: 'finance.treasury', status: 'known', value: 1, unit: 'currency', period: 'as-of', validity: { from: '2025-01-02', to: null }, delta: 0, provenance: 'engine-core' },
+  { id: 'finance.public-debt', status: 'unavailable', unit: 'currency', period: 'as-of', validity: { from: '2025-01-02', to: null }, provenance: 'not-modeled', unavailableReason: 'not-modeled' },
+  { id: 'finance.debt-to-gdp', status: 'unavailable', unit: 'percent', period: 'as-of', validity: { from: '2025-01-02', to: null }, provenance: 'not-modeled', unavailableReason: 'not-modeled' },
+  { id: 'economy.gdp', status: 'unavailable', unit: 'currency', period: 'as-of', validity: { from: '2025-01-02', to: null }, provenance: 'not-modeled', unavailableReason: 'not-modeled' },
+  { id: 'economy.inflation', status: 'unavailable', unit: 'percent', period: 'as-of', validity: { from: '2025-01-02', to: null }, provenance: 'not-modeled', unavailableReason: 'not-modeled' },
+] as const
+
+test('projection parser rejects incomplete or reordered typed metric arrays', () => {
+  for (const metrics of [[], completeTypedMetrics.slice(0, 1), [...completeTypedMetrics].reverse()]) {
+    assert.equal(parseProjectionSnapshot({ ...validProjection, schemaVersion: 1, metrics }).ok, false)
+  }
+})
+
+test('projection parser rejects semantically invalid typed metric statuses and values', () => {
+  const treasuryUnavailable = completeTypedMetrics.map((metric) => metric.id === 'finance.treasury'
+    ? { ...metric, status: 'unavailable', value: undefined, delta: undefined, provenance: 'not-modeled', unavailableReason: 'not-modeled' }
+    : metric)
+  const publicDebtKnown = completeTypedMetrics.map((metric) => metric.id === 'finance.public-debt'
+    ? { ...metric, status: 'known', value: 1, delta: 0, provenance: 'engine-core', unavailableReason: undefined }
+    : metric)
+  const publicDebtWithValue = completeTypedMetrics.map((metric) => metric.id === 'finance.public-debt'
+    ? { ...metric, value: 1 }
+    : metric)
+  for (const metrics of [treasuryUnavailable, publicDebtKnown, publicDebtWithValue]) {
+    assert.equal(parseProjectionSnapshot({ ...validProjection, schemaVersion: 1, metrics }).ok, false)
+  }
+})
+
+test('projection parser rejects typed metrics with invalid validity dates', () => {
+  const invalidMetricDate = {
+    ...validProjection,
+    schemaVersion: 1,
+    metrics: [{
+      id: 'finance.treasury', status: 'known', value: 1, unit: 'currency', period: 'as-of',
+      validity: { from: 'not-a-date', to: null }, delta: 0, provenance: 'engine-core',
+    }],
+  }
+  assert.equal(parseProjectionSnapshot(invalidMetricDate).ok, false)
+})
+
+test('projection parser accepts valid typed metrics and freezes them deeply', () => {
+  const typed = {
+    ...validProjection,
+    schemaVersion: 1,
+    metrics: completeTypedMetrics,
+  }
+  const parsed = parseProjectionSnapshot(typed)
+  assert.equal(parsed.ok, true)
+  if (parsed.ok) {
+    assert.equal(parsed.value.schemaVersion, 1)
+    assert.equal(Object.isFrozen(parsed.value.metrics), true)
+    assert.equal(Object.isFrozen(parsed.value.metrics?.[0]), true)
+    assert.equal(Object.isFrozen(parsed.value.metrics?.[0]?.validity), true)
+  }
+})
+
+test('projection parser rejects a transparent proxy around a valid projection', () => {
+  assert.equal(parseProjectionSnapshot(new Proxy(validProjection, {})).ok, false)
+})
+
+test('projection parser rejects metrics wrapped in a transparent proxy', () => {
+  const typed = { ...validProjection, schemaVersion: 1, metrics: new Proxy(completeTypedMetrics, {}) }
+  assert.equal(parseProjectionSnapshot(typed).ok, false)
+})
+
+test('projection parser rejects accessor-backed KPI, delta, and metric fields without invoking getters', () => {
+  let getterCount = 0
+  const kpis = { get treasury() { getterCount += 1; return 1 } }
+  const deltas = { get treasury() { getterCount += 1; return 0 } }
+  const metrics = completeTypedMetrics.map((metric, index) => index === 0
+    ? { ...metric, get value() { getterCount += 1; return 1 } }
+    : metric)
+
+  assert.equal(parseProjectionSnapshot({ ...validProjection, schemaVersion: 1, kpis, deltas, metrics }).ok, false)
+  assert.equal(getterCount, 0)
+})
+
 test('projection parser rejects sparse, inherited, accessor, and symbol domain entries without throwing', () => {
   const base = { sequence: 1, tick: 1, dayIndex: 1, stateHash: 'h', date: '2025-01-02', kpis: { treasury: 1 }, deltas: { treasury: 1 }, uncertainty: 'known', provenance: 'simulated' }
   const sparse = new Array(1)

@@ -9,7 +9,8 @@ export {
 export { composeVerticalSlice } from './composition.ts'
 export { createApp } from './vertical-slice.ts'
 export { createProjectionCoalescer, interpolatePresentation, projectCanonicalState, projectKpis } from './projection.ts'
-export type { ProjectionKpis, ProjectionProvenance, ProjectionSnapshot, ProjectionStatus } from './projection.ts'
+export { PROJECTION_SCHEMA_VERSION } from './projection.ts'
+export type { ProjectionKpis, ProjectionMetric, ProjectionMetricId, ProjectionProvenance, ProjectionSnapshot, ProjectionStatus } from './projection.ts'
 export type {
   PwaPort,
   SavePort,
