@@ -1,6 +1,6 @@
 import type { ISODate } from '@koryto26/shared';
 
-export const ENGINE_SCHEMA_VERSION = 1 as const;
+export const ENGINE_SCHEMA_VERSION = 2 as const;
 
 export type DateString = ISODate;
 
@@ -11,6 +11,16 @@ export interface ScheduleDuration {
   readonly amount: number;
 }
 
+export interface FiscalLedger {
+  readonly unit: 'synthetic-million-currency-units';
+  readonly period: 'monthly';
+  readonly taxRevenue: number;
+  readonly spending: number;
+  readonly balance: number;
+  readonly debtChange: number;
+  readonly publicDebt: number;
+}
+
 export interface CanonicalState {
   readonly schemaVersion: typeof ENGINE_SCHEMA_VERSION;
   readonly seed: number;
@@ -18,6 +28,7 @@ export interface CanonicalState {
   readonly dayIndex: number;
   readonly paused: boolean;
   readonly treasury: number;
+  readonly fiscalLedger: FiscalLedger;
 }
 
 export type EngineCommand =
@@ -33,6 +44,12 @@ export type EngineCommand =
   | {
       readonly type: 'set-paused';
       readonly paused: boolean;
+    }
+  | {
+      readonly type: 'record-fiscal-period';
+      readonly taxRevenue: number;
+      readonly spending: number;
+      readonly debtChange: number;
     };
 
 export interface CommandApplication {
@@ -49,6 +66,7 @@ export interface InvariantReport {
 export interface EngineSnapshot {
   readonly schemaVersion: typeof ENGINE_SCHEMA_VERSION;
   readonly state: CanonicalState;
+  readonly fiscalLedger: FiscalLedger;
   readonly hashInput: string;
   readonly hash: string;
 }
@@ -89,6 +107,15 @@ export function createInitialState(
     dayIndex: 0,
     paused: false,
     treasury: 0,
+    fiscalLedger: {
+      unit: 'synthetic-million-currency-units',
+      period: 'monthly',
+      taxRevenue: 0,
+      spending: 0,
+      balance: 0,
+      debtChange: 0,
+      publicDebt: 0,
+    },
   };
   const report = validateInvariants(state);
   if (!report.valid) {
@@ -151,6 +178,32 @@ export function applyCommand(
       case 'set-paused':
         nextState = { ...state, paused: command.paused };
         break;
+      case 'record-fiscal-period': {
+        const ledger = state.fiscalLedger;
+        const balance = command.taxRevenue - command.spending;
+        const publicDebt = ledger.publicDebt + command.debtChange;
+        if (!Number.isSafeInteger(balance)) {
+          return { accepted: false, state, errors: ['record-fiscal-period balance must be a safe integer'] };
+        }
+        if (!Number.isSafeInteger(publicDebt)) {
+          return { accepted: false, state, errors: ['record-fiscal-period publicDebt must be a safe integer'] };
+        }
+        if (publicDebt < 0) {
+          return { accepted: false, state, errors: ['record-fiscal-period would make publicDebt negative'] };
+        }
+        nextState = {
+          ...state,
+          fiscalLedger: {
+            ...ledger,
+            taxRevenue: command.taxRevenue,
+            spending: command.spending,
+            balance,
+            debtChange: command.debtChange,
+            publicDebt,
+          },
+        };
+        break;
+      }
     }
 
     const nextErrors = validateInvariants(nextState);
@@ -176,11 +229,13 @@ export function createSnapshot(state: CanonicalState): EngineSnapshot {
     dayIndex: state.dayIndex,
     paused: state.paused,
     treasury: state.treasury,
+    fiscalLedger: { ...state.fiscalLedger },
   };
   const hashInput = JSON.stringify(canonicalState);
   return {
     schemaVersion: ENGINE_SCHEMA_VERSION,
     state: canonicalState,
+    fiscalLedger: canonicalState.fiscalLedger,
     hashInput,
     hash: `fnv1a64:${hash64(hashInput)}`,
   };
@@ -225,6 +280,18 @@ export function validateInvariants(state: CanonicalState): InvariantReport {
   if (!Number.isSafeInteger(state.treasury)) {
     errors.push('treasury must be a safe integer');
   }
+  const ledger = state.fiscalLedger;
+  if (!isRecord(ledger)) {
+    errors.push('fiscalLedger must be an object');
+  } else {
+    if (ledger.unit !== 'synthetic-million-currency-units') errors.push('fiscalLedger.unit must be synthetic-million-currency-units');
+    if (ledger.period !== 'monthly') errors.push('fiscalLedger.period must be monthly');
+    if (!Number.isSafeInteger(ledger.taxRevenue) || ledger.taxRevenue < 0) errors.push('fiscalLedger.taxRevenue must be a non-negative safe integer');
+    if (!Number.isSafeInteger(ledger.spending) || ledger.spending < 0) errors.push('fiscalLedger.spending must be a non-negative safe integer');
+    if (!Number.isSafeInteger(ledger.balance) || ledger.balance !== ledger.taxRevenue - ledger.spending) errors.push('fiscalLedger.balance must equal taxRevenue - spending');
+    if (!Number.isSafeInteger(ledger.debtChange)) errors.push('fiscalLedger.debtChange must be a safe integer');
+    if (!Number.isSafeInteger(ledger.publicDebt) || ledger.publicDebt < 0) errors.push('fiscalLedger.publicDebt must be a non-negative safe integer');
+  }
   return { valid: errors.length === 0, errors };
 }
 
@@ -246,6 +313,14 @@ function validateCommand(command: EngineCommand): string[] {
       return typeof command.paused === 'boolean'
         ? []
         : ['set-paused.paused must be boolean'];
+    case 'record-fiscal-period': {
+      const fiscal = command as Extract<EngineCommand, { readonly type: 'record-fiscal-period' }>;
+      const errors: string[] = [];
+      if (!Number.isSafeInteger(fiscal.taxRevenue) || fiscal.taxRevenue < 0) errors.push('record-fiscal-period.taxRevenue must be a non-negative safe integer');
+      if (!Number.isSafeInteger(fiscal.spending) || fiscal.spending < 0) errors.push('record-fiscal-period.spending must be a non-negative safe integer');
+      if (!Number.isSafeInteger(fiscal.debtChange)) errors.push('record-fiscal-period.debtChange must be a safe integer');
+      return errors;
+    }
     default: {
       const unsupported = command as unknown as { readonly type: string };
       return [`unsupported command type: ${unsupported.type}`];

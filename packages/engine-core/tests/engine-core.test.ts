@@ -94,6 +94,18 @@ describe('engine-core walking skeleton', () => {
     const view = toViewModel(state);
 
     expect(snapshot.state).toEqual(state);
+    expect(snapshot.schemaVersion).toBe(2);
+    expect(state.schemaVersion).toBe(2);
+    expect(state.fiscalLedger).toEqual({
+      unit: 'synthetic-million-currency-units',
+      period: 'monthly',
+      taxRevenue: 0,
+      spending: 0,
+      balance: 0,
+      debtChange: 0,
+      publicDebt: 0,
+    });
+    expect(snapshot.fiscalLedger).toEqual(state.fiscalLedger);
     expect(snapshot.hashInput).toContain('2025-06-15');
     expect(snapshot.hash).toMatch(/^fnv1a64:[0-9a-f]{16}$/);
     expect(view).toEqual({
@@ -104,5 +116,78 @@ describe('engine-core walking skeleton', () => {
       paused: false,
       treasury: 0,
     });
+  });
+
+  it('records a fiscal period deterministically and calculates balance and debt', () => {
+    const state = createInitialState(1);
+    const result = applyCommand(state, {
+      type: 'record-fiscal-period',
+      taxRevenue: 125,
+      spending: 80,
+      debtChange: 20,
+    });
+
+    expect(result.accepted).toBe(true);
+    expect(result.state.fiscalLedger).toEqual({
+      unit: 'synthetic-million-currency-units',
+      period: 'monthly',
+      taxRevenue: 125,
+      spending: 80,
+      balance: 45,
+      debtChange: 20,
+      publicDebt: 20,
+    });
+    expect(createSnapshot(result.state).fiscalLedger.debtChange).toBe(20);
+    expect(result.state.treasury).toBe(state.treasury);
+  });
+
+  it('rejects invalid fiscal values without mutation', () => {
+    const commands = [
+      { taxRevenue: -1, spending: 0, debtChange: 0 },
+      { taxRevenue: 0.5, spending: 0, debtChange: 0 },
+      { taxRevenue: Number.NaN, spending: 0, debtChange: 0 },
+      { taxRevenue: 0, spending: -1, debtChange: 0 },
+      { taxRevenue: 0, spending: Number.POSITIVE_INFINITY, debtChange: 0 },
+      { taxRevenue: 0, spending: 0, debtChange: Number.MAX_SAFE_INTEGER + 1 },
+    ];
+    for (const command of commands) {
+      const state = createInitialState(2);
+      const before = createSnapshot(state);
+      const result = applyCommand(state, { type: 'record-fiscal-period', ...command });
+
+      expect(result.accepted).toBe(false);
+      expect(result.state).toBe(state);
+      expect(createSnapshot(result.state)).toEqual(before);
+      expect(result.errors.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('rejects fiscal debt below zero without mutation', () => {
+    const state = createInitialState(3);
+    const before = createSnapshot(state);
+    const result = applyCommand(state, { type: 'record-fiscal-period', taxRevenue: 0, spending: 0, debtChange: -1 });
+
+    expect(result.accepted).toBe(false);
+    expect(result.state).toBe(state);
+    expect(createSnapshot(result.state)).toEqual(before);
+    expect(result.errors).toEqual(['record-fiscal-period would make publicDebt negative']);
+  });
+
+  it('rejects unknown fiscal commands without changing snapshot identity', () => {
+    const state = createInitialState(4);
+    const before = createSnapshot(state);
+    const result = applyCommand(state, { type: 'unknown-command' } as never);
+
+    expect(result.accepted).toBe(false);
+    expect(createSnapshot(result.state)).toEqual(before);
+  });
+
+  it('keeps equal fiscal command logs deterministic and keeps the six-field view model', () => {
+    const command: EngineCommand = { type: 'record-fiscal-period', taxRevenue: 100, spending: 120, debtChange: 20 };
+    const first = applyCommand(createInitialState(5), command).state;
+    const second = applyCommand(createInitialState(5), { ...command }).state;
+
+    expect(createSnapshot(first)).toEqual(createSnapshot(second));
+    expect(Object.keys(toViewModel(first))).toEqual(['date', 'dayIndex', 'month', 'year', 'paused', 'treasury']);
   });
 });
