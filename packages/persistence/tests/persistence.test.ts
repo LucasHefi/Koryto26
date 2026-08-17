@@ -1,14 +1,29 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { Dexie } from 'dexie';
+import 'fake-indexeddb/auto';
 
 import {
   AutosavePolicy,
+  computeSaveChecksum,
   InMemorySaveRepository,
   createSaveEnvelope,
   loadLatestValidSave,
   parseSaveEnvelope,
   type SaveEnvelope,
+  type JsonObject,
 } from '../src/index.ts';
+import { DexieSaveRepository } from '../src/dexie.ts';
+
+Dexie.dependencies.indexedDB = globalThis.indexedDB;
+Dexie.dependencies.IDBKeyRange = globalThis.IDBKeyRange;
+
+let dexieDatabaseSequence = 0;
+
+function dexieDatabaseName(): string {
+  dexieDatabaseSequence += 1;
+  return `koryto26-persistence-test-${dexieDatabaseSequence}`;
+}
 
 function makeEnvelope(gameDate: string, marker: string): SaveEnvelope {
   return createSaveEnvelope({
@@ -104,6 +119,122 @@ test('loads the newest valid save while ignoring a newer corrupt record', async 
   assert.deepEqual(loaded.snapshot, { marker: 'older', treasury: 100 });
 });
 
+test('rejects accessor and proxy records without invoking persisted getters', async () => {
+  const envelope = makeEnvelope('2025-01-03', 'safe');
+  let getterCalls = 0;
+  const accessorRecord = Object.create(Object.getPrototypeOf(envelope), {
+    ...Object.getOwnPropertyDescriptors(envelope),
+    snapshot: { get: () => { getterCalls += 1; throw new Error('hostile getter'); }, enumerable: true },
+  });
+  const proxyRecord = new Proxy(envelope, {
+    get() { getterCalls += 1; throw new Error('hostile proxy getter'); },
+    ownKeys() { throw new Error('hostile proxy keys'); },
+  });
+
+  assert.equal(parseSaveEnvelope(accessorRecord).ok, false);
+  assert.equal(parseSaveEnvelope(proxyRecord).ok, false);
+  assert.equal(getterCalls, 0);
+  const repository = new InMemorySaveRepository();
+  await repository.appendRaw(proxyRecord);
+  assert.equal(await loadLatestValidSave(repository), null);
+});
+
+test('rejects transparent proxies at every persistence boundary', () => {
+  const input = {
+    engineVersion: 'engine@1.0.0',
+    scenarioPackHash: 'sha256:scenario-v1',
+    rulePackVersion: 'rules@1',
+    gameDate: '2025-01-01',
+    rootSeed: 'root-seed-26',
+    snapshot: { marker: 'proxy' },
+    commands: [{ type: 'advance' }],
+  };
+  assert.throws(() => createSaveEnvelope(new Proxy(input, {})), /plain|JSON|proxy/i);
+  assert.throws(() => createSaveEnvelope({ ...input, snapshot: new Proxy(input.snapshot, {}) }), /plain|JSON|proxy/i);
+  assert.throws(() => createSaveEnvelope({ ...input, commands: new Proxy(input.commands, {}) }), /array|JSON|proxy/i);
+
+  const envelope = makeEnvelope('2025-01-01', 'proxy');
+  assert.equal(parseSaveEnvelope(new Proxy(envelope, {})).ok, false);
+  assert.equal(parseSaveEnvelope(new Proxy({ ...envelope, snapshot: new Proxy(envelope.snapshot as object, {}) }, {})).ok, false);
+  assert.equal(parseSaveEnvelope(new Proxy({ ...envelope, commands: new Proxy(envelope.commands, {}) }, {})).ok, false);
+});
+
+test('rejects custom-prototype command arrays and accessor-backed checksum inputs without reads', () => {
+  const input = {
+    engineVersion: 'engine@1.0.0',
+    scenarioPackHash: 'sha256:scenario-v1',
+    rulePackVersion: 'rules@1',
+    gameDate: '2025-01-01',
+    rootSeed: 'root-seed-26',
+    snapshot: { marker: 'ordinary' },
+    commands: [{ type: 'advance' }],
+  };
+  const customCommands = [...input.commands];
+  Object.setPrototypeOf(customCommands, { custom: true });
+  assert.throws(() => createSaveEnvelope({ ...input, commands: customCommands }), /array|prototype|JSON/i);
+
+  let getterCalls = 0;
+  const accessorInput = Object.defineProperty({ ...input }, 'snapshot', {
+    get: () => { getterCalls += 1; throw new Error('hostile getter'); },
+    enumerable: true,
+  });
+  assert.throws(() => computeSaveChecksum(accessorInput as never), /JSON|envelope/i);
+  assert.equal(getterCalls, 0);
+  assert.deepEqual(createSaveEnvelope(input).snapshot, { marker: 'ordinary' });
+});
+
+test('rejects command arrays with any non-canonical own keys at create, parse, and load', async () => {
+  const input = {
+    engineVersion: 'engine@1.0.0',
+    scenarioPackHash: 'sha256:scenario-v1',
+    rulePackVersion: 'rules@1',
+    gameDate: '2025-01-01',
+    rootSeed: 'root-seed-26',
+    snapshot: { marker: 'array-keys' },
+    commands: [{ type: 'advance' }],
+  };
+  const stringExtraCommands = [...input.commands] as Array<{ type: string }> & { extra?: unknown };
+  stringExtraCommands.extra = { silently: 'dropped' };
+  const symbolKey = Symbol('extra');
+  const symbolExtraCommands = [...input.commands] as Array<{ type: string }>;
+  Object.defineProperty(symbolExtraCommands, symbolKey, { value: 'silently dropped', enumerable: true });
+
+  assert.throws(() => createSaveEnvelope({ ...input, commands: stringExtraCommands }), /array|key|JSON/i);
+  assert.throws(() => createSaveEnvelope({ ...input, commands: symbolExtraCommands }), /array|key|JSON/i);
+
+  const valid = makeEnvelope('2025-01-01', 'array-keys');
+  const malformed = { ...valid, commands: stringExtraCommands };
+  assert.equal(parseSaveEnvelope(malformed).ok, false);
+  const repository = new InMemorySaveRepository();
+  await repository.appendRaw(malformed);
+  assert.equal(await loadLatestValidSave(repository), null);
+});
+
+test('preserves an own JSON __proto__ key through normalization and checksum validation', () => {
+  const snapshot = JSON.parse('{"__proto__":{"marker":"kept"},"ordinary":true}') as JsonObject;
+  const created = createSaveEnvelope({
+    engineVersion: 'engine@1.0.0',
+    scenarioPackHash: 'sha256:scenario-v1',
+    rulePackVersion: 'rules@1',
+    gameDate: '2025-01-01',
+    rootSeed: 'root-seed-26',
+    snapshot,
+    commands: [{ type: 'advance' }],
+  });
+
+  assert.equal(Object.hasOwn(created.snapshot as object, '__proto__'), true);
+  assert.deepEqual((created.snapshot as JsonObject)['__proto__'], { marker: 'kept' });
+  assert.equal(Object.getPrototypeOf(created.snapshot), null);
+  const parsed = parseSaveEnvelope(created);
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) {
+    assert.equal(Object.hasOwn(parsed.value.snapshot as object, '__proto__'), true);
+    assert.deepEqual((parsed.value.snapshot as JsonObject)['__proto__'], { marker: 'kept' });
+    const { checksum: _checksum, ...withoutChecksum } = created;
+    assert.equal(computeSaveChecksum(withoutChecksum), created.checksum);
+  }
+});
+
 test('selects the newest game date among valid saves', async () => {
   const repository = new InMemorySaveRepository();
   await repository.replace(makeEnvelope('2025-01-01', 'older'));
@@ -160,4 +291,26 @@ test('serializes concurrent autosave requests in arrival order', async () => {
   assert.deepEqual(results, [false, true]);
   const loaded = requireEnvelope(await loadLatestValidSave(repository));
   assert.deepEqual(loaded.snapshot, { marker: 'second', treasury: 100 });
+});
+
+test('persists only validated envelopes through the Dexie repository', async () => {
+  for (const databaseName of ['   ', '../escape', 'koryto26/game', 'koryto26\n', 'koryto26\0', 'a'.repeat(65), 'not-our-app', null, undefined, 42, {}, []] as unknown[]) {
+    assert.throws(() => new DexieSaveRepository({ databaseName } as never), /databaseName/);
+  }
+
+  const databaseName = dexieDatabaseName();
+  const repository = new DexieSaveRepository({ databaseName });
+  try {
+    const envelope = makeEnvelope('2025-01-04', 'dexie');
+    await repository.replace(envelope);
+    assert.deepEqual(await repository.readAll(), [envelope]);
+    await assert.rejects(
+      repository.replace({ ...envelope, checksum: 'fnv1a64:0000000000000000' }),
+      /checksum|validation/i,
+    );
+    assert.deepEqual(await repository.readAll(), [envelope]);
+  } finally {
+    repository.close();
+    await Dexie.delete(databaseName);
+  }
 });

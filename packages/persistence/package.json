@@ -7,7 +7,17 @@
     ".": {
       "types": "./src/index.ts",
       "import": "./src/index.ts"
+    },
+    "./dexie": {
+      "types": "./src/dexie.ts",
+      "import": "./src/dexie.ts"
     }
+  },
+  "dependencies": {
+    "dexie": "^4.4.4"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "^6.2.5"
   },
   "scripts": {
     "test": "node --experimental-strip-types --test tests/*.test.ts",
