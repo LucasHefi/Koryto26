@@ -10,6 +10,7 @@ function toDomain(type: string, payload: Record<string, unknown>): DomainCommand
   if (type === 'advance') return { type: 'advance', unit: payload.unit as 'day' | 'month', amount: payload.amount as number }
   if (type === 'adjust-treasury') return { type: 'adjust-treasury', delta: payload.delta as number }
   if (type === 'set-paused') return { type: 'set-paused', paused: payload.paused as boolean }
+  if (type === 'record-fiscal-period') return { type: 'record-fiscal-period', taxRevenue: payload.taxRevenue as number, spending: payload.spending as number, debtChange: payload.debtChange as number }
   return { type } as never
 }
 
@@ -64,7 +65,7 @@ export function createEngineWorkerHandler(seed: number, initialDate: string): En
       lastSequence = request.sequence
       idempotencyKeys.add(request.command.idempotencyKey)
       const snapshot = createSnapshot(state)
-      projection = projectCanonicalState(state, request.sequence, snapshot.hash, projection)
+      projection = projectCanonicalState(state, request.sequence, snapshot.hash, projection, result.events[0])
       return createViewModelEnvelope({ requestId: request.requestId, sequence: request.sequence, stateHash: snapshot.hash, viewModel: Object.freeze({ ...toViewModel(state) }) as unknown as JsonObject, projection: projection as unknown as JsonObject })
     },
   }

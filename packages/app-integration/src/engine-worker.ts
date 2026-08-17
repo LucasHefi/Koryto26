@@ -9,6 +9,7 @@ function commandToDomain(command: EngineCommand): DomainCommand {
     case 'advance': return { type: 'advance', unit: command.payload.unit as 'day' | 'month', amount: command.payload.amount as number }
     case 'adjust-treasury': return { type: 'adjust-treasury', delta: command.payload.delta as number }
     case 'set-paused': return { type: 'set-paused', paused: command.payload.paused as boolean }
+    case 'record-fiscal-period': return { type: 'record-fiscal-period', taxRevenue: command.payload.taxRevenue as number, spending: command.payload.spending as number, debtChange: command.payload.debtChange as number }
     default: return { type: command.type } as never
   }
 }
@@ -42,7 +43,7 @@ export function createEngineWorkerTransport(options: EngineWorkerOptions): Engin
     lastSequence = request.sequence
     idempotencyKeys.add(request.command.idempotencyKey)
     const snapshot = createSnapshot(state)
-    projection = projectCanonicalState(state, request.sequence, snapshot.hash, projection)
+    projection = projectCanonicalState(state, request.sequence, snapshot.hash, projection, result.events[0])
     const response: WorkerBridgeResponse = createViewModelEnvelope({ requestId: request.requestId, sequence: request.sequence, stateHash: snapshot.hash, viewModel: { ...toViewModel(state) } as unknown as JsonObject, projection: projection as unknown as JsonObject })
     for (const listener of listeners) listener(response)
   }

@@ -1,8 +1,14 @@
-import type { CanonicalState, EngineViewModel } from '../../engine-core/src/index.ts'
+import type { CanonicalState, EngineEvent, EngineViewModel } from '../../engine-core/src/index.ts'
 
 export type ProjectionStatus = 'known' | 'uncertain' | 'unavailable'
 export type ProjectionProvenance = 'simulated' | 'derived'
 export type ProjectionKpis = Readonly<Record<string, number>>
+
+export type ProjectionEvent =
+  | Readonly<{ type: 'advance'; unit: 'day' | 'month'; amount: number; fromDate: string; toDate: string; fromDayIndex: number; toDayIndex: number }>
+  | Readonly<{ type: 'adjust-treasury'; delta: number; fromTreasury: number; toTreasury: number }>
+  | Readonly<{ type: 'set-paused'; fromPaused: boolean; toPaused: boolean }>
+  | Readonly<{ type: 'record-fiscal-period'; taxRevenue: number; spending: number; balance: number; debtChange: number; fromPublicDebt: number; toPublicDebt: number }>
 export const PROJECTION_SCHEMA_VERSION = 1 as const
 
 export type ProjectionMetricId =
@@ -38,6 +44,8 @@ export interface ProjectionSnapshot {
   readonly provenance: ProjectionProvenance
   /** Versioned typed domain metrics. Present on projections produced by the engine. */
   readonly metrics?: readonly ProjectionMetric[]
+  /** One immutable, engine-owned event summary for accepted engine projections. */
+  readonly events?: readonly ProjectionEvent[]
 }
 
 export type ProjectionParseResult = { readonly ok: true; readonly value: ProjectionSnapshot } | { readonly ok: false; readonly error: string }
@@ -139,6 +147,34 @@ function frozenMetrics(value: unknown): readonly ProjectionMetric[] {
   return Object.freeze(metrics)
 }
 
+function frozenEvents(value: unknown): readonly ProjectionEvent[] {
+  if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype) throw new Error('Expected event array')
+  const length = Object.getOwnPropertyDescriptor(value, 'length')
+  const keys = Reflect.ownKeys(value)
+  if (length === undefined || !('value' in length) || !finiteInt(length.value) || keys.length !== length.value + 1 || !keys.includes('length') || length.value !== 1) throw new Error('Event array must contain one dense event')
+  const descriptor = Object.getOwnPropertyDescriptor(value, '0')
+  if (descriptor === undefined || !('value' in descriptor)) throw new Error('Event contains an accessor')
+  const event = descriptor.value
+  if (!plain(event)) throw new Error('Event must be a plain object')
+  const type = data(event, 'type')
+  const expected = type === 'advance' ? ['type','unit','amount','fromDate','toDate','fromDayIndex','toDayIndex'] : type === 'adjust-treasury' ? ['type','delta','fromTreasury','toTreasury'] : type === 'set-paused' ? ['type','fromPaused','toPaused'] : type === 'record-fiscal-period' ? ['type','taxRevenue','spending','balance','debtChange','fromPublicDebt','toPublicDebt'] : []
+  if (expected.length === 0 || !exact(event, expected)) throw new Error('Event shape is not exact')
+  const values = Object.fromEntries(expected.map((key) => [key, data(event, key)])) as Record<string, unknown>
+  if (type === 'advance') {
+    if ((values.unit !== 'day' && values.unit !== 'month') || typeof values.amount !== 'number' || !Number.isSafeInteger(values.amount) || values.amount <= 0 || !calendarDate(values.fromDate) || !calendarDate(values.toDate) || !finiteInt(values.fromDayIndex) || !finiteInt(values.toDayIndex)) throw new Error('Invalid advance event')
+  } else if (type === 'set-paused') {
+    if (typeof values.fromPaused !== 'boolean' || typeof values.toPaused !== 'boolean') throw new Error('Invalid pause event')
+  } else {
+    const numeric = expected.slice(1).every((key) => typeof values[key] === 'number' && Number.isSafeInteger(values[key]))
+    if (!numeric) throw new Error('Invalid numeric event')
+  }
+  return Object.freeze([Object.freeze(values) as ProjectionEvent])
+}
+
+export function mapEngineEvent(event: EngineEvent): ProjectionEvent {
+  return frozenEvents([event])[0] as ProjectionEvent
+}
+
 function assertStructuredCloneable(value: unknown): void {
   const clone = (globalThis as typeof globalThis & { structuredClone?: (value: unknown) => unknown }).structuredClone
   if (typeof clone !== 'function') throw new Error('Structured clone validation is unavailable')
@@ -152,11 +188,12 @@ function assertStructuredCloneable(value: unknown): void {
 export function parseProjectionSnapshot(input: unknown): ProjectionParseResult {
   try {
     if (!plain(input)) throw new Error('Projection shape is not exact')
-    const allowedProjectionKeys = ['schemaVersion', 'sequence', 'tick', 'dayIndex', 'stateHash', 'date', 'kpis', 'deltas', 'changedDomains', 'uncertainty', 'provenance', 'metrics']
+    const allowedProjectionKeys = ['schemaVersion', 'sequence', 'tick', 'dayIndex', 'stateHash', 'date', 'kpis', 'deltas', 'changedDomains', 'uncertainty', 'provenance', 'metrics', 'events']
     if (Reflect.ownKeys(input).some((key) => typeof key !== 'string' || !allowedProjectionKeys.includes(key)) || Object.keys(input).length < 10) throw new Error('Projection shape is not exact')
     if (!hasSafeProjectionShape(input)) throw new Error('Projection shape is not safely inspectable')
     assertStructuredCloneable(input)
     const hasMetrics = Object.prototype.hasOwnProperty.call(input, 'metrics')
+    const hasEvents = Object.prototype.hasOwnProperty.call(input, 'events')
     const hasSchemaVersion = Object.prototype.hasOwnProperty.call(input, 'schemaVersion')
     if (hasMetrics !== hasSchemaVersion) throw new Error('Typed projection requires schema version and metrics')
     if (hasSchemaVersion && data(input, 'schemaVersion') !== PROJECTION_SCHEMA_VERSION) throw new Error('Unsupported projection schema version')
@@ -178,7 +215,8 @@ export function parseProjectionSnapshot(input: unknown): ProjectionParseResult {
     })()
     if (!finiteInt(sequence) || !finiteInt(tick) || !finiteInt(dayIndex) || typeof stateHash !== 'string' || !validDate || (uncertainty !== 'known' && uncertainty !== 'uncertain' && uncertainty !== 'unavailable') || (provenance !== 'simulated' && provenance !== 'derived') || !validDomains) throw new Error('Invalid projection field')
     const metrics = hasMetrics ? frozenMetrics(data(input, 'metrics')) : undefined
-    const snapshot = { ...(hasMetrics ? { schemaVersion: PROJECTION_SCHEMA_VERSION } : {}), sequence, tick, dayIndex, stateHash, date, kpis: frozenRecord(data(input, 'kpis')), deltas: frozenRecord(data(input, 'deltas')), changedDomains: Object.freeze([...domains]), uncertainty, provenance, ...(metrics === undefined ? {} : { metrics }) } as ProjectionSnapshot
+    const events = hasEvents ? frozenEvents(data(input, 'events')) : undefined
+    const snapshot = { ...(hasMetrics ? { schemaVersion: PROJECTION_SCHEMA_VERSION } : {}), sequence, tick, dayIndex, stateHash, date, kpis: frozenRecord(data(input, 'kpis')), deltas: frozenRecord(data(input, 'deltas')), changedDomains: Object.freeze([...domains]), uncertainty, provenance, ...(metrics === undefined ? {} : { metrics }), ...(events === undefined ? {} : { events }) } as ProjectionSnapshot
     return { ok: true, value: Object.freeze(snapshot) }
   } catch (error) { return { ok: false, error: error instanceof Error ? error.message : 'Invalid projection' } }
 }
@@ -190,10 +228,11 @@ function freezeSnapshot(snapshot: ProjectionSnapshot): ProjectionSnapshot {
     deltas: Object.freeze({ ...snapshot.deltas }),
     changedDomains: Object.freeze([...snapshot.changedDomains]),
     ...(snapshot.metrics === undefined ? {} : { schemaVersion: PROJECTION_SCHEMA_VERSION, metrics: Object.freeze(snapshot.metrics.map((metric) => Object.freeze({ ...metric, validity: Object.freeze({ ...metric.validity }) }))) }),
+    ...(snapshot.events === undefined ? {} : { events: Object.freeze(snapshot.events.map((event) => Object.freeze({ ...event }))) }),
   })
 }
 
-export function projectKpis(viewModel: EngineViewModel, sequence: number, stateHash: string, previous?: ProjectionSnapshot): ProjectionSnapshot {
+export function projectKpis(viewModel: EngineViewModel, sequence: number, stateHash: string, previous?: ProjectionSnapshot, event?: EngineEvent): ProjectionSnapshot {
   const kpis = { treasury: viewModel.treasury }
   const deltas = { treasury: viewModel.treasury - (previous?.kpis.treasury ?? viewModel.treasury) }
   const metrics: ProjectionMetric[] = [
@@ -213,11 +252,12 @@ export function projectKpis(viewModel: EngineViewModel, sequence: number, stateH
     uncertainty: 'known',
     provenance: 'simulated',
     metrics,
+    ...(event === undefined ? {} : { events: Object.freeze([mapEngineEvent(event)]) }),
   })
 }
 
-export function projectCanonicalState(state: CanonicalState, sequence: number, stateHash: string, previous?: ProjectionSnapshot): ProjectionSnapshot {
-  return projectKpis({ date: state.date, dayIndex: state.dayIndex, month: Number(state.date.slice(5, 7)), year: Number(state.date.slice(0, 4)), paused: state.paused, treasury: state.treasury }, sequence, stateHash, previous)
+export function projectCanonicalState(state: CanonicalState, sequence: number, stateHash: string, previous?: ProjectionSnapshot, event?: EngineEvent): ProjectionSnapshot {
+  return projectKpis({ date: state.date, dayIndex: state.dayIndex, month: Number(state.date.slice(5, 7)), year: Number(state.date.slice(0, 4)), paused: state.paused, treasury: state.treasury }, sequence, stateHash, previous, event)
 }
 
 /** Pure presentation helper: this output is never written back to engine state. */

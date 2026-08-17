@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   createApplicationIntegration,
+  createCommandEnvelope,
   createEngineWorkerTransport,
+  createInitialWorkerRequest,
   createApp,
   type AppAction,
   type AppCommand,
@@ -528,4 +530,55 @@ test('does not re-read a validated action proxy while mapping its command', asyn
   if (result !== undefined && !result.ok) assert.equal(result.error.code, 'INVALID_COMMAND')
   assert.equal(app.getState().status, 'error')
   assert.deepEqual(worker.receivedRequests(), [])
+})
+
+
+test('projection parser validates and deeply freezes one mapped event', () => {
+  const parsed = parseProjectionSnapshot({ ...validProjection, events: [{ type: 'adjust-treasury', delta: 2, fromTreasury: 0, toTreasury: 2 }] })
+  assert.equal(parsed.ok, true)
+  if (parsed.ok) {
+    assert.equal(Object.isFrozen(parsed.value.events), true)
+    assert.equal(Object.isFrozen(parsed.value.events?.[0]), true)
+  }
+  assert.equal(parseProjectionSnapshot({ ...validProjection, events: [{ type: 'adjust-treasury', delta: Number.NaN, fromTreasury: 0, toTreasury: 2 }] }).ok, false)
+  assert.equal(parseProjectionSnapshot({ ...validProjection, events: [{ type: 'adjust-treasury', delta: 2, fromTreasury: 0, toTreasury: 2, seed: 1 }] }).ok, false)
+})
+
+
+test('in-process transport maps exact immutable events for all typed requests deterministically', () => {
+  const commands = [
+    ['advance', { unit: 'day', amount: 1 }],
+    ['adjust-treasury', { delta: 4 }],
+    ['set-paused', { paused: true }],
+    ['record-fiscal-period', { taxRevenue: 10, spending: 3, debtChange: 2 }],
+  ] as const
+  const expected = [
+    { type: 'advance', unit: 'day', amount: 1, fromDate: '2025-01-01', toDate: '2025-01-02', fromDayIndex: 0, toDayIndex: 1 },
+    { type: 'adjust-treasury', delta: 4, fromTreasury: 0, toTreasury: 4 },
+    { type: 'set-paused', fromPaused: false, toPaused: true },
+    { type: 'record-fiscal-period', taxRevenue: 10, spending: 3, balance: 7, debtChange: 2, fromPublicDebt: 0, toPublicDebt: 2 },
+  ] as const
+  const run = () => {
+    const transport = createEngineWorkerTransport({ seed: 0x26, initialDate: '2025-01-01', issuedAt: '2026-08-17T00:00:00.000Z' })
+    const responses: unknown[] = []
+    transport.subscribe((message) => responses.push(message))
+    for (const [index, [type, payload]] of commands.entries()) {
+      const sequence = index + 1
+      transport.postMessage(createInitialWorkerRequest({ requestId: `in-process-${sequence}`, sequence, command: createCommandEnvelope({ commandId: `in-process-command-${sequence}`, idempotencyKey: `in-process-key-${sequence}`, issuedAt: '2026-08-17T00:00:00.000Z', expectedSequence: index, type, payload }) }))
+    }
+    return responses.map((message, index) => {
+      assert.equal((message as { readonly kind: string }).kind, 'ViewModelEnvelope')
+      const projection = (message as { readonly projection: unknown }).projection as ProjectionSnapshot
+      assert.equal(projection.events?.length, 1)
+      assert.deepEqual(projection.events?.[0], expected[index])
+      assert.equal(Object.isFrozen(projection), true)
+      assert.equal(Object.isFrozen(projection.events), true)
+      assert.equal(Object.isFrozen(projection.events?.[0]), true)
+      assert.equal('seed' in (projection.events?.[0] ?? {}), false)
+      assert.equal('canonicalState' in (projection.events?.[0] ?? {}), false)
+      assert.equal('requestId' in (projection.events?.[0] ?? {}), false)
+      return projection
+    })
+  }
+  assert.deepEqual(run(), run())
 })
