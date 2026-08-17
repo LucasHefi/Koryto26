@@ -182,6 +182,93 @@ describe('engine-core walking skeleton', () => {
     expect(createSnapshot(result.state)).toEqual(before);
   });
 
+  it('rejects a command whose type accessor throws without leaking the exception', () => {
+    const state = createInitialState(6);
+    const command = Object.defineProperty({}, 'type', {
+      get() {
+        throw new Error('type trap');
+      },
+      enumerable: true,
+    }) as EngineCommand;
+
+    const result = applyCommand(state, command);
+
+    expect(result.accepted).toBe(false);
+    expect(result.state).toBe(state);
+    expect(result.errors).toEqual(['command could not be inspected safely']);
+  });
+
+  it('rejects a command whose proxy inspection trap throws without leaking the exception', () => {
+    const state = createInitialState(6);
+    const command = new Proxy({}, {
+      ownKeys() {
+        throw new Error('ownKeys trap');
+      },
+    }) as EngineCommand;
+
+    const result = applyCommand(state, command);
+
+    expect(result.accepted).toBe(false);
+    expect(result.state).toBe(state);
+    expect(result.errors).toEqual(['command could not be inspected safely']);
+  });
+
+  it('rejects a transparent proxy without invoking its throwing get trap', () => {
+    const state = createInitialState(9);
+    const before = createSnapshot(state);
+    let getTrapInvoked = false;
+    const command = new Proxy({ type: 'adjust-treasury', delta: 4 }, {
+      get() {
+        getTrapInvoked = true;
+        throw new Error('get trap');
+      },
+    }) as EngineCommand;
+
+    const result = applyCommand(state, command);
+
+    expect(result.accepted).toBe(false);
+    expect(result.state).toBe(state);
+    expect(createSnapshot(result.state)).toEqual(before);
+    expect(getTrapInvoked).toBe(false);
+  });
+
+  it('rejects a transparent proxy with no custom traps', () => {
+    const state = createInitialState(10);
+    const before = createSnapshot(state);
+    const command = new Proxy({ type: 'adjust-treasury', delta: 4 }, {}) as EngineCommand;
+
+    const result = applyCommand(state, command);
+
+    expect(result.accepted).toBe(false);
+    expect(result.state).toBe(state);
+    expect(createSnapshot(result.state)).toEqual(before);
+  });
+
+  it('accepts exact data-property literals and rejects unsafe command shapes without mutation', () => {
+    const valid = applyCommand(createInitialState(7), { type: 'adjust-treasury', delta: 4 });
+    expect(valid.accepted).toBe(true);
+
+    const cases: readonly unknown[] = [
+      { type: 'adjust-treasury' },
+      { type: 'adjust-treasury', delta: 4, extra: true },
+      Object.assign(Object.create({ delta: 4 }), { type: 'adjust-treasury' }),
+      Object.assign(Object.create(null), { type: 'adjust-treasury', delta: 4, [Symbol('extra')]: true }),
+      [],
+      new Array(2),
+      Object.assign(Object.create({}), { type: 'adjust-treasury', delta: 4 }),
+    ];
+
+    for (const command of cases) {
+      const state = createInitialState(8);
+      const before = createSnapshot(state);
+      const result = applyCommand(state, command as EngineCommand);
+
+      expect(result.accepted).toBe(false);
+      expect(result.state).toBe(state);
+      expect(createSnapshot(result.state)).toEqual(before);
+    }
+  });
+
   it('keeps equal fiscal command logs deterministic and keeps the six-field view model', () => {
     const command: EngineCommand = { type: 'record-fiscal-period', taxRevenue: 100, spending: 120, debtChange: 20 };
     const first = applyCommand(createInitialState(5), command).state;

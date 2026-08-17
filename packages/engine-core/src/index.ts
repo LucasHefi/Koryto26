@@ -158,30 +158,40 @@ export function applyCommand(
     return { accepted: false, state, errors: initialErrors.errors };
   }
 
-  const commandErrors = validateCommand(command);
+  const normalized = normalizeCommand(command);
+  if (normalized.errors.length > 0) {
+    return { accepted: false, state, errors: normalized.errors };
+  }
+
+  const safeCommand = normalized.command;
+  if (safeCommand === undefined) {
+    return { accepted: false, state, errors: ['command could not be inspected safely'] };
+  }
+
+  const commandErrors = validateCommand(safeCommand);
   if (commandErrors.length > 0) {
     return { accepted: false, state, errors: commandErrors };
   }
 
   try {
     let nextState: CanonicalState;
-    switch (command.type) {
+    switch (safeCommand.type) {
       case 'advance':
-        nextState = scheduler.advance(state, command);
+        nextState = scheduler.advance(state, safeCommand);
         break;
       case 'adjust-treasury':
         nextState = {
           ...state,
-          treasury: state.treasury + command.delta,
+          treasury: state.treasury + safeCommand.delta,
         };
         break;
       case 'set-paused':
-        nextState = { ...state, paused: command.paused };
+        nextState = { ...state, paused: safeCommand.paused };
         break;
       case 'record-fiscal-period': {
         const ledger = state.fiscalLedger;
-        const balance = command.taxRevenue - command.spending;
-        const publicDebt = ledger.publicDebt + command.debtChange;
+        const balance = safeCommand.taxRevenue - safeCommand.spending;
+        const publicDebt = ledger.publicDebt + safeCommand.debtChange;
         if (!Number.isSafeInteger(balance)) {
           return { accepted: false, state, errors: ['record-fiscal-period balance must be a safe integer'] };
         }
@@ -195,10 +205,10 @@ export function applyCommand(
           ...state,
           fiscalLedger: {
             ...ledger,
-            taxRevenue: command.taxRevenue,
-            spending: command.spending,
+            taxRevenue: safeCommand.taxRevenue,
+            spending: safeCommand.spending,
             balance,
-            debtChange: command.debtChange,
+            debtChange: safeCommand.debtChange,
             publicDebt,
           },
         };
@@ -325,6 +335,78 @@ function validateCommand(command: EngineCommand): string[] {
       const unsupported = command as unknown as { readonly type: string };
       return [`unsupported command type: ${unsupported.type}`];
     }
+  }
+}
+
+function normalizeCommand(command: unknown): { readonly command?: EngineCommand; readonly errors: readonly string[] } {
+  try {
+    if (typeof command !== 'object' || command === null || Array.isArray(command)) {
+      return { errors: ['command must be a plain object'] };
+    }
+    const prototype = Object.getPrototypeOf(command);
+    if (prototype !== Object.prototype && prototype !== null) {
+      return { errors: ['command must be a plain object'] };
+    }
+
+    const keys = Reflect.ownKeys(command);
+    const stringKeys = keys.filter((key): key is string => typeof key === 'string');
+    if (stringKeys.length !== keys.length) {
+      return { errors: ['command keys must be strings'] };
+    }
+    const descriptors = new Map<string, PropertyDescriptor>();
+    for (const key of stringKeys) {
+      const descriptor = Object.getOwnPropertyDescriptor(command, key);
+      if (descriptor === undefined || !('value' in descriptor)) {
+        return { errors: ['command could not be inspected safely'] };
+      }
+      descriptors.set(key, descriptor);
+    }
+
+    const typeDescriptor = descriptors.get('type');
+    if (typeDescriptor === undefined || typeof typeDescriptor.value !== 'string') {
+      return { errors: ['command must have a supported type'] };
+    }
+
+    const expectedKeys = commandKeys(typeDescriptor.value);
+    if (expectedKeys === undefined) {
+      return { errors: [`unsupported command type: ${typeDescriptor.value}`] };
+    }
+    if (stringKeys.length !== expectedKeys.length || expectedKeys.some((key) => !descriptors.has(key))) {
+      return { errors: [`${typeDescriptor.value} command must have exactly the keys: ${expectedKeys.join(', ')}`] };
+    }
+
+    const normalized: Record<string, unknown> = {};
+    for (const key of expectedKeys) {
+      normalized[key] = descriptors.get(key)!.value;
+    }
+
+    // Descriptor and scalar validation must precede this gate: structuredClone rejects proxies
+    // without reading through their get trap, while accessor-backed objects are rejected above.
+    const candidate = normalized as EngineCommand;
+    const candidateErrors = validateCommand(candidate);
+    if (candidateErrors.length > 0) {
+      return { errors: candidateErrors };
+    }
+    (globalThis as unknown as { structuredClone(value: unknown): unknown }).structuredClone(command);
+
+    return { command: candidate, errors: [] };
+  } catch {
+    return { errors: ['command could not be inspected safely'] };
+  }
+}
+
+function commandKeys(type: string): readonly string[] | undefined {
+  switch (type) {
+    case 'advance':
+      return ['type', 'unit', 'amount'];
+    case 'adjust-treasury':
+      return ['type', 'delta'];
+    case 'set-paused':
+      return ['type', 'paused'];
+    case 'record-fiscal-period':
+      return ['type', 'taxRevenue', 'spending', 'debtChange'];
+    default:
+      return undefined;
   }
 }
 
