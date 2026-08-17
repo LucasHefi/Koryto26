@@ -103,6 +103,24 @@ export interface EngineSnapshot {
   readonly hash: string;
 }
 
+export interface EngineReplayStep {
+  readonly command: unknown;
+  readonly accepted: boolean;
+  readonly snapshot: EngineSnapshot;
+  readonly hashInput: string;
+  readonly hash: string;
+  readonly events: readonly EngineEvent[];
+  readonly errors: readonly string[];
+}
+
+export interface EngineReplayResult {
+  readonly initialSnapshot: EngineSnapshot;
+  readonly steps: readonly EngineReplayStep[];
+  readonly finalSnapshot: EngineSnapshot;
+  readonly finalState: CanonicalState;
+  readonly finalViewModel: EngineViewModel;
+}
+
 export interface EngineViewModel {
   readonly date: DateString;
   readonly dayIndex: number;
@@ -324,6 +342,82 @@ export function createSnapshot(state: CanonicalState): EngineSnapshot {
     hashInput,
     hash: `fnv1a64:${hash64(hashInput)}`,
   };
+}
+
+export function replayCommands(
+  initialState: CanonicalState,
+  commands: readonly unknown[],
+): EngineReplayResult {
+  let initialReport: InvariantReport;
+  try {
+    initialReport = validateInvariants(initialState);
+  } catch {
+    throw new Error('Cannot replay invalid initial state: state could not be inspected safely');
+  }
+  if (!initialReport.valid) {
+    throw new Error(`Cannot replay invalid initial state: ${initialReport.errors.join('; ')}`);
+  }
+
+  let state = initialState;
+  const initialSnapshot = deepFreeze(createSnapshot(state));
+  let previousSnapshot = initialSnapshot;
+  const steps: EngineReplayStep[] = [];
+
+  for (let index = 0; index < commands.length; index += 1) {
+    const command = commands[index];
+    const application = command === undefined
+      ? { accepted: false, state, errors: [`command is missing at replay index ${index}`], events: EMPTY_EVENTS }
+      : applyCommand(state, command as EngineCommand);
+    state = application.state;
+    if (application.accepted) {
+      previousSnapshot = deepFreeze(createSnapshot(state));
+    }
+    const snapshot = previousSnapshot;
+    steps.push(deepFreeze({
+      command: application.accepted
+        ? cloneReplayCommand(command)
+        : command === undefined ? undefined : null,
+      accepted: application.accepted,
+      snapshot,
+      hashInput: snapshot.hashInput,
+      hash: snapshot.hash,
+      events: deepFreeze([...application.events]),
+      errors: deepFreeze([...application.errors]),
+    }));
+  }
+
+  const finalSnapshot = steps.length === 0
+    ? initialSnapshot
+    : steps[steps.length - 1]!.snapshot;
+  return deepFreeze({
+    initialSnapshot,
+    steps: deepFreeze(steps),
+    finalSnapshot,
+    finalState: finalSnapshot.state,
+    finalViewModel: deepFreeze(toViewModel(finalSnapshot.state)),
+  });
+}
+
+function cloneReplayCommand(command: unknown): unknown {
+  if (command === undefined) {
+    return undefined;
+  }
+  try {
+    return deepFreeze((globalThis as unknown as { structuredClone(value: unknown): unknown }).structuredClone(command));
+  } catch {
+    return null;
+  }
+}
+
+function deepFreeze<T>(value: T, seen = new WeakSet<object>()): T {
+  if (typeof value !== 'object' || value === null || seen.has(value)) {
+    return value;
+  }
+  seen.add(value);
+  for (const child of Object.values(value as Record<string, unknown>)) {
+    deepFreeze(child, seen);
+  }
+  return Object.freeze(value);
 }
 
 export function toViewModel(state: CanonicalState): EngineViewModel {

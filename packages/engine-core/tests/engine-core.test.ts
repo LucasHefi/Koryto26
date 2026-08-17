@@ -4,6 +4,7 @@ import {
   createInitialState,
   createSnapshot,
   createScheduler,
+  replayCommands,
   toViewModel,
   validateInvariants,
   type EngineCommand,
@@ -361,5 +362,107 @@ describe('engine-core walking skeleton', () => {
 
     expect(createSnapshot(first)).toEqual(createSnapshot(second));
     expect(Object.keys(toViewModel(first))).toEqual(['date', 'dayIndex', 'month', 'year', 'paused', 'treasury']);
+  });
+
+  it('builds an immutable step-by-step replay trace across accepted and rejected commands', () => {
+    const initial = createInitialState(17, '2025-01-31');
+    const log: readonly EngineCommand[] = [
+      { type: 'adjust-treasury', delta: 10 },
+      { type: 'record-fiscal-period', taxRevenue: 0, spending: 0, debtChange: -1 },
+      { type: 'advance', unit: 'month', amount: 1 },
+    ];
+
+    const trace = replayCommands(initial, log);
+
+    expect(trace.initialSnapshot).toEqual(createSnapshot(initial));
+    expect(trace.steps.length).toBe(log.length);
+    expect(trace.steps.map((step) => step.accepted)).toEqual([true, false, true]);
+    expect(trace.steps[0]!.command).toEqual(log[0]);
+    expect(trace.steps[0]!.command === log[0]).toBe(false);
+    expect(Object.isFrozen(trace.steps[0]!.command)).toBe(true);
+    expect(trace.steps[0]!.events.length).toBe(1);
+    expect(trace.steps[1]!.events).toEqual([]);
+    expect(trace.steps[1]!.errors).toEqual(['record-fiscal-period would make publicDebt negative']);
+    expect(trace.steps[1]!.snapshot).toEqual(trace.steps[0]!.snapshot);
+    expect(trace.steps[1]!.snapshot).toBe(trace.steps[0]!.snapshot);
+    expect(trace.steps[1]!.snapshot.state).toBe(trace.steps[0]!.snapshot.state);
+    expect(trace.steps[1]!.hash).toBe(trace.steps[0]!.hash);
+    expect(trace.finalSnapshot).toEqual(trace.steps[2]!.snapshot);
+    expect(trace.finalState).toEqual(trace.finalSnapshot.state);
+    expect(Object.keys(trace.finalViewModel)).toEqual(['date', 'dayIndex', 'month', 'year', 'paused', 'treasury']);
+    expect(trace).toEqual(replayCommands(createInitialState(17, '2025-01-31'), [...log]));
+    expect(Object.isFrozen(trace)).toBe(true);
+    expect(Object.isFrozen(trace.steps)).toBe(true);
+    expect(Object.isFrozen(trace.initialSnapshot)).toBe(true);
+    expect(Object.isFrozen(trace.steps[0])).toBe(true);
+    expect(Object.isFrozen(trace.steps[0]!.events)).toBe(true);
+    expect(Object.isFrozen(trace.steps[0]!.snapshot.state)).toBe(true);
+    let mutationThrew = false;
+    try { (trace.steps as unknown as unknown[]).pop(); } catch { mutationThrew = true; }
+    expect(mutationThrew).toBe(true);
+    mutationThrew = false;
+    try { ((trace.steps[0]!.snapshot.state as unknown as { treasury: number }).treasury = 999); } catch { mutationThrew = true; }
+    expect(mutationThrew).toBe(true);
+    expect(initial).toEqual(createInitialState(17, '2025-01-31'));
+    expect(log).toEqual([
+      { type: 'adjust-treasury', delta: 10 },
+      { type: 'record-fiscal-period', taxRevenue: 0, spending: 0, debtChange: -1 },
+      { type: 'advance', unit: 'month', amount: 1 },
+    ]);
+  });
+
+  it('fails closed for invalid initial state and does not skip sparse command slots', () => {
+    let invalidInitialError = '';
+    try { replayCommands({ ...createInitialState(1), schemaVersion: 99 } as never, []); } catch (error) {
+      invalidInitialError = error instanceof Error ? error.message : String(error);
+    }
+    expect(invalidInitialError).toContain('Cannot replay invalid initial state:');
+    const sparse = new Array<EngineCommand>(2);
+    const trace = replayCommands(createInitialState(1), sparse);
+    expect(trace.steps.length).toBe(2);
+    expect(trace.steps.every((step) => !step.accepted)).toBe(true);
+    expect(trace.steps[0]!.errors).toEqual(['command is missing at replay index 0']);
+    expect(trace.steps[1]!.errors).toEqual(['command is missing at replay index 1']);
+  });
+
+  it('does not clone hostile rejected commands or mutate the initial state', () => {
+    const initial = createInitialState(18);
+    let getterInvoked = 0;
+    const accessorCommand = {} as Record<string, unknown>;
+    Object.defineProperty(accessorCommand, 'type', {
+      enumerable: true,
+      get() {
+        getterInvoked += 1;
+        (initial as unknown as { treasury: number }).treasury = 999;
+        return 'unknown-command';
+      },
+    });
+    const cyclicCommand: Record<string, unknown> = { type: 'unknown-command' };
+    cyclicCommand.self = cyclicCommand;
+    const mapCommand = new Map([['type', 'unknown-command']]);
+    const setCommand = new Set(['unknown-command']);
+
+    const trace = replayCommands(initial, [
+      accessorCommand,
+      cyclicCommand,
+      mapCommand,
+      setCommand,
+      { type: 'adjust-treasury', delta: 5 },
+    ]);
+
+    expect(getterInvoked).toBe(0);
+    expect(trace.steps.map((step) => step.accepted)).toEqual([false, false, false, false, true]);
+    expect(trace.steps[0]!.command).toBe(null);
+    expect(trace.steps[1]!.command).toBe(null);
+    expect(trace.steps[2]!.command).toBe(null);
+    expect(trace.steps[3]!.command).toBe(null);
+    expect(trace.steps[1]!.command === cyclicCommand).toBe(false);
+    expect(trace.steps[2]!.command === mapCommand).toBe(false);
+    expect(trace.steps[3]!.command === setCommand).toBe(false);
+    expect(typeof JSON.stringify(trace)).toBe('string');
+    expect(trace.steps[0]!.snapshot).toBe(trace.initialSnapshot);
+    expect(trace.steps[3]!.snapshot).toBe(trace.initialSnapshot);
+    expect(trace.finalState.treasury).toBe(5);
+    expect(initial.treasury).toBe(0);
   });
 });
