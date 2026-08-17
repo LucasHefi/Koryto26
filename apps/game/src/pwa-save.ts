@@ -12,6 +12,10 @@ export interface SaveStorage {
   readonly setItem: (key: string, value: string) => void
 }
 
+export interface RuntimeSaveAdapter {
+  readonly save: (state: GameState) => Promise<void>
+}
+
 export interface GameSaveSnapshot {
   readonly phase: GameState['phase']
   readonly status: GameState['status']
@@ -48,10 +52,15 @@ function browserStorage(): SaveStorage {
 export function createSaveForUpdate(
   getState: () => GameState,
   storage?: SaveStorage,
+  runtime?: RuntimeSaveAdapter,
 ): () => Promise<void> {
   return async () => {
-    const targetStorage = storage ?? browserStorage()
     const state = getState()
+    if (runtime !== undefined) {
+      await runtime.save(state)
+      return
+    }
+    const targetStorage = storage ?? browserStorage()
     const snapshot = toSnapshot(state) as unknown as JsonValue
     const envelope = createSaveEnvelope({
       engineVersion: 'mvp-1',

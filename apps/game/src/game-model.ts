@@ -30,6 +30,7 @@ export type GameAction =
   | { readonly type: 'implement'; readonly adapter: VerticalSliceAdapter }
   | { readonly type: 'publish-media' }
   | { readonly type: 'run-election'; readonly adapter: VerticalSliceAdapter }
+  | { readonly type: 'hydrate'; readonly state: GameState }
   | { readonly type: 'reset' }
   | { readonly type: 'retry' }
 
@@ -69,6 +70,8 @@ function withError(state: GameState, action: string, error: unknown): GameState 
 
 export function gameReducer(state: GameState, action: GameAction): GameState {
   switch (action.type) {
+    case 'hydrate':
+      return { ...action.state, status: 'ready', error: null }
     case 'reset':
       return createInitialGameState()
     case 'start-briefing':

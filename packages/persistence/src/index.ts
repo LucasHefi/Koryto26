@@ -89,9 +89,78 @@ const SAVE_INPUT_KEYS = new Set([
 type UnknownRecord = { readonly [key: string]: unknown };
 
 function isPlainRecord(value: unknown): value is UnknownRecord {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
+  try {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+    const prototype = Object.getPrototypeOf(value);
+    return prototype === Object.prototype || prototype === null;
+  } catch {
+    return false;
+  }
+}
+
+function ownDataKeys(value: object): readonly string[] | null {
+  try {
+    const keys = Reflect.ownKeys(value);
+    const stringKeys: string[] = [];
+    for (const key of keys) {
+      if (typeof key !== 'string') return null;
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      if (descriptor === undefined || !('value' in descriptor)) return null;
+      stringKeys.push(key);
+    }
+    return stringKeys;
+  } catch {
+    return null;
+  }
+}
+
+function readOwnDataProperty(value: object, key: string): { readonly present: boolean; readonly value?: unknown } | null {
+  try {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (descriptor === undefined) return { present: false };
+    if (!('value' in descriptor)) return null;
+    return { present: true, value: descriptor.value };
+  } catch {
+    return null;
+  }
+}
+
+function rejectProxyByCloning(value: object, path: string): SaveError | undefined {
+  if (typeof globalThis.structuredClone !== 'function') {
+    return error('INVALID_JSON', 'Structured cloning is required to validate persisted values.', path);
+  }
+  try {
+    globalThis.structuredClone(value);
+    return undefined;
+  } catch {
+    return error('INVALID_JSON', 'Proxies and unclonable values are not JSON-safe.', path);
+  }
+}
+
+function isStandardArray(value: object): boolean {
+  try {
+    return Object.getPrototypeOf(value) === Array.prototype;
+  } catch {
+    return false;
+  }
+}
+
+function validateArrayKeys(value: object, length: number, path: string): SaveError | undefined {
+  try {
+    for (const key of Reflect.ownKeys(value)) {
+      if (key === 'length') continue;
+      if (typeof key !== 'string') {
+        return error('INVALID_JSON', 'Arrays may only contain canonical indexed keys.', path);
+      }
+      const index = Number(key);
+      if (!Number.isSafeInteger(index) || index < 0 || index >= length || String(index) !== key) {
+        return error('INVALID_JSON', 'Arrays may only contain canonical indexed keys.', `${path}.${key}`);
+      }
+    }
+    return undefined;
+  } catch {
+    return error('INVALID_JSON', 'Arrays may only contain canonical indexed keys.', path);
+  }
 }
 
 function error(code: SaveErrorCode, message: string, path?: string): SaveError {
@@ -130,25 +199,44 @@ function validateJson(value: unknown, path: string, ancestors: readonly object[]
 
   const nextAncestors = [...ancestors, value];
   if (Array.isArray(value)) {
+    if (!isStandardArray(value)) {
+      return { ok: false, error: error('INVALID_JSON', 'Arrays must use the standard Array prototype.', path) };
+    }
+    const lengthDescriptor = readOwnDataProperty(value, 'length');
+    if (lengthDescriptor === null || !lengthDescriptor.present || typeof lengthDescriptor.value !== 'number') {
+      return { ok: false, error: error('INVALID_JSON', 'Arrays must expose a data length.', path) };
+    }
+    const keyError = validateArrayKeys(value, lengthDescriptor.value, path);
+    if (keyError !== undefined) return { ok: false, error: keyError };
     const result: JsonValue[] = [];
-    for (let index = 0; index < value.length; index += 1) {
-      const item = validateJson(value[index], `${path}[${index}]`, nextAncestors);
+    for (let index = 0; index < lengthDescriptor.value; index += 1) {
+      const itemDescriptor = readOwnDataProperty(value, String(index));
+      if (itemDescriptor === null || !itemDescriptor.present) {
+        return { ok: false, error: error('INVALID_JSON', 'Arrays must contain own data elements.', `${path}[${index}]`) };
+      }
+      const item = validateJson(itemDescriptor.value, `${path}[${index}]`, nextAncestors);
       if (isFailure(item)) return item;
       result.push(item.value);
     }
-    return { ok: true, value: result };
+    const cloneError = rejectProxyByCloning(value, path);
+    return cloneError === undefined ? { ok: true, value: result } : { ok: false, error: cloneError };
   }
   if (!isPlainRecord(value)) {
     return { ok: false, error: error('INVALID_JSON', 'Only plain objects are JSON-safe.', path) };
   }
 
-  const result: Record<string, JsonValue> = {};
-  for (const key of Object.keys(value)) {
-    const item = validateJson(value[key], `${path}.${key}`, nextAncestors);
+  const keys = ownDataKeys(value);
+  if (keys === null) return { ok: false, error: error('INVALID_JSON', 'Only own data properties are JSON-safe.', path) };
+  const result: Record<string, JsonValue> = keys.includes('__proto__') ? Object.create(null) as Record<string, JsonValue> : {};
+  for (const key of keys) {
+    const descriptor = readOwnDataProperty(value, key);
+    if (descriptor === null || !descriptor.present) return { ok: false, error: error('INVALID_JSON', 'Only own data properties are JSON-safe.', `${path}.${key}`) };
+    const item = validateJson(descriptor.value, `${path}.${key}`, nextAncestors);
     if (isFailure(item)) return item;
     result[key] = item.value;
   }
-  return { ok: true, value: result };
+  const cloneError = rejectProxyByCloning(value, path);
+  return cloneError === undefined ? { ok: true, value: result } : { ok: false, error: cloneError };
 }
 
 function canonicalStringify(value: JsonValue): string {
@@ -186,7 +274,11 @@ function checksumPayload(envelope: Omit<SaveEnvelope, 'checksum'>): JsonObject {
 }
 
 export function computeSaveChecksum(envelope: Omit<SaveEnvelope, 'checksum'>): string {
-  const validated = validateJson(checksumPayload(envelope), '$', []);
+  const validatedEnvelope = validateJson(envelope, '$', []);
+  if (isFailure(validatedEnvelope)) {
+    throw new SaveValidationError(validatedEnvelope.error);
+  }
+  const validated = validateJson(checksumPayload(validatedEnvelope.value as Omit<SaveEnvelope, 'checksum'>), '$', []);
   if (isFailure(validated)) {
     throw new SaveValidationError(validated.error);
   }
@@ -206,7 +298,8 @@ export class SaveValidationError extends Error {
 }
 
 function assertInputString(record: UnknownRecord, key: string): string {
-  const value = record[key];
+  const property = readOwnDataProperty(record, key);
+  const value = property?.value;
   if (typeof value !== 'string' || value.length === 0) {
     throw new SaveValidationError(error('INVALID_FIELD', 'Expected a non-empty string.', `$.${key}`));
   }
@@ -219,7 +312,11 @@ function normalizeInput<TSnapshot extends JsonValue, TCommand extends JsonValue>
   if (!isPlainRecord(input)) {
     throw new SaveValidationError(error('INVALID_ENVELOPE', 'SaveEnvelope input must be a plain object.', '$'));
   }
-  for (const key of Object.keys(input)) {
+  const keys = ownDataKeys(input);
+  if (keys === null) {
+    throw new SaveValidationError(error('INVALID_ENVELOPE', 'SaveEnvelope input must contain only own data properties.', '$'));
+  }
+  for (const key of keys) {
     if (SAVE_INPUT_KEYS.has(key)) continue;
     throw new SaveValidationError(error('INVALID_ENVELOPE', `Unknown SaveEnvelope input field: ${key}.`, `$.${key}`));
   }
@@ -232,17 +329,40 @@ function normalizeInput<TSnapshot extends JsonValue, TCommand extends JsonValue>
     throw new SaveValidationError(error('INVALID_GAME_DATE', 'gameDate must be a valid YYYY-MM-DD date.', '$.gameDate'));
   }
 
-  const snapshot = validateJson(input.snapshot, '$.snapshot', []);
+  const snapshotProperty = readOwnDataProperty(input, 'snapshot');
+  const commandsProperty = readOwnDataProperty(input, 'commands');
+  if (snapshotProperty === null || commandsProperty === null) {
+    throw new SaveValidationError(error('INVALID_ENVELOPE', 'SaveEnvelope input must contain only own data properties.', '$'));
+  }
+  const snapshot = validateJson(snapshotProperty.value, '$.snapshot', []);
   if (isFailure(snapshot)) throw new SaveValidationError(snapshot.error);
-  if (!Array.isArray(input.commands)) {
+  if (!Array.isArray(commandsProperty.value)) {
     throw new SaveValidationError(error('INVALID_FIELD', 'commands must be an array.', '$.commands'));
   }
+  if (!isStandardArray(commandsProperty.value)) {
+    throw new SaveValidationError(error('INVALID_JSON', 'commands must use the standard Array prototype.', '$.commands'));
+  }
   const commands: JsonValue[] = [];
-  for (let index = 0; index < input.commands.length; index += 1) {
-    const command = validateJson(input.commands[index], `$.commands[${index}]`, []);
+  const commandLength = readOwnDataProperty(commandsProperty.value, 'length');
+  if (commandLength === null || !commandLength.present || typeof commandLength.value !== 'number') {
+    throw new SaveValidationError(error('INVALID_FIELD', 'commands must be an array.', '$.commands'));
+  }
+  const commandKeyError = validateArrayKeys(commandsProperty.value, commandLength.value, '$.commands');
+  if (commandKeyError !== undefined) throw new SaveValidationError(commandKeyError);
+  for (let index = 0; index < commandLength.value; index += 1) {
+    const commandProperty = readOwnDataProperty(commandsProperty.value, String(index));
+    if (commandProperty === null || !commandProperty.present) {
+      throw new SaveValidationError(error('INVALID_JSON', 'commands must contain own data elements.', `$.commands[${index}]`));
+    }
+    const command = validateJson(commandProperty.value, `$.commands[${index}]`, []);
     if (isFailure(command)) throw new SaveValidationError(command.error);
     commands.push(command.value);
   }
+  const commandsCloneError = rejectProxyByCloning(commandsProperty.value, '$.commands');
+  if (commandsCloneError !== undefined) throw new SaveValidationError(commandsCloneError);
+
+  const inputCloneError = rejectProxyByCloning(input, '$');
+  if (inputCloneError !== undefined) throw new SaveValidationError(inputCloneError);
 
   return {
     schemaVersion: SAVE_SCHEMA_VERSION,
@@ -274,18 +394,26 @@ export function parseSaveEnvelope<TSnapshot extends JsonValue = JsonValue, TComm
   if (!isPlainRecord(input)) {
     return { ok: false, error: error('INVALID_ENVELOPE', 'SaveEnvelope must be a plain object.', '$') };
   }
-  if (input.schemaVersion !== SAVE_SCHEMA_VERSION) {
+  const keys = ownDataKeys(input);
+  if (keys === null) return { ok: false, error: error('INVALID_ENVELOPE', 'SaveEnvelope must contain only own data properties.', '$') };
+  const schemaVersion = readOwnDataProperty(input, 'schemaVersion');
+  const kind = readOwnDataProperty(input, 'kind');
+  const checksum = readOwnDataProperty(input, 'checksum');
+  if (schemaVersion === null || kind === null || checksum === null) {
+    return { ok: false, error: error('INVALID_ENVELOPE', 'SaveEnvelope must contain only own data properties.', '$') };
+  }
+  if (schemaVersion.value !== SAVE_SCHEMA_VERSION) {
     return { ok: false, error: error('UNSUPPORTED_SCHEMA_VERSION', `schemaVersion must be ${SAVE_SCHEMA_VERSION}.`, '$.schemaVersion') };
   }
-  if (input.kind !== 'SaveEnvelope') {
+  if (kind.value !== 'SaveEnvelope') {
     return { ok: false, error: error('INVALID_ENVELOPE', 'kind must be SaveEnvelope.', '$.kind') };
   }
-  for (const key of Object.keys(input)) {
+  for (const key of keys) {
     if (!ENVELOPE_KEYS.has(key)) {
       return { ok: false, error: error('INVALID_ENVELOPE', `Unknown SaveEnvelope field: ${key}.`, `$.${key}`) };
     }
   }
-  if (typeof input.checksum !== 'string' || input.checksum.length === 0) {
+  if (typeof checksum.value !== 'string' || checksum.value.length === 0) {
     return { ok: false, error: error('INVALID_FIELD', 'checksum must be a non-empty string.', '$.checksum') };
   }
 
@@ -296,14 +424,16 @@ export function parseSaveEnvelope<TSnapshot extends JsonValue = JsonValue, TComm
       rulePackVersion: assertInputString(input, 'rulePackVersion'),
       gameDate: assertInputString(input, 'gameDate'),
       rootSeed: assertInputString(input, 'rootSeed'),
-      snapshot: input.snapshot as TSnapshot,
-      commands: input.commands as readonly TCommand[],
+      snapshot: readOwnDataProperty(input, 'snapshot')?.value as TSnapshot,
+      commands: readOwnDataProperty(input, 'commands')?.value as readonly TCommand[],
     });
+    const inputCloneError = rejectProxyByCloning(input, '$');
+    if (inputCloneError !== undefined) return { ok: false, error: inputCloneError };
     const expectedChecksum = computeSaveChecksum(normalized);
-    if (input.checksum !== expectedChecksum) {
+    if (checksum.value !== expectedChecksum) {
       return { ok: false, error: error('CHECKSUM_MISMATCH', 'SaveEnvelope checksum does not match its contents.', '$.checksum') };
     }
-    return { ok: true, value: { ...normalized, checksum: input.checksum } };
+      return { ok: true, value: { ...normalized, checksum: checksum.value } };
   } catch (caught: unknown) {
     if (caught instanceof SaveValidationError) {
       return { ok: false, error: { code: caught.code, message: caught.message, ...(caught.path === undefined ? {} : { path: caught.path }) } };
