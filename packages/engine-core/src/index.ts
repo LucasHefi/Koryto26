@@ -52,10 +52,42 @@ export type EngineCommand =
       readonly debtChange: number;
     };
 
+export type EngineEvent =
+  | {
+      readonly type: 'advance';
+      readonly unit: ScheduleUnit;
+      readonly amount: number;
+      readonly fromDate: DateString;
+      readonly toDate: DateString;
+      readonly fromDayIndex: number;
+      readonly toDayIndex: number;
+    }
+  | {
+      readonly type: 'adjust-treasury';
+      readonly delta: number;
+      readonly fromTreasury: number;
+      readonly toTreasury: number;
+    }
+  | {
+      readonly type: 'set-paused';
+      readonly fromPaused: boolean;
+      readonly toPaused: boolean;
+    }
+  | {
+      readonly type: 'record-fiscal-period';
+      readonly taxRevenue: number;
+      readonly spending: number;
+      readonly balance: number;
+      readonly debtChange: number;
+      readonly fromPublicDebt: number;
+      readonly toPublicDebt: number;
+    };
+
 export interface CommandApplication {
   readonly accepted: boolean;
   readonly state: CanonicalState;
   readonly errors: readonly string[];
+  readonly events: readonly EngineEvent[];
 }
 
 export interface InvariantReport {
@@ -148,6 +180,7 @@ export function createScheduler(): Scheduler {
 }
 
 const scheduler = createScheduler();
+const EMPTY_EVENTS: readonly EngineEvent[] = Object.freeze([]);
 
 export function applyCommand(
   state: CanonicalState,
@@ -155,22 +188,22 @@ export function applyCommand(
 ): CommandApplication {
   const initialErrors = validateInvariants(state);
   if (initialErrors.errors.length > 0) {
-    return { accepted: false, state, errors: initialErrors.errors };
+    return rejected(state, initialErrors.errors);
   }
 
   const normalized = normalizeCommand(command);
   if (normalized.errors.length > 0) {
-    return { accepted: false, state, errors: normalized.errors };
+    return rejected(state, normalized.errors);
   }
 
   const safeCommand = normalized.command;
   if (safeCommand === undefined) {
-    return { accepted: false, state, errors: ['command could not be inspected safely'] };
+    return rejected(state, ['command could not be inspected safely']);
   }
 
   const commandErrors = validateCommand(safeCommand);
   if (commandErrors.length > 0) {
-    return { accepted: false, state, errors: commandErrors };
+    return rejected(state, commandErrors);
   }
 
   try {
@@ -193,13 +226,13 @@ export function applyCommand(
         const balance = safeCommand.taxRevenue - safeCommand.spending;
         const publicDebt = ledger.publicDebt + safeCommand.debtChange;
         if (!Number.isSafeInteger(balance)) {
-          return { accepted: false, state, errors: ['record-fiscal-period balance must be a safe integer'] };
+          return rejected(state, ['record-fiscal-period balance must be a safe integer']);
         }
         if (!Number.isSafeInteger(publicDebt)) {
-          return { accepted: false, state, errors: ['record-fiscal-period publicDebt must be a safe integer'] };
+          return rejected(state, ['record-fiscal-period publicDebt must be a safe integer']);
         }
         if (publicDebt < 0) {
-          return { accepted: false, state, errors: ['record-fiscal-period would make publicDebt negative'] };
+          return rejected(state, ['record-fiscal-period would make publicDebt negative']);
         }
         nextState = {
           ...state,
@@ -218,12 +251,54 @@ export function applyCommand(
 
     const nextErrors = validateInvariants(nextState);
     if (nextErrors.errors.length > 0) {
-      return { accepted: false, state, errors: nextErrors.errors };
+      return rejected(state, nextErrors.errors);
     }
-    return { accepted: true, state: nextState, errors: [] };
+    return { accepted: true, state: nextState, errors: [], events: Object.freeze([createEvent(safeCommand, state, nextState)]) };
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Command application failed';
-    return { accepted: false, state, errors: [message] };
+    return rejected(state, [message]);
+  }
+}
+
+function rejected(state: CanonicalState, errors: readonly string[]): CommandApplication {
+  return { accepted: false, state, errors, events: EMPTY_EVENTS };
+}
+
+function createEvent(command: EngineCommand, before: CanonicalState, after: CanonicalState): EngineEvent {
+  switch (command.type) {
+    case 'advance':
+      return Object.freeze({
+        type: command.type,
+        unit: command.unit,
+        amount: command.amount,
+        fromDate: before.date,
+        toDate: after.date,
+        fromDayIndex: before.dayIndex,
+        toDayIndex: after.dayIndex,
+      });
+    case 'adjust-treasury':
+      return Object.freeze({
+        type: command.type,
+        delta: command.delta,
+        fromTreasury: before.treasury,
+        toTreasury: after.treasury,
+      });
+    case 'set-paused':
+      return Object.freeze({
+        type: command.type,
+        fromPaused: before.paused,
+        toPaused: after.paused,
+      });
+    case 'record-fiscal-period':
+      return Object.freeze({
+        type: command.type,
+        taxRevenue: command.taxRevenue,
+        spending: command.spending,
+        balance: after.fiscalLedger.balance,
+        debtChange: command.debtChange,
+        fromPublicDebt: before.fiscalLedger.publicDebt,
+        toPublicDebt: after.fiscalLedger.publicDebt,
+      });
   }
 }
 

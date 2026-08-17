@@ -28,6 +28,91 @@ function run(seed: number): ReturnType<typeof createSnapshot> {
 }
 
 describe('engine-core walking skeleton', () => {
+  it('returns one exact immutable event for every accepted command variant', () => {
+    const state = createInitialState(1, '2025-01-31');
+    const cases = [
+      [{ type: 'advance', unit: 'day', amount: 3 } as const, {
+        type: 'advance', unit: 'day', amount: 3,
+        fromDate: '2025-01-31', toDate: '2025-02-03', fromDayIndex: 0, toDayIndex: 3,
+      }],
+      [{ type: 'adjust-treasury', delta: 125 } as const, {
+        type: 'adjust-treasury', delta: 125, fromTreasury: 0, toTreasury: 125,
+      }],
+      [{ type: 'set-paused', paused: true } as const, {
+        type: 'set-paused', fromPaused: false, toPaused: true,
+      }],
+      [{ type: 'record-fiscal-period', taxRevenue: 125, spending: 80, debtChange: 20 } as const, {
+        type: 'record-fiscal-period', taxRevenue: 125, spending: 80, balance: 45,
+        debtChange: 20, fromPublicDebt: 0, toPublicDebt: 20,
+      }],
+    ] as const;
+
+    for (const [command, expected] of cases) {
+      const result = applyCommand(state, command);
+      expect(result.accepted).toBe(true);
+      expect(result.events.length).toBe(1);
+      expect(result.events[0]).toEqual(expected);
+      expect(Object.keys(result.events[0]!)).toEqual(Object.keys(expected));
+      expect(Object.isFrozen(result.events)).toBe(true);
+      expect(Object.isFrozen(result.events[0])).toBe(true);
+      let arrayMutationThrew = false;
+      try {
+        (result.events as unknown as unknown[]).push(expected);
+      } catch {
+        arrayMutationThrew = true;
+      }
+      expect(arrayMutationThrew).toBe(true);
+      let eventMutationThrew = false;
+      try {
+        ((result.events[0] as unknown as { delta?: number }).delta = 999);
+      } catch {
+        eventMutationThrew = true;
+      }
+      expect(eventMutationThrew).toBe(true);
+    }
+  });
+
+  it('returns a frozen empty event list for every rejected command', () => {
+    const state = createInitialState(2);
+    const result = applyCommand(state, { type: 'record-fiscal-period', taxRevenue: 0, spending: 0, debtChange: -1 });
+
+    expect(result.accepted).toBe(false);
+    expect(result.events).toEqual([]);
+    expect(Object.isFrozen(result.events)).toBe(true);
+    let mutationThrew = false;
+    try {
+      (result.events as unknown as unknown[]).push({});
+    } catch {
+      mutationThrew = true;
+    }
+    expect(mutationThrew).toBe(true);
+    expect(result.state).toBe(state);
+  });
+
+  it('keeps accepted and rejected event logs deterministic without state metadata', () => {
+    const log: readonly EngineCommand[] = [
+      { type: 'advance', unit: 'month', amount: 1 },
+      { type: 'adjust-treasury', delta: 10 },
+      { type: 'advance', unit: 'hour', amount: 1 } as never,
+      { type: 'set-paused', paused: true },
+    ];
+    const runLog = () => {
+      let state = createInitialState(7, '2025-01-31');
+      const events: unknown[] = [];
+      for (const command of log) {
+        const result = applyCommand(state, command);
+        events.push(...result.events);
+        state = result.state;
+      }
+      return { events, snapshot: createSnapshot(state) };
+    };
+    const first = runLog();
+    const second = runLog();
+    expect(second).toEqual(first);
+    expect(first.events.length).toBe(3);
+    expect(/seed|canonical|transport|state/.test(JSON.stringify(first.events))).toBe(false);
+  });
+
   it('produces identical snapshots and hash inputs for the same seed and commands', () => {
     const first = run(0x26);
     const second = run(0x26);
