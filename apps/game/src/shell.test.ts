@@ -12,6 +12,68 @@ const { createEngineWorkerTransport } = await import('../../../packages/app-inte
 const { createErrorEnvelope } = await import('../../../packages/worker-bridge/src/index.ts')
 const { createInitialGameState, gameReducer, replayMarker } = await import('./game-model.ts')
 
+test('Přehled exposes the projection-driven Czech KPI registry and honest detail states', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  const labels = ['Finance a hotovost', 'Veřejný dluh', 'Dluh / HDP', 'HDP', 'Inflace', 'Nezaměstnanost', 'Sazba ČNB', 'Podpora koalice', 'Důvěra v instituce', 'Veřejné služby', 'Volební riziko']
+  for (const label of labels) assert.match(mainSource, new RegExp(label))
+  assert.match(mainSource, /subscribeProjection/)
+  assert.match(mainSource, /getProjection/)
+  for (const state of ['loading', 'pending', 'stale', 'unavailable', 'error']) assert.match(mainSource, new RegExp(state))
+  assert.match(mainSource, /Co se změnilo\?/)
+  assert.match(mainSource, /Co může hráč udělat\?/)
+  assert.match(mainSource, /<details|<button/)
+})
+
+test('projection overview remains visible after agenda transition and preserves pending or stale snapshots', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  const stylesSource = readFileSync(resolve(sourceRoot, 'styles.css'), 'utf8')
+  assert.match(mainSource, /state\.phase === 'briefing' \|\| projection !== undefined/)
+  assert.match(stylesSource, /overview-kpi-pending/)
+  assert.match(stylesSource, /overview-kpi-stale/)
+  assert.match(mainSource, /workerError !== undefined && projection === undefined/)
+  assert.match(mainSource, /Worker: \{workerError\}/)
+})
+
+test('every overview KPI visibly identifies its unit, period, validity, and provenance', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  assert.match(mainSource, /presentationUnit/)
+  assert.match(mainSource, /metric\??\.unit/)
+  assert.match(mainSource, /metric\??\.validity/)
+  assert.match(mainSource, /metric\??\.provenance/)
+  assert.match(mainSource, /snapshot\??\.provenance/)
+  assert.match(mainSource, /Registry metadata/)
+})
+
+test('current overview metrics mark absent or unavailable mappings as unavailable without overriding global precedence', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  assert.match(mainSource, /const globalStatus = getOverviewStatus\(snapshot, runtimeStatus\)/)
+  assert.match(mainSource, /const metricUnavailable = metric === undefined \|\| metric\.status === 'unavailable'/)
+  assert.match(mainSource, /globalStatus === 'current' && metricUnavailable \? 'unavailable' : globalStatus/)
+})
+
+test('overview detail copy does not borrow global events for unavailable metrics', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  assert.match(mainSource, /Příčina není poskytnuta projekcí\./)
+  assert.match(mainSource, /Další dopad není poskytnut projekcí\./)
+  assert.match(mainSource, /definition\.id === 'finance\.treasury' && event\?\.type === 'adjust-treasury'/)
+  assert.match(mainSource, /definition\.id === 'finance\.public-debt' && event\?\.type === 'record-fiscal-period'/)
+})
+
+test('overview detail causes use localized truthful event copy', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  assert.match(mainSource, /Projekce uvádí úpravu pokladny\./)
+  assert.match(mainSource, /Projekce uvádí uzavření fiskálního období\./)
+  assert.doesNotMatch(mainSource, /\{relevantEvent\?\.type\}/)
+})
+
+test('overview detail summary has a 44px touch target', () => {
+  const stylesSource = readFileSync(resolve(sourceRoot, 'styles.css'), 'utf8')
+  assert.match(stylesSource, /\.overview-kpi-detail summary\s*\{[^}]*display:\s*flex/)
+  assert.match(stylesSource, /\.overview-kpi-detail summary\s*\{[^}]*align-items:\s*center/)
+  assert.match(stylesSource, /\.overview-kpi-detail summary\s*\{[^}]*min-height:\s*44px/)
+  assert.match(stylesSource, /\.overview-kpi-detail summary\s*\{[^}]*padding:\s*[^;}]+/)
+})
+
 test('game shell exposes a mount point and Czech mobile viewport contract', () => {
   const indexPath = resolve(appRoot, 'index.html')
   assert.equal(existsSync(indexPath), true, 'apps/game/index.html must exist')

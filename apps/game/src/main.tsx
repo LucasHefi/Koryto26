@@ -5,6 +5,7 @@ import { createInitialGameState, gameReducer, replayMarker, type GameState } fro
 import { createSaveForUpdate } from './pwa-save'
 import { createPwaUpdateController, registerPwaServiceWorker, type PwaUpdateController, type PwaUpdateState } from './pwa-update'
 import { createWorkerBackedRuntime, type WorkerBackedRuntime, type WorkerRuntimeState } from './worker-runtime'
+import type { ProjectionMetric, ProjectionSnapshot } from '../../../packages/app-integration/src/projection.ts'
 import { GameSaveRuntime } from './game-save'
 import './styles.css'
 
@@ -60,6 +61,96 @@ function EmptyState({ onReset }: { readonly onReset: () => void }) {
       <h2>Agenda je prázdná.</h2>
       <p>Vyberte nejdřív jednu variantu, aby bylo možné otevřít koaliční jednání.</p>
       <button type="button" className="button button-secondary" onClick={onReset}>Zpět na briefing</button>
+    </section>
+  )
+}
+
+const OVERVIEW_KPIS = [
+  { id: 'finance.treasury', label: 'Finance a hotovost', unit: 'Kč', period: 'stav k datu', validity: 'čeká na datum typed projekce', explanation: 'Hotovost státní pokladny podle poslední ověřené projekce.' },
+  { id: 'finance.public-debt', label: 'Veřejný dluh', unit: 'Kč', period: 'stav k datu', validity: 'čeká na datum typed projekce', explanation: 'Absolutní veřejný dluh zatím nemá typed projekci.' },
+  { id: 'finance.debt-to-gdp', label: 'Dluh / HDP', unit: '%', period: 'stav k datu', validity: 'čeká na datum typed projekce', explanation: 'Poměr dluhu k HDP zatím nemá typed projekci.' },
+  { id: 'economy.gdp', label: 'HDP', unit: 'Kč', period: 'stav k datu', validity: 'čeká na datum typed projekce', explanation: 'HDP zatím nemá typed projekci.' },
+  { id: 'economy.inflation', label: 'Inflace', unit: '%', period: 'stav k datu', validity: 'čeká na datum typed projekce', explanation: 'Inflace zatím nemá typed projekci.' },
+  { id: 'economy.unemployment', label: 'Nezaměstnanost', unit: '%', period: 'stav k datu', validity: 'čeká na datum typed projekce', explanation: 'Trh práce zatím nemá typed projekci.' },
+  { id: 'institutions.central-bank-rate', label: 'Sazba ČNB', unit: '%', period: 'stav k datu', validity: 'čeká na datum typed projekce', explanation: 'Rozhodnutí centrální banky zatím nemá typed projekci.' },
+  { id: 'politics.coalition-support', label: 'Podpora koalice', unit: '%', period: 'stav k datu', validity: 'čeká na datum typed projekce', explanation: 'Podpora koalice zatím nemá typed projekci.' },
+  { id: 'institutions.trust', label: 'Důvěra v instituce', unit: '%', period: 'stav k datu', validity: 'čeká na datum typed projekce', explanation: 'Důvěra v instituce zatím nemá typed projekci.' },
+  { id: 'services.public-services', label: 'Veřejné služby', unit: '%', period: 'stav k datu', validity: 'čeká na datum typed projekce', explanation: 'Stav veřejných služeb zatím nemá typed projekci.' },
+  { id: 'politics.election-risk', label: 'Volební riziko', unit: '%', period: 'stav k datu', validity: 'čeká na datum typed projekce', explanation: 'Volební riziko zatím nemá typed projekci.' },
+] as const
+
+type OverviewKpi = (typeof OVERVIEW_KPIS)[number]
+
+function getOverviewStatus(snapshot: ProjectionSnapshot | undefined, runtimeStatus: WorkerRuntimeState['status']): 'current' | 'pending' | 'stale' | 'error' | 'unavailable' {
+  if (snapshot !== undefined && runtimeStatus === 'dispatching') return 'pending'
+  if (snapshot !== undefined && runtimeStatus === 'error') return 'stale'
+  if (snapshot !== undefined) return 'current'
+  if (runtimeStatus === 'dispatching') return 'pending'
+  if (runtimeStatus === 'error') return 'error'
+  return 'unavailable'
+}
+
+function OverviewMetric({ definition, metric, snapshot, runtimeStatus }: { readonly definition: OverviewKpi; readonly metric: ProjectionMetric | undefined; readonly snapshot: ProjectionSnapshot | undefined; readonly runtimeStatus: WorkerRuntimeState['status'] }) {
+  const globalStatus = getOverviewStatus(snapshot, runtimeStatus)
+  const metricUnavailable = metric === undefined || metric.status === 'unavailable'
+  const overviewStatus = globalStatus === 'current' && metricUnavailable ? 'unavailable' : globalStatus
+  const unavailable = metricUnavailable || snapshot === undefined
+  const presentationUnit = metric?.unit === 'currency' ? 'Kč' : metric?.unit === 'percent' ? '%' : definition.unit
+  const period = metric?.period === 'as-of' ? 'stav k datu' : definition.period
+  const validity = metric === undefined ? definition.validity : `${metric.validity.from}–${metric.validity.to ?? 'otevřená'}`
+  const metricProvenance = metric?.provenance ?? 'Registry metadata'
+  const delta = metric?.delta
+  const direction = delta === undefined ? 'Směr změny není k dispozici.' : delta === 0 ? 'Beze změny' : delta > 0 ? 'Roste' : 'Klesá'
+  const event = snapshot?.events?.at(-1)
+  const relevantEvent = definition.id === 'finance.treasury' && event?.type === 'adjust-treasury'
+    ? event
+    : definition.id === 'finance.public-debt' && event?.type === 'record-fiscal-period'
+      ? event
+      : undefined
+  const cause = unavailable
+    ? 'Příčina není poskytnuta projekcí.'
+    : relevantEvent?.type === 'adjust-treasury'
+      ? 'Projekce uvádí úpravu pokladny.'
+      : relevantEvent?.type === 'record-fiscal-period'
+        ? 'Projekce uvádí uzavření fiskálního období.'
+        : 'Příčina není poskytnuta projekcí.'
+  const nextImpact = 'Další dopad není poskytnut projekcí.'
+  const detailId = `overview-detail-${definition.id.replaceAll('.', '-')}`
+  return (
+    <article className={`overview-kpi overview-kpi-${overviewStatus}`}>
+      <div className="overview-kpi-head"><span className="kpi-label">{definition.label}</span><span className="kpi-status">{overviewStatus}</span></div>
+      <strong className="kpi-value">{unavailable || metric?.value === undefined ? 'Nedostupné' : `${new Intl.NumberFormat('cs-CZ').format(metric.value)} ${presentationUnit}`}</strong>
+      <p className="kpi-meta">Jednotka: {presentationUnit} · období: {period} · platnost: {validity} · {direction}</p>
+      <p className="kpi-provenance">Původ metriky: {metricProvenance} · původ projekce: {snapshot?.provenance ?? 'unavailable'} · nejistota: {snapshot?.uncertainty ?? 'unavailable'}</p>
+      <details id={detailId} className="overview-kpi-detail">
+        <summary>Vysvětlit indikátor</summary>
+        <dl>
+          <div><dt>Co se změnilo?</dt><dd>{unavailable ? 'Ověřená hodnota není k dispozici.' : `${direction}.`}</dd></div>
+          <div><dt>Proč se to změnilo?</dt><dd>{cause}</dd></div>
+          <div><dt>Kdy se projeví další dopad?</dt><dd>{nextImpact}</dd></div>
+          <div><dt>Jak jistý je výpočet?</dt><dd>{snapshot?.uncertainty ?? 'Nejistota není k dispozici.'}</dd></div>
+          <div><dt>Co může hráč udělat?</dt><dd>{unavailable ? 'Počkat na typed projekci; UI hodnotu nedopočítává. stale snapshot se nevydává za aktuální.' : 'Rozhodnutí v Agendě může ovlivnit další worker tick.'}</dd></div>
+        </dl>
+        {snapshot && <small>tick {snapshot.tick} · sekvence {snapshot.sequence} · marker {snapshot.stateHash.slice(0, 18)}</small>}
+      </details>
+    </article>
+  )
+}
+
+function Overview({ snapshot, runtimeStatus, workerError }: { readonly snapshot: ProjectionSnapshot | undefined; readonly runtimeStatus: WorkerRuntimeState['status']; readonly workerError?: string }) {
+  const metrics = snapshot?.metrics
+  const status = getOverviewStatus(snapshot, runtimeStatus)
+  return (
+    <section className="overview-section" aria-labelledby="overview-heading">
+      <div className="section-heading">
+        <span className="section-index">01</span>
+        <div><p className="eyebrow">PŘEHLED / STAV REPUBLIKY</p><h1 id="overview-heading">Česká republika na první pohled.</h1><p className="section-copy">Živá projekce z workeru. Hodnoty nejsou dopočítávané ve frontendu.</p></div>
+      </div>
+      <div className={`overview-status overview-status-${status}`} role="status" aria-live="polite">{status === 'pending' ? (snapshot ? `Čekám na novou projekci · zachován snapshot ${snapshot.date}` : 'Čekám na worker projekci…') : status === 'stale' ? `Zobrazuji poslední platný snapshot · ${snapshot?.date}` : snapshot ? `Nová projekce · ${snapshot.date} · sekvence ${snapshot.sequence}` : runtimeStatus === 'error' ? 'Projekce je v chybě.' : 'Projekce zatím není k dispozici.'}</div>
+      {status === 'stale' && workerError !== undefined && <p className="overview-worker-error" role="alert">Worker: {workerError}</p>}
+      <div className="overview-grid">
+        {OVERVIEW_KPIS.map((definition) => <OverviewMetric key={definition.id} definition={definition} metric={metrics?.find((metric) => metric.id === definition.id)} snapshot={snapshot} runtimeStatus={runtimeStatus} />)}
+      </div>
     </section>
   )
 }
@@ -438,6 +529,7 @@ export function GameApp() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [workerRuntime, setWorkerRuntime] = useState<WorkerBackedRuntime | null>(null)
   const [workerState, setWorkerState] = useState<WorkerRuntimeState>({ status: 'idle' })
+  const [projection, setProjection] = useState<ProjectionSnapshot | undefined>(undefined)
   const [pwaUpdateState, setPwaUpdateState] = useState<PwaUpdateState>({ status: 'ready' })
   const [saveState, setSaveState] = useState<GameSaveUiState>({ status: 'loading' })
   const [runtimeGeneration, setRuntimeGeneration] = useState(0)
@@ -569,8 +661,12 @@ export function GameApp() {
     const unsubscribe = runtime.subscribe((next) => {
       if (mounted) setWorkerState(next)
     })
+    const unsubscribeProjection = runtime.subscribeProjection((next) => {
+      if (mounted) setProjection(next)
+    })
     setWorkerRuntime(runtime)
     setWorkerState(runtime.getState())
+    setProjection(runtime.getProjection())
     try {
       setAdapter(createVerticalSliceAdapter())
       setLoadError(null)
@@ -580,6 +676,7 @@ export function GameApp() {
     return () => {
       mounted = false
       unsubscribe()
+      unsubscribeProjection()
       runtime.close()
     }
   }, [runtimeGeneration])
@@ -625,6 +722,7 @@ export function GameApp() {
     setLoadError(null)
     setWorkerRuntime(null)
     setWorkerState({ status: 'idle' })
+    setProjection(undefined)
     dispatch({ type: 'retry' })
     setRuntimeGeneration((generation) => generation + 1)
   }
@@ -640,7 +738,8 @@ export function GameApp() {
   }
   const startBriefing = openAgenda
 
-  const integrationError = loadError ?? (workerState.status === 'error' ? workerState.message : null)
+  const workerError = workerState.status === 'error' ? workerState.message : undefined
+  const integrationError = loadError ?? (workerError !== undefined && projection === undefined ? workerError : null)
   const confirmPwaUpdate = () => {
     const controller = pwaUpdateControllerRef.current
     if (controller === null) {
@@ -715,9 +814,10 @@ export function GameApp() {
           {adapter ? <TopBar state={state} seed={adapter.scenario.seed} workerState={workerState} saveState={saveState} pwaState={pwaUpdateState} onMenuToggle={() => setMobileNavOpen((open) => !open)} menuOpen={mobileNavOpen} menuButtonRef={menuButtonRef} /> : <header className="topbar"><button ref={menuButtonRef} type="button" className="menu-toggle button button-secondary" aria-expanded={mobileNavOpen} aria-controls="main-navigation" onClick={() => setMobileNavOpen((open) => !open)}>Menu</button><div className="brand-lockup"><span className="brand-mark" aria-hidden="true">K</span><div><p className="eyebrow">KORYTO26 / PRVNÍ MANDÁT</p><p className="brand-name">Kormidlo republiky</p></div></div></header>}
           <main className="app-content" id="main-content" aria-labelledby="current-view-heading">
             <p className="sr-only" id="current-view-heading">{PHASE_LABELS[state.phase]}</p>
-            <SaveControls state={state} saveRuntime={saveRuntimeRef.current} saveState={saveState} onSave={saveNow} onExport={exportSave} onImport={importSave} />
-            {integrationError ? <ErrorState message={integrationError} onRetry={retry} /> : adapter === null ? <LoadingState /> : <>
-          {state.phase === 'briefing' && <Briefing adapter={adapter} onContinue={startBriefing} opening={workerState.status === 'dispatching'} />}
+                <SaveControls state={state} saveRuntime={saveRuntimeRef.current} saveState={saveState} onSave={saveNow} onExport={exportSave} onImport={importSave} />
+                {integrationError ? <ErrorState message={integrationError} onRetry={retry} /> : adapter === null ? <LoadingState /> : <>
+              {(state.phase === 'briefing' || projection !== undefined) && <Overview snapshot={projection} runtimeStatus={workerState.status} workerError={workerError} />}
+              {state.phase === 'briefing' && <Briefing adapter={adapter} onContinue={startBriefing} opening={workerState.status === 'dispatching'} />}
           {state.phase === 'agenda' && <Agenda adapter={adapter} onSelect={(decisionId) => dispatch({ type: 'select-decision', decisionId })} />}
           {state.phase === 'coalition' && <Coalition adapter={adapter} state={state} onToggle={(partyId) => dispatch({ type: 'toggle-party', partyId })} onNegotiate={() => dispatch({ type: 'negotiate', adapter })} />}
           {state.phase === 'legislation' && <Legislation adapter={adapter} state={state} onEnact={() => dispatch({ type: 'enact', adapter })} />}

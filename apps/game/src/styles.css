@@ -90,6 +90,33 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
 .fact-card p { margin: 0.45rem 0 0; color: var(--muted); font-size: 0.8rem; line-height: 1.45; }
 
 .content-section { padding: 1rem 0 4rem; }
+.overview-section { padding: 1rem 0 3rem; }
+.overview-section h1 { max-width: 14ch; margin: 0.65rem 0 0.8rem; color: var(--ink); font-family: Georgia, serif; font-size: clamp(2.5rem, 8vw, 5.5rem); font-weight: 400; line-height: 0.92; letter-spacing: -0.075em; }
+.overview-status { margin: 0 0 1rem; padding: 0.7rem 0.8rem; border-left: 3px solid var(--accent); background: rgba(213, 239, 134, 0.08); color: var(--muted); font-size: 0.75rem; }
+.overview-status-pending { border-color: #ff9b6b; }
+.overview-status-stale { border-color: #ff8f8f; background: rgba(255, 143, 143, 0.08); }
+.overview-worker-error { margin: -0.4rem 0 1rem; color: #ff8f8f; font-size: 0.75rem; }
+.overview-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 0.7rem; }
+.overview-kpi { min-width: 0; padding: 0.9rem; border: 1px solid var(--line); background: var(--surface); }
+.overview-kpi-pending { border-color: rgba(255, 155, 107, 0.45); }
+.overview-kpi-stale { border-color: rgba(255, 143, 143, 0.6); }
+.overview-kpi-error { border-color: rgba(255, 143, 143, 0.6); }
+.overview-kpi-unavailable { border-style: dashed; }
+.overview-kpi-head { display: flex; justify-content: space-between; gap: 0.5rem; }
+.kpi-label { color: var(--muted); font-size: 0.7rem; font-weight: 800; }
+.kpi-status { color: var(--faint); font-size: 0.62rem; text-transform: uppercase; }
+.kpi-value { display: block; margin: 1rem 0 0.3rem; color: var(--accent); font-size: clamp(1.3rem, 4vw, 2rem); letter-spacing: -0.06em; }
+.overview-kpi-unavailable .kpi-value, .overview-kpi-error .kpi-value { color: var(--muted); }
+.overview-kpi-stale .kpi-value { color: var(--accent); }
+.kpi-meta, .kpi-provenance { margin: 0.3rem 0 0; color: var(--muted); font-size: 0.68rem; line-height: 1.4; }
+.kpi-provenance { color: var(--faint); }
+.overview-kpi-detail { margin-top: 0.8rem; border-top: 1px solid var(--line); padding-top: 0.65rem; color: var(--muted); font-size: 0.72rem; }
+.overview-kpi-detail summary { display: flex; align-items: center; min-height: 44px; padding: 0.5rem 0.25rem; cursor: pointer; color: var(--accent); font-weight: 800; }
+.overview-kpi-detail dl { display: grid; gap: 0.55rem; margin: 0.8rem 0; }
+.overview-kpi-detail dl div { display: grid; gap: 0.15rem; }
+.overview-kpi-detail dt { color: var(--faint); font-size: 0.63rem; font-weight: 800; text-transform: uppercase; }
+.overview-kpi-detail dd { margin: 0; line-height: 1.4; }
+.overview-kpi-detail small { color: var(--faint); font-family: ui-monospace, monospace; }
 .section-heading { display: grid; grid-template-columns: 2rem minmax(0, 46rem); gap: 0.8rem; margin-bottom: 1.8rem; }
 .section-heading.compact { margin-bottom: 1rem; }
 .section-index { color: var(--accent); font-size: 0.72rem; font-weight: 800; letter-spacing: 0.1em; }
