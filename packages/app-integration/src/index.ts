@@ -1,4 +1,5 @@
 export * from './ports.ts'
+export { createTrustedAction, deserializeTrustedAction, isTrustedAction, serializeTrustedAction } from './trusted-action.ts'
 export { createApplicationIntegration } from './integration.ts'
 export {
   createCommandEnvelope,

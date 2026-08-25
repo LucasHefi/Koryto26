@@ -1,4 +1,4 @@
-import type { CanonicalState, EngineEvent, EngineViewModel } from '../../engine-core/src/index.ts'
+import type { CanonicalState, EngineEvent, EngineViewModel, SyntheticEvent } from '../../engine-core/src/index.ts'
 
 export type ProjectionStatus = 'known' | 'uncertain' | 'unavailable'
 export type ProjectionProvenance = 'simulated' | 'derived'
@@ -8,7 +8,9 @@ export type ProjectionEvent =
   | Readonly<{ type: 'advance'; unit: 'day' | 'month'; amount: number; fromDate: string; toDate: string; fromDayIndex: number; toDayIndex: number }>
   | Readonly<{ type: 'adjust-treasury'; delta: number; fromTreasury: number; toTreasury: number }>
   | Readonly<{ type: 'set-paused'; fromPaused: boolean; toPaused: boolean }>
-  | Readonly<{ type: 'record-fiscal-period'; taxRevenue: number; spending: number; balance: number; debtChange: number; fromPublicDebt: number; toPublicDebt: number }>
+   | Readonly<{ type: 'record-fiscal-period'; taxRevenue: number; spending: number; balance: number; debtChange: number; fromPublicDebt: number; toPublicDebt: number }>
+   | Readonly<{ type: 'synthetic-phase-transition'; fromPhase: string; toPhase: string; date: string }>
+   | Readonly<{ type: 'synthetic-command'; commandType: string; date: string }>
 export const PROJECTION_SCHEMA_VERSION = 1 as const
 
 export type ProjectionMetricId =
@@ -46,9 +48,17 @@ export interface ProjectionSnapshot {
   readonly metrics?: readonly ProjectionMetric[]
   /** One immutable, engine-owned event summary for accepted engine projections. */
   readonly events?: readonly ProjectionEvent[]
+  /** Narrow synthetic-loop evidence; canonical state and fixture internals never cross this boundary. */
+  readonly synthetic?: SyntheticProjection
 }
+export interface SyntheticElectionProjection { readonly votes: readonly [number, number, number]; readonly seats: readonly [number, number, number]; readonly winner: 'player' | 'defeat'; readonly reason: string }
+export interface SyntheticProjection { readonly phase: 'briefing' | 'agenda' | 'negotiation' | 'legislation' | 'implementation' | 'media' | 'election' | 'complete'; readonly sequence: number; readonly provenance: 'synthetic-test'; readonly negotiation: 'idle' | 'open' | 'offered' | 'accepted' | 'rejected' | 'countered' | 'deferred'; readonly legislation: 'idle' | 'proposed' | 'approved'; readonly implementation: 'pending' | 'complete'; readonly mediaCount: number; readonly pollCount: number; readonly election: SyntheticElectionProjection | null }
 
 export type ProjectionParseResult = { readonly ok: true; readonly value: ProjectionSnapshot } | { readonly ok: false; readonly error: string }
+
+const SYNTHETIC_PHASES = ['briefing', 'agenda', 'negotiation', 'legislation', 'implementation', 'media', 'election', 'complete'] as const
+const SYNTHETIC_COMMANDS = ['synthetic-open-agenda', 'synthetic-open-negotiation', 'synthetic-make-offer', 'synthetic-respond-offer', 'synthetic-propose-legislation', 'synthetic-approve-legislation', 'synthetic-advance-time', 'synthetic-implement', 'synthetic-publish-media', 'synthetic-publish-poll', 'synthetic-start-election', 'synthetic-resolve-election'] as const
+const SYNTHETIC_TRANSITIONS: Readonly<Record<string, string>> = { briefing: 'agenda', agenda: 'negotiation', negotiation: 'legislation', legislation: 'implementation', implementation: 'media', media: 'election', election: 'complete' }
 
 function plain(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value) && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)
@@ -157,21 +167,68 @@ function frozenEvents(value: unknown): readonly ProjectionEvent[] {
   const event = descriptor.value
   if (!plain(event)) throw new Error('Event must be a plain object')
   const type = data(event, 'type')
-  const expected = type === 'advance' ? ['type','unit','amount','fromDate','toDate','fromDayIndex','toDayIndex'] : type === 'adjust-treasury' ? ['type','delta','fromTreasury','toTreasury'] : type === 'set-paused' ? ['type','fromPaused','toPaused'] : type === 'record-fiscal-period' ? ['type','taxRevenue','spending','balance','debtChange','fromPublicDebt','toPublicDebt'] : []
+   const expected = type === 'advance' ? ['type','unit','amount','fromDate','toDate','fromDayIndex','toDayIndex'] : type === 'adjust-treasury' ? ['type','delta','fromTreasury','toTreasury'] : type === 'set-paused' ? ['type','fromPaused','toPaused'] : type === 'record-fiscal-period' ? ['type','taxRevenue','spending','balance','debtChange','fromPublicDebt','toPublicDebt'] : type === 'synthetic-phase-transition' ? ['type','fromPhase','toPhase','date'] : type === 'synthetic-command' ? ['type','commandType','date'] : []
   if (expected.length === 0 || !exact(event, expected)) throw new Error('Event shape is not exact')
   const values = Object.fromEntries(expected.map((key) => [key, data(event, key)])) as Record<string, unknown>
   if (type === 'advance') {
     if ((values.unit !== 'day' && values.unit !== 'month') || typeof values.amount !== 'number' || !Number.isSafeInteger(values.amount) || values.amount <= 0 || !calendarDate(values.fromDate) || !calendarDate(values.toDate) || !finiteInt(values.fromDayIndex) || !finiteInt(values.toDayIndex)) throw new Error('Invalid advance event')
   } else if (type === 'set-paused') {
     if (typeof values.fromPaused !== 'boolean' || typeof values.toPaused !== 'boolean') throw new Error('Invalid pause event')
-  } else {
+   } else if (type === 'synthetic-phase-transition' || type === 'synthetic-command') {
+     if (typeof values.date !== 'string' || !calendarDate(values.date)) throw new Error('Invalid synthetic event')
+     if (type === 'synthetic-command') {
+       if (!(SYNTHETIC_COMMANDS as readonly string[]).includes(values.commandType as string)) throw new Error('Invalid synthetic command event')
+     } else if (!(SYNTHETIC_PHASES as readonly string[]).includes(values.fromPhase as string) || !(SYNTHETIC_PHASES as readonly string[]).includes(values.toPhase as string) || SYNTHETIC_TRANSITIONS[values.fromPhase as string] !== values.toPhase) {
+       throw new Error('Invalid synthetic phase transition')
+     }
+   } else {
     const numeric = expected.slice(1).every((key) => typeof values[key] === 'number' && Number.isSafeInteger(values[key]))
     if (!numeric) throw new Error('Invalid numeric event')
   }
   return Object.freeze([Object.freeze(values) as ProjectionEvent])
 }
 
-export function mapEngineEvent(event: EngineEvent): ProjectionEvent {
+function parseSynthetic(value: unknown): SyntheticProjection {
+  if (!plain(value) || !exact(value, ['phase','sequence','provenance','negotiation','legislation','implementation','mediaCount','pollCount','election'])) throw new Error('Invalid synthetic projection')
+  const phase = data(value, 'phase'); const sequence = data(value, 'sequence'); const provenance = data(value, 'provenance'); const negotiation = data(value, 'negotiation'); const legislation = data(value, 'legislation'); const implementation = data(value, 'implementation'); const mediaCount = data(value, 'mediaCount'); const pollCount = data(value, 'pollCount'); const election = data(value, 'election')
+  if (!['briefing','agenda','negotiation','legislation','implementation','media','election','complete'].includes(phase as string) || !finiteInt(sequence) || provenance !== 'synthetic-test' || !['idle','open','offered','accepted','rejected','countered','deferred'].includes(negotiation as string) || !['idle','proposed','approved'].includes(legislation as string) || !['pending','complete'].includes(implementation as string) || !finiteInt(mediaCount) || !finiteInt(pollCount)) throw new Error('Invalid synthetic projection fields')
+  let normalizedElection: SyntheticElectionProjection | null = null
+  if (election !== null) {
+    if (!plain(election) || !exact(election, ['votes','seats','winner','reason']) || !['player','defeat'].includes(data(election,'winner') as string) || typeof data(election,'reason') !== 'string' || (data(election,'reason') as string).length === 0) throw new Error('Invalid synthetic election')
+    const arrays = ['votes','seats'].map((key) => data(election, key))
+    if (arrays.some((array) => !Array.isArray(array) || Object.getPrototypeOf(array) !== Array.prototype || array.length !== 3 || Reflect.ownKeys(array).length !== 4 || [0,1,2].some((i) => { const d = Object.getOwnPropertyDescriptor(array, String(i)); return d === undefined || !('value' in d) || !finiteInt(d.value) }) || (array as number[]).reduce((a,b) => a+b, 0) !== 100)) throw new Error('Invalid synthetic election totals')
+     const votes = arrays[0] as number[]
+     const seats = arrays[1] as number[]
+     const winner = data(election, 'winner') as 'player' | 'defeat'
+     const reason = data(election, 'reason') as string
+     const player = votes[0] > votes[1] && votes[0] > votes[2]
+     if (phase !== 'complete' || seats.some((seat, index) => seat !== votes[index]) || winner !== (player ? 'player' : 'defeat') || reason !== (player ? 'player plurality' : 'another party received the plurality')) throw new Error('Synthetic election is inconsistent with its phase or result')
+     normalizedElection = Object.freeze({ votes: Object.freeze([...votes]) as [number,number,number], seats: Object.freeze([...seats]) as [number,number,number], winner, reason })
+  } else if (phase === 'complete') {
+    throw new Error('Completed synthetic projection requires an election')
+  }
+  const validPhaseState =
+    (phase === 'briefing' && negotiation === 'idle' && legislation === 'idle' && implementation === 'pending' && mediaCount === 0 && pollCount === 0 && election === null) ||
+    (phase === 'agenda' && negotiation === 'idle' && legislation === 'idle' && implementation === 'pending' && mediaCount === 0 && pollCount === 0 && election === null) ||
+    (phase === 'negotiation' && ['open', 'offered', 'countered', 'deferred'].includes(negotiation as string) && legislation === 'idle' && implementation === 'pending' && mediaCount === 0 && pollCount === 0 && election === null) ||
+     (phase === 'legislation' && ['accepted', 'rejected'].includes(negotiation as string) && ['idle', 'proposed'].includes(legislation as string) && implementation === 'pending' && mediaCount === 0 && pollCount === 0 && election === null) ||
+    (phase === 'implementation' && ['accepted', 'rejected'].includes(negotiation as string) && legislation === 'approved' && implementation === 'pending' && mediaCount === 0 && pollCount === 0 && election === null) ||
+    (phase === 'media' && ['accepted', 'rejected'].includes(negotiation as string) && legislation === 'approved' && implementation === 'complete' && election === null) ||
+    (phase === 'election' && ['accepted', 'rejected'].includes(negotiation as string) && legislation === 'approved' && implementation === 'complete' && election === null) ||
+    (phase === 'complete' && ['accepted', 'rejected'].includes(negotiation as string) && legislation === 'approved' && implementation === 'complete' && election !== null)
+  if (!validPhaseState || !reachableSyntheticProjection(phase as SyntheticProjection['phase'], sequence, negotiation as SyntheticProjection['negotiation'], legislation as SyntheticProjection['legislation'], implementation as SyntheticProjection['implementation'], mediaCount, pollCount)) throw new Error('Synthetic projection phase history is inconsistent')
+  return Object.freeze({ phase: phase as SyntheticProjection['phase'], sequence, provenance: 'synthetic-test', negotiation: negotiation as SyntheticProjection['negotiation'], legislation: legislation as SyntheticProjection['legislation'], implementation: implementation as SyntheticProjection['implementation'], mediaCount, pollCount, election: normalizedElection })
+}
+
+function reachableSyntheticProjection(phase: SyntheticProjection['phase'], sequence: number, negotiation: SyntheticProjection['negotiation'], legislation: SyntheticProjection['legislation'], implementation: SyntheticProjection['implementation'], mediaCount: number, pollCount: number): boolean {
+  const historyCommands = mediaCount + pollCount
+  const minimum = phase === 'briefing' ? 0 : phase === 'agenda' ? 1 : phase === 'negotiation' ? (negotiation === 'open' ? 2 : 3) : phase === 'legislation' ? (legislation === 'proposed' ? 5 : 4) : phase === 'implementation' ? 6 : phase === 'media' ? 8 + historyCommands : phase === 'election' ? 9 + historyCommands : 10 + historyCommands
+  const negotiationMinimum = phase === 'negotiation' && (negotiation === 'countered' || negotiation === 'deferred') ? 4 : minimum
+  const exactEarlyPhase = phase === 'briefing' || phase === 'agenda' ? sequence === minimum : sequence >= Math.max(minimum, negotiationMinimum)
+  return exactEarlyPhase && mediaCount <= sequence && pollCount <= sequence
+}
+
+export function mapEngineEvent(event: EngineEvent | SyntheticEvent): ProjectionEvent {
   return frozenEvents([event])[0] as ProjectionEvent
 }
 
@@ -188,7 +245,7 @@ function assertStructuredCloneable(value: unknown): void {
 export function parseProjectionSnapshot(input: unknown): ProjectionParseResult {
   try {
     if (!plain(input)) throw new Error('Projection shape is not exact')
-    const allowedProjectionKeys = ['schemaVersion', 'sequence', 'tick', 'dayIndex', 'stateHash', 'date', 'kpis', 'deltas', 'changedDomains', 'uncertainty', 'provenance', 'metrics', 'events']
+    const allowedProjectionKeys = ['schemaVersion', 'sequence', 'tick', 'dayIndex', 'stateHash', 'date', 'kpis', 'deltas', 'changedDomains', 'uncertainty', 'provenance', 'metrics', 'events', 'synthetic']
     if (Reflect.ownKeys(input).some((key) => typeof key !== 'string' || !allowedProjectionKeys.includes(key)) || Object.keys(input).length < 10) throw new Error('Projection shape is not exact')
     if (!hasSafeProjectionShape(input)) throw new Error('Projection shape is not safely inspectable')
     assertStructuredCloneable(input)
@@ -216,9 +273,40 @@ export function parseProjectionSnapshot(input: unknown): ProjectionParseResult {
     if (!finiteInt(sequence) || !finiteInt(tick) || !finiteInt(dayIndex) || typeof stateHash !== 'string' || !validDate || (uncertainty !== 'known' && uncertainty !== 'uncertain' && uncertainty !== 'unavailable') || (provenance !== 'simulated' && provenance !== 'derived') || !validDomains) throw new Error('Invalid projection field')
     const metrics = hasMetrics ? frozenMetrics(data(input, 'metrics')) : undefined
     const events = hasEvents ? frozenEvents(data(input, 'events')) : undefined
-    const snapshot = { ...(hasMetrics ? { schemaVersion: PROJECTION_SCHEMA_VERSION } : {}), sequence, tick, dayIndex, stateHash, date, kpis: frozenRecord(data(input, 'kpis')), deltas: frozenRecord(data(input, 'deltas')), changedDomains: Object.freeze([...domains]), uncertainty, provenance, ...(metrics === undefined ? {} : { metrics }), ...(events === undefined ? {} : { events }) } as ProjectionSnapshot
+     const synthetic = Object.prototype.hasOwnProperty.call(input, 'synthetic') ? parseSynthetic(data(input, 'synthetic')) : undefined
+      if (synthetic !== undefined) {
+        // A projection may carry cumulative evidence from earlier snapshots, but
+        // its counters can never outrun the synthetic command sequence. This is
+        // the authoritative bound available at this transport boundary.
+        if (synthetic.sequence > sequence) throw new Error('Synthetic projection sequence exceeds transport sequence')
+        if (synthetic.mediaCount > synthetic.sequence || synthetic.pollCount > synthetic.sequence) throw new Error('Synthetic projection counter exceeds its sequence')
+      }
+      if (synthetic !== undefined && events !== undefined) {
+       const mediaEvents = events.filter((event) => event.type === 'synthetic-command' && event.commandType === 'synthetic-publish-media').length
+       const pollEvents = events.filter((event) => event.type === 'synthetic-command' && event.commandType === 'synthetic-publish-poll').length
+       if (mediaEvents > 0 && synthetic.mediaCount < mediaEvents) throw new Error('Synthetic projection media counter regressed')
+        if (pollEvents > 0 && synthetic.pollCount < pollEvents) throw new Error('Synthetic projection poll counter regressed')
+        for (const event of events) {
+          if (event.type === 'synthetic-phase-transition') {
+            if (event.date !== date || event.toPhase !== synthetic.phase || SYNTHETIC_TRANSITIONS[event.fromPhase] !== event.toPhase) throw new Error('Synthetic phase event is not correlated with projection')
+          } else if (event.type === 'synthetic-command') {
+            if (event.date !== date || !syntheticCommandFitsPhase(event.commandType, synthetic.phase)) throw new Error('Synthetic command event is not correlated with projection')
+            if (event.commandType === 'synthetic-publish-poll' && uncertainty !== 'uncertain') throw new Error('Synthetic poll uncertainty is not evidenced')
+          }
+        }
+      }
+     const snapshot = { ...(hasMetrics ? { schemaVersion: PROJECTION_SCHEMA_VERSION } : {}), sequence, tick, dayIndex, stateHash, date, kpis: frozenRecord(data(input, 'kpis')), deltas: frozenRecord(data(input, 'deltas')), changedDomains: Object.freeze([...domains]), uncertainty, provenance, ...(metrics === undefined ? {} : { metrics }), ...(events === undefined ? {} : { events }), ...(synthetic === undefined ? {} : { synthetic }) } as ProjectionSnapshot
     return { ok: true, value: Object.freeze(snapshot) }
   } catch (error) { return { ok: false, error: error instanceof Error ? error.message : 'Invalid projection' } }
+}
+
+function syntheticCommandFitsPhase(commandType: string, phase: SyntheticProjection['phase']): boolean {
+  const allowed: Readonly<Record<SyntheticProjection['phase'], readonly string[]>> = {
+    briefing: [], agenda: ['synthetic-open-negotiation'], negotiation: ['synthetic-make-offer', 'synthetic-respond-offer'],
+    legislation: ['synthetic-respond-offer', 'synthetic-propose-legislation'], implementation: ['synthetic-approve-legislation', 'synthetic-advance-time', 'synthetic-implement'],
+    media: ['synthetic-implement', 'synthetic-publish-media', 'synthetic-publish-poll'], election: ['synthetic-start-election'], complete: ['synthetic-resolve-election'],
+  }
+  return allowed[phase].includes(commandType)
 }
 
 function freezeSnapshot(snapshot: ProjectionSnapshot): ProjectionSnapshot {
@@ -229,17 +317,22 @@ function freezeSnapshot(snapshot: ProjectionSnapshot): ProjectionSnapshot {
     changedDomains: Object.freeze([...snapshot.changedDomains]),
     ...(snapshot.metrics === undefined ? {} : { schemaVersion: PROJECTION_SCHEMA_VERSION, metrics: Object.freeze(snapshot.metrics.map((metric) => Object.freeze({ ...metric, validity: Object.freeze({ ...metric.validity }) }))) }),
     ...(snapshot.events === undefined ? {} : { events: Object.freeze(snapshot.events.map((event) => Object.freeze({ ...event }))) }),
+    ...(snapshot.synthetic === undefined ? {} : { synthetic: Object.freeze({ ...snapshot.synthetic, election: snapshot.synthetic.election === null ? null : Object.freeze({ ...snapshot.synthetic.election, votes: Object.freeze([...snapshot.synthetic.election.votes]) as SyntheticElectionProjection['votes'], seats: Object.freeze([...snapshot.synthetic.election.seats]) as SyntheticElectionProjection['seats'] }) }) }),
   })
 }
 
-export function projectKpis(viewModel: EngineViewModel, sequence: number, stateHash: string, previous?: ProjectionSnapshot, event?: EngineEvent): ProjectionSnapshot {
+export const freezeProjectionSnapshot = freezeSnapshot
+
+export function projectKpis(viewModel: EngineViewModel, sequence: number, stateHash: string, previous?: ProjectionSnapshot, event?: EngineEvent | SyntheticEvent): ProjectionSnapshot {
   const kpis = { treasury: viewModel.treasury }
   const deltas = { treasury: viewModel.treasury - (previous?.kpis.treasury ?? viewModel.treasury) }
   const metrics: ProjectionMetric[] = [
     { id: 'finance.treasury', status: 'known', value: viewModel.treasury, unit: 'currency', period: 'as-of', validity: { from: viewModel.date, to: null }, delta: deltas.treasury, provenance: 'engine-core' },
     ...(['finance.public-debt', 'finance.debt-to-gdp', 'economy.gdp', 'economy.inflation'] as const).map((id) => ({ id, status: 'unavailable' as const, unit: id === 'finance.debt-to-gdp' || id === 'economy.inflation' ? 'percent' as const : 'currency' as const, period: 'as-of' as const, validity: { from: viewModel.date, to: null }, provenance: 'not-modeled' as const, unavailableReason: 'not-modeled' as const })),
   ]
-  return freezeSnapshot({
+  const syntheticPoll = (event as unknown as { readonly type?: string; readonly commandType?: string } | undefined)?.type === 'synthetic-command'
+    && (event as unknown as { readonly commandType?: string } | undefined)?.commandType === 'synthetic-publish-poll'
+   return freezeSnapshot({
     schemaVersion: PROJECTION_SCHEMA_VERSION,
     sequence,
     tick: viewModel.dayIndex,
@@ -249,14 +342,15 @@ export function projectKpis(viewModel: EngineViewModel, sequence: number, stateH
     kpis,
     deltas,
     changedDomains: deltas.treasury === 0 ? [] : ['finance'],
-    uncertainty: 'known',
+    uncertainty: syntheticPoll ? 'uncertain' : 'known',
     provenance: 'simulated',
     metrics,
     ...(event === undefined ? {} : { events: Object.freeze([mapEngineEvent(event)]) }),
+    ...(previous?.synthetic === undefined ? {} : { synthetic: previous.synthetic }),
   })
 }
 
-export function projectCanonicalState(state: CanonicalState, sequence: number, stateHash: string, previous?: ProjectionSnapshot, event?: EngineEvent): ProjectionSnapshot {
+export function projectCanonicalState(state: CanonicalState, sequence: number, stateHash: string, previous?: ProjectionSnapshot, event?: EngineEvent | SyntheticEvent): ProjectionSnapshot {
   return projectKpis({ date: state.date, dayIndex: state.dayIndex, month: Number(state.date.slice(5, 7)), year: Number(state.date.slice(0, 4)), paused: state.paused, treasury: state.treasury }, sequence, stateHash, previous, event)
 }
 
