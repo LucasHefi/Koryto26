@@ -1,9 +1,10 @@
 import {
-  assertJsonValue,
+  normalizeJsonValue,
   canonicalJson,
   isPlainObject,
   parseJsonBytes,
   SaveFormatError,
+  SAVE_RESOURCE_LIMITS,
   utf8Bytes,
   type JsonObject,
   type JsonValue,
@@ -36,46 +37,70 @@ export interface SaveCodecOptions {
 
 const HEX_SHA256 = /^[0-9a-f]{64}$/
 
+function ownData(value: object, key: string): { present: boolean; value?: unknown } | null {
+  try {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)
+    if (descriptor === undefined) return { present: false }
+    if (!('value' in descriptor)) return null
+    return { present: true, value: descriptor.value }
+  } catch {
+    return null
+  }
+}
+
 export function validateSaveDocument(value: unknown): SaveDocument {
-  if (!isPlainObject(value)) {
+  const normalized = normalizeJsonValue(value)
+  if (!isPlainObject(normalized)) {
     throw new SaveFormatError('INVALID_SCHEMA', 'Save envelope must be a plain object.', '$')
   }
-  if (value.format !== SAVE_FORMAT) {
+  const format = ownData(normalized, 'format')
+  const formatVersion = ownData(normalized, 'formatVersion')
+  const payload = ownData(normalized, 'payload')
+  const rawChecksum = ownData(normalized, 'checksum')
+  if (format === null || formatVersion === null || payload === null || rawChecksum === null) {
+    throw new SaveFormatError('INVALID_SCHEMA', 'Save envelope must contain own data properties.', '$')
+  }
+  if (!format.present || format.value !== SAVE_FORMAT) {
     throw new SaveFormatError('INVALID_ENVELOPE', `Expected format ${SAVE_FORMAT}.`, '$.format')
   }
-  if (typeof value.formatVersion !== 'number' || value.formatVersion < 0 || value.formatVersion % 1 !== 0) {
+  if (!formatVersion.present || typeof formatVersion.value !== 'number' || formatVersion.value < 0 || formatVersion.value % 1 !== 0) {
     throw new SaveFormatError('INVALID_SCHEMA', 'formatVersion must be a non-negative integer.', '$.formatVersion')
   }
-  if (!isPlainObject(value.payload)) {
+  if (!payload.present || !isPlainObject(payload.value)) {
     throw new SaveFormatError('INVALID_PAYLOAD', 'Save payload must be a plain JSON object.', '$.payload')
   }
-  assertJsonValue(value.payload, '$.payload')
-
-  const keys = Object.keys(value)
+  let keys: string[]
+  try { keys = Reflect.ownKeys(normalized).filter((key): key is string => typeof key === 'string') } catch {
+    throw new SaveFormatError('INVALID_SCHEMA', 'Unable to inspect save envelope.', '$')
+  }
   for (const key of keys) {
     if (key !== 'format' && key !== 'formatVersion' && key !== 'payload' && key !== 'checksum') {
       throw new SaveFormatError('INVALID_SCHEMA', `Unknown envelope field ${key}.`, `$.${key}`)
     }
   }
 
-  const rawChecksum: unknown = value.checksum
-  if (rawChecksum !== undefined) {
-    if (!isPlainObject(rawChecksum)) {
+  const checksumValue: unknown = rawChecksum.present ? rawChecksum.value : undefined
+  let checksumText: string | undefined
+  if (checksumValue !== undefined) {
+    if (!isPlainObject(checksumValue)) {
       throw new SaveFormatError('INVALID_CHECKSUM', 'checksum must be an object.', '$.checksum')
     }
-    if (rawChecksum.algorithm !== 'sha-256' || typeof rawChecksum.value !== 'string' || !HEX_SHA256.test(rawChecksum.value)) {
+    const algorithm = ownData(checksumValue, 'algorithm')
+    const digest = ownData(checksumValue, 'value')
+    if (algorithm === null || digest === null || !algorithm.present || algorithm.value !== 'sha-256' || !digest.present || typeof digest.value !== 'string' || !HEX_SHA256.test(digest.value)) {
       throw new SaveFormatError('INVALID_CHECKSUM', 'checksum must contain a lowercase SHA-256 hex digest.', '$.checksum')
     }
+    checksumText = digest.value
   }
 
   const document: SaveDocument = {
     format: SAVE_FORMAT,
-    formatVersion: value.formatVersion,
-    payload: value.payload as JsonObject,
+    formatVersion: formatVersion.value as number,
+    payload: payload.value as JsonObject,
   }
-  const checksum = rawChecksum === undefined
+  const checksum = !rawChecksum.present || checksumValue === undefined
     ? undefined
-    : { algorithm: 'sha-256' as const, value: (rawChecksum as Record<string, unknown>).value as string }
+    : { algorithm: 'sha-256' as const, value: checksumText! }
   return checksum === undefined ? document : { ...document, checksum }
 }
 
@@ -112,7 +137,11 @@ export function encodeSave(document: SaveDocument, options: SaveCodecOptions = {
     payload: validated.payload,
     checksum,
   }
-  return utf8Bytes(canonicalJson(envelope))
+  const bytes = utf8Bytes(canonicalJson(envelope))
+  if (bytes.byteLength > SAVE_RESOURCE_LIMITS.encodedBytes) {
+    throw new SaveFormatError('RESOURCE_LIMIT_EXCEEDED', 'Importovaný save překročil bezpečnostní limit zdrojů.')
+  }
+  return bytes
 }
 
 export function decodeSave(bytes: Uint8Array, options: SaveCodecOptions = {}): SaveEnvelope {
