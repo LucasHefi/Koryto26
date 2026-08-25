@@ -22,7 +22,9 @@ Optional flags:
 # Run browser smoke but do not request screenshot artifacts.
 node --experimental-strip-types tests/e2e/run.mjs --no-visual
 
-# Provide an explicit device command when an emulator/device and app flow exist.
+# Provide a trusted device command when an emulator/device and app flow exist.
+# It must print KORYTO_DEVICE_DEVICE=..., KORYTO_DEVICE_FOREGROUND=..., and
+# KORYTO_DEVICE_FLOW=... evidence from the real device/foreground flow.
 KORYTO_E2E_DEVICE_COMMAND='your-real-device-command' node --experimental-strip-types tests/e2e/run.mjs
 
 # Select the Playwright browser type used by the browser adapter.
@@ -35,13 +37,13 @@ KORYTO_E2E_BROWSER_EXECUTABLE_PATH=/absolute/path/to/firefox \
 node --experimental-strip-types tests/e2e/run.mjs
 ```
 
-The harness discovers package scripts from the current `package.json` files before invoking them. It does not invent a package command, edit a manifest, install a runner, start a device, or use the reference project.
+The harness discovers package scripts from the current `package.json` files before invoking them. It does not invent a package command, edit a manifest, install a runner, start a device, or use the reference project. When a browser runner is available, it runs the declared `apps/game:build` immediately before the browser adapter and passes a trusted source-linked marker containing the current `HEAD` and binary diff hash for the five-file candidate; the browser adapter recomputes that identity and reports dist provenance OPEN when the marker is absent or mismatched. A direct browser-adapter invocation therefore cannot turn an arbitrary nonempty environment value into provenance evidence. The build may refresh ignored `apps/game/dist/**`; that generated change is not silently treated as a repository no-write.
 
 ## What is exercised
 
 The harness runs the declared commands currently relevant to this boundary:
 
-- `apps/game`: `test` (the declared `build` script is discoverable but is not run by this harness because the task boundary forbids modifying generated `apps/game/dist/**`)
+- `apps/game`: `test`, plus `build` immediately before browser execution (the build is required to establish current-candidate dist provenance)
 - deterministic contracts: `packages/shared`, `packages/rng`, `packages/scheduler`, `packages/replay`, `packages/engine-core`, `packages/worker-bridge`
 - persistence and save/load: `packages/persistence`, `packages/save-io`
 - PWA update/offline policy: `packages/pwa`
@@ -51,21 +53,21 @@ The current shell is also checked in a real browser when a Playwright-compatible
 
 ## Visual fixture contract
 
-`tests/e2e/fixtures/visual.json` declares the route, viewport, expected output path, and exact PNG dimensions for each screenshot. A screenshot is evidence only when all of the following hold:
+`tests/e2e/fixtures/visual.json` declares the route, viewport, expected output path, and exact PNG dimensions for each screenshot. Fixture paths must be unique after normalization and after canonical artifact-root resolution; viewport dimensions must be positive integers and match the output dimensions. A screenshot is evidence only when all of the following hold:
 
 1. every expected output is removed before capture;
 2. every expected output exists after capture and is non-empty;
-3. every output is a decodable PNG;
+3. every output passes bounded structural PNG integrity validation (signature, chunk order, CRC, IHDR/IDAT/IEND); this is artifact integrity, not pixel-diff visual-regression evidence;
 4. every output has the exact fixture dimensions; and
 5. every output is fresh relative to the pre-capture artifact snapshot.
 
-A browser runner failure, missing artifact, stale artifact, invalid PNG, or dimension mismatch is never downgraded to a visual pass. Screenshot outputs live under `tests/e2e/artifacts/` and are not required for a run in which the browser runner is unavailable. Existing artifacts are not trusted as evidence.
+A browser runner failure, missing artifact, stale artifact, invalid PNG, or dimension mismatch is never downgraded to a visual pass. Screenshot outputs live under `tests/e2e/artifacts/` and are not required for a run in which the browser runner is unavailable. Existing artifacts are preserved as evidence, but are not trusted as fresh evidence; a visual run rejects any filename outside the fixture's expected set.
 
 ## PASS / PARTIAL / OPEN / FAIL boundaries
 
 - **PASS** — the declared command or probe actually ran and exited `0`, or the fixture/artifact contract was verified with fresh evidence.
 - **PARTIAL** — some static/package evidence exists but a required runtime surface is not covered. The harness treats unresolved `PARTIAL` as non-final.
-- **OPEN** — a required capability or declared command is unavailable: no browser automation runner, no device/emulator command/device, no service-worker runtime registration, or a package command is absent. OPEN is printed explicitly and is never silently skipped.
+- **OPEN** — a required capability is unavailable: no browser automation runner, no device/emulator command/device, no service-worker runtime registration, or direct browser execution lacks a trusted fresh-build marker. OPEN is printed explicitly and is never silently skipped. A nonzero exit from any declared package/contract/device command, including `adb devices`, is FAIL; a successful `adb devices` invocation with no connected device remains OPEN. A custom device command with exit `0` is only command-execution evidence, never full device acceptance.
 - **FAIL** — an available declared command, probe, browser run, or artifact contract ran and failed. A missing dependency behind a declared command is a FAIL of that command, not a PASS.
 
 Process exit codes are deterministic:
@@ -96,7 +98,7 @@ The following evidence was rerun after the current PWA adapter and E2E harness b
 | `node --check tests/e2e/run.mjs` plus all E2E `.mjs` syntax checks | `0` | Harness syntax PASS. |
 | `node --experimental-strip-types tests/e2e/probe.mjs` | `0` | `PROBE_PASS 9`; all nine framework-free contracts PASS. |
 | `node --experimental-strip-types tests/e2e/run.mjs --no-visual` | `2` | Historical pre-PWA-adapter run: `PASS=13`, `OPEN=2`, `FAIL=0`; retained for comparison, not current-tree evidence. |
-| `KORYTO_E2E_PLAYWRIGHT_MODULE=... KORYTO_E2E_BROWSER_EXECUTABLE_PATH=... node --experimental-strip-types tests/e2e/run.mjs --visual` | `2` | `PASS=15`, `OPEN=1`, `FAIL=0`; isolated Firefox proves shell, fresh visual artifacts, manifest, active service worker, shell cache and offline reload. Only device flow remains OPEN. |
+| `KORYTO_E2E_PLAYWRIGHT_MODULE=... KORYTO_E2E_BROWSER_EXECUTABLE_PATH=... node --experimental-strip-types tests/e2e/run.mjs --visual` | historical | Superseded isolated-Firefox/browser evidence; it is not current-tree evidence. |
 | `node --experimental-strip-types tests/e2e/browser-runner.mjs` | `2` | OPEN without the explicit external module; no silent dependency installation. |
 
-The earlier `engine-core` `vitest: not found` result is stale. A fresh `node_modules/.bin/vitest run` and the current E2E harness both report the six `engine-core` tests as PASS. With the isolated Playwright module/browser override, the browser shell, visual fixture, manifest, service-worker, shell-cache and offline-reload gates pass; the remaining E2E exit `2` is due only to the explicit device OPEN boundary, not a product test failure.
+The earlier isolated-Firefox/browser report is historical and superseded. Current post-correction browser evidence is **OPEN** because the Playwright/browser backend is unavailable in this worktree; no current browser, screenshot, PWA, offline, or pixel-diff acceptance is claimed. The explicit `KORYTO_E2E_PLAYWRIGHT_MODULE` and `KORYTO_E2E_BROWSER_EXECUTABLE_PATH` overrides above are trusted-environment inputs only and must point to real isolated dependencies/binaries; they do not install or fabricate evidence. The earlier `engine-core` `vitest: not found` result is stale, but package-only PASS remains separate from browser acceptance.
