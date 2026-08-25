@@ -287,7 +287,7 @@ test('reports duplicate replies without resolving or mutating a request twice', 
   assert.deepEqual(snapshot.viewModel, { acknowledgedCommand: 'command-1' });
 });
 
-test('rejects a pending request with a stable timeout error and ignores a late reply', async () => {
+test('retains an indeterminate request so a late reply can reconcile a retry', async () => {
   const worker = new FakeWorker({ autoRespond: false });
   const protocolErrors: WorkerBridgeProtocolError[] = [];
   const client = new WorkerBridgeClient(worker, {
@@ -304,7 +304,143 @@ test('rejects a pending request with a stable timeout error and ignores a late r
       && error.sequence === 1;
   });
   worker.respond('request-1');
-  assert.equal(protocolErrors[0]?.code, 'LATE_RESPONSE');
+  const retry = await client.sendCommand(command);
+  assert.deepEqual(retry.viewModel, { acknowledgedCommand: 'command-1' });
+  assert.equal(protocolErrors.length, 0);
+});
+
+test('late success advances the response cursor once and permits the next ordered request', async () => {
+  const worker = new FakeWorker({ autoRespond: false });
+  const client = new WorkerBridgeClient(worker, { timeoutMs: 2 });
+  await assert.rejects(client.sendCommand(command), (error: unknown) => error instanceof WorkerBridgeProtocolError && error.code === 'TIMEOUT');
+  worker.respond('request-1');
+  const reconciled = await client.sendCommand(command);
+  assert.equal(reconciled.sequence, 1);
+  const next = client.sendCommand(createEngineCommand({ ...command, commandId: 'command-2', idempotencyKey: 'idempotency-2', expectedSequence: 1 }));
+  worker.respond('request-2');
+  assert.equal((await next).sequence, 2);
+});
+
+test('late remote rejection is cached, coalesced, and clears indeterminate state', async () => {
+  const worker = new FakeWorker({ autoRespond: false });
+  const client = new WorkerBridgeClient(worker, { timeoutMs: 2 });
+  await assert.rejects(client.sendCommand(command), (error: unknown) => error instanceof WorkerBridgeProtocolError && error.code === 'TIMEOUT');
+  worker.deliverResponse(createErrorEnvelope({ requestId: 'request-1', sequence: 1, error: { code: 'COMMAND_REJECTED', message: 'nope', details: { reason: 'test' } } }));
+  await assert.rejects(client.sendCommand(command), (error: unknown) => error instanceof WorkerBridgeProtocolError && error.code === 'REMOTE_ERROR' && error.remoteCode === 'COMMAND_REJECTED' && error.details?.reason === 'test');
+  const next = client.sendCommand(createEngineCommand({ ...command, commandId: 'command-2', idempotencyKey: 'idempotency-2', expectedSequence: 1 }));
+  worker.respond('request-2');
+  assert.equal((await next).sequence, 2);
+});
+
+test('reattached retries have their own timeout and concurrent retries share one transport attempt', async () => {
+  const worker = new FakeWorker({ autoRespond: false });
+  const client = new WorkerBridgeClient(worker, { timeoutMs: 2 });
+  await assert.rejects(client.sendCommand(command), (error: unknown) => error instanceof WorkerBridgeProtocolError && error.code === 'TIMEOUT');
+  const firstRetry = client.sendCommand(command);
+  const secondRetry = client.sendCommand(command);
+  assert.equal(worker.receivedRequests().length, 1);
+  await assert.rejects(firstRetry, (error: unknown) => error instanceof WorkerBridgeProtocolError && error.code === 'TIMEOUT');
+  await assert.rejects(secondRetry, (error: unknown) => error instanceof WorkerBridgeProtocolError && error.code === 'TIMEOUT');
+  client.close();
+});
+
+test('close rejects every coalesced retry waiter and permanently detaches the bridge', async () => {
+  const listeners = new Set<(message: unknown) => void>();
+  let posts = 0;
+  let closes = 0;
+  let unsubscribes = 0;
+  const transport = {
+    postMessage() { posts += 1; },
+    subscribe(listener: (message: unknown) => void) {
+      listeners.add(listener);
+      return () => { unsubscribes += 1; listeners.delete(listener); };
+    },
+    close() { closes += 1; },
+  };
+  const client = new WorkerBridgeClient(transport, { timeoutMs: 2 });
+  await assert.rejects(client.sendCommand(command), (error: unknown) => error instanceof WorkerBridgeProtocolError && error.code === 'TIMEOUT');
+  const firstRetry = client.sendCommand(command);
+  const secondRetry = client.sendCommand(command);
+  client.close();
+  await assert.rejects(firstRetry, (error: unknown) => error instanceof WorkerBridgeProtocolError && error.code === 'INVALID_MESSAGE' && /closed/i.test(error.message));
+  await assert.rejects(secondRetry, (error: unknown) => error instanceof WorkerBridgeProtocolError && error.code === 'INVALID_MESSAGE' && /closed/i.test(error.message));
+  client.close();
+  assert.equal(posts, 2);
+  assert.equal(closes, 1);
+  assert.equal(unsubscribes, 1);
+  await assert.rejects(client.sendCommand(command), (error: unknown) => error instanceof WorkerBridgeProtocolError && error.code === 'INVALID_MESSAGE');
+  assert.equal(posts, 2);
+  for (const listener of listeners) listener(createViewModelEnvelope({ requestId: 'request-1', sequence: 1, stateHash: 'late', viewModel: { late: true } }));
+});
+
+test('non-consuming INVALID_COMMAND reuses sequence one while isolating an old late duplicate', async () => {
+  const worker = new FakeWorker({ autoRespond: false });
+  const protocolErrors: WorkerBridgeProtocolError[] = [];
+  const client = new WorkerBridgeClient(worker, { onProtocolError: (error) => protocolErrors.push(error) });
+  const first = client.sendCommand(command);
+  worker.deliverResponse(createErrorEnvelope({ requestId: 'request-1', sequence: 1, error: { code: 'INVALID_COMMAND', message: 'unsupported', details: { sequenceConsumed: false } } }));
+  await assert.rejects(first, (error: unknown) => error instanceof WorkerBridgeProtocolError && error.code === 'REMOTE_ERROR' && error.remoteCode === 'INVALID_COMMAND' && error.details?.sequenceConsumed === false);
+  const next = client.sendCommand(createEngineCommand({ ...command, commandId: 'command-2', idempotencyKey: 'idempotency-2', expectedSequence: 0 }));
+  assert.equal(worker.receivedRequests().at(-1)?.sequence, 1);
+  worker.deliverResponse(createViewModelEnvelope({ requestId: 'request-1', sequence: 1, stateHash: 'late-old', viewModel: { old: true } }));
+  worker.deliverResponse(createViewModelEnvelope({ requestId: 'request-2', sequence: 1, stateHash: 'fresh', viewModel: { fresh: true } }));
+  assert.equal((await next).requestId, 'request-2');
+  assert.equal(protocolErrors.some((error) => error.code === 'DUPLICATE_RESPONSE'), true);
+});
+
+test('consuming COMMAND_REJECTED still advances to sequence two', async () => {
+  const worker = new FakeWorker({ autoRespond: false });
+  const client = new WorkerBridgeClient(worker);
+  const first = client.sendCommand(command);
+  worker.deliverResponse(createErrorEnvelope({ requestId: 'request-1', sequence: 1, error: { code: 'COMMAND_REJECTED', message: 'consumed', details: { sequenceConsumed: true } } }));
+  await assert.rejects(first, (error: unknown) => error instanceof WorkerBridgeProtocolError && error.code === 'REMOTE_ERROR');
+  const next = client.sendCommand(createEngineCommand({ ...command, commandId: 'command-2', idempotencyKey: 'idempotency-2', expectedSequence: 1 }));
+  assert.equal(worker.receivedRequests().at(-1)?.sequence, 2);
+  worker.respond('request-2');
+  assert.equal((await next).sequence, 2);
+});
+
+test('protocol failure followed by close cleans up the transport exactly once', async () => {
+  const listeners = new Set<(message: unknown) => void>();
+  let posts = 0;
+  let closes = 0;
+  let unsubscribes = 0;
+  const transport = {
+    postMessage() { posts += 1; },
+    subscribe(listener: (message: unknown) => void) { listeners.add(listener); return () => { unsubscribes += 1; listeners.delete(listener); }; },
+    close() { closes += 1; },
+  };
+  const client = new WorkerBridgeClient(transport, { timeoutMs: 2 });
+  await assert.rejects(client.sendCommand(command), (error: unknown) => error instanceof WorkerBridgeProtocolError && error.code === 'TIMEOUT');
+  const firstRetry = client.sendCommand(command);
+  const secondRetry = client.sendCommand(command);
+  for (const listener of listeners) listener({ protocolVersion: 1, kind: 'MalformedResponse' });
+  await assert.rejects(firstRetry, (error: unknown) => error instanceof WorkerBridgeProtocolError && error.code === 'INVALID_MESSAGE');
+  await assert.rejects(secondRetry, (error: unknown) => error instanceof WorkerBridgeProtocolError && error.code === 'INVALID_MESSAGE');
+  client.close();
+  client.close();
+  assert.equal(posts, 2);
+  assert.equal(unsubscribes, 1);
+  assert.equal(closes, 1);
+  assert.equal(listeners.size, 0);
+});
+
+test('earliest non-consuming response supersedes higher pending sequence and permits a fresh sequence-one request', async () => {
+  const worker = new FakeWorker({ autoRespond: false });
+  const protocolErrors: WorkerBridgeProtocolError[] = [];
+  const client = new WorkerBridgeClient(worker, { timeoutMs: 20, onProtocolError: (error) => protocolErrors.push(error) });
+  const first = client.sendCommand(command);
+  const second = client.sendCommand(createEngineCommand({ ...command, commandId: 'command-2', idempotencyKey: 'idempotency-2', expectedSequence: 1 }));
+  worker.deliverResponse(createErrorEnvelope({ requestId: 'request-1', sequence: 1, error: { code: 'INVALID_COMMAND', message: 'unsupported', details: { sequenceConsumed: false } } }));
+  await assert.rejects(first, (error: unknown) => error instanceof WorkerBridgeProtocolError && error.code === 'REMOTE_ERROR');
+  await assert.rejects(second, (error: unknown) => error instanceof WorkerBridgeProtocolError && error.code === 'OPERATION_INDETERMINATE' && error.details?.sequenceConsumed === false);
+  const third = client.sendCommand(createEngineCommand({ ...command, commandId: 'command-3', idempotencyKey: 'idempotency-3', expectedSequence: 0 }));
+  assert.deepEqual(worker.receivedRequests().at(-1), { protocolVersion: 1, kind: 'EngineCommandRequest', requestId: 'request-3', sequence: 1, command: createEngineCommand({ ...command, commandId: 'command-3', idempotencyKey: 'idempotency-3', expectedSequence: 0 }) });
+  worker.deliverResponse(createViewModelEnvelope({ requestId: 'request-1', sequence: 1, stateHash: 'late-one', viewModel: { late: 1 } }));
+  worker.deliverResponse(createViewModelEnvelope({ requestId: 'request-2', sequence: 2, stateHash: 'late-two', viewModel: { late: 2 } }));
+  worker.deliverResponse(createViewModelEnvelope({ requestId: 'request-3', sequence: 1, stateHash: 'fresh-three', viewModel: { fresh: 3 } }));
+  assert.equal((await third).requestId, 'request-3');
+  assert.equal(protocolErrors.some((error) => error.code === 'DUPLICATE_RESPONSE'), true);
 });
 
 test('preserves remote error code and details while rejecting the correlated request', async () => {

@@ -1,5 +1,6 @@
 import {
   createApplicationIntegration,
+  createTrustedAction,
   createEngineWorkerTransport,
   createUnavailableWorkerTransport,
   createProjectionCoalescer,
@@ -38,6 +39,7 @@ export interface WorkerBackedRuntimeOptions {
   readonly issuedAt?: string
   /** Test-only transport seam; production uses createEngineWorkerTransport by default. */
   readonly transport?: WorkerBridgeTransport
+  readonly timeoutMs?: number
 }
 
 function createDefaultTransport(seed: number, initialDate: string, issuedAt: string): WorkerBridgeTransport {
@@ -64,7 +66,7 @@ export function createWorkerBackedRuntime(options: WorkerBackedRuntimeOptions = 
   const initialDate = options.initialDate ?? GAME_RUNTIME_DATE
   const issuedAt = options.issuedAt ?? GAME_RUNTIME_ISSUED_AT
   const transport = options.transport ?? createDefaultTransport(seed, initialDate, issuedAt)
-  const application: ApplicationIntegration = createApplicationIntegration({ transport, issuedAt, timeoutMs: 5000 })
+  const application: ApplicationIntegration = createApplicationIntegration({ transport, issuedAt, timeoutMs: options.timeoutMs ?? 5000 })
   const listeners = new Set<(state: WorkerRuntimeState) => void>()
   let state: WorkerRuntimeState = { status: 'idle' }
   let closed = false
@@ -87,7 +89,7 @@ export function createWorkerBackedRuntime(options: WorkerBackedRuntimeOptions = 
       }
 
       publish({ status: 'dispatching' })
-      const result = await application.dispatchAction({ type: 'advance-requested', unit: 'day', amount: 1 })
+      const result = await application.dispatchAction(createTrustedAction('advance-requested', 'day', 1))
       if (result.ok === false) {
         publish({ status: 'error', code: result.error.code, message: result.error.message })
         return false

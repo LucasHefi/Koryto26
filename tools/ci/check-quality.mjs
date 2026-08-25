@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +18,16 @@ const FORBIDDEN_PATTERNS = [
   { label: 'new Date() without an explicit value', pattern: /\bnew\s+Date\s*\(\s*\)/g },
   { label: 'Date() without an explicit value', pattern: /(?<!new\s)\bDate\s*\(\s*\)/g },
 ];
+const QUALITY_WORKFLOW = path.join(ROOT, '.github/workflows/quality.yml');
+// Legitimate workflow edits require a reviewed simultaneous digest update.
+const REVIEWED_QUALITY_WORKFLOW_SHA256 = '3086463aacae5fcc4808cf8a93b29510ba38d9ec3f4afb3c1448ff254a2962f8';
+const ACTION_REF_PATTERN = /^[^/\s@]+\/[^/\s@]+@([^\s]+)$/;
+const FULL_COMMIT_PATTERN = /^[0-9a-f]{40}$/;
+const SEMANTIC_VERSION_COMMENT_PATTERN = /\bv?\d+\.\d+\.\d+\b/;
+const BLOCK_USES_DECLARATION_PATTERN = /^\s*(?:-\s+)?uses\s*:\s*([^\s#]+)(?:\s+#\s*(.*))?\s*$/;
+const UNQUOTED_USES_KEY_PATTERN = /\buses\s*:/g;
+const GITHUB_EXPRESSION_PATTERN = /\$\{\{[^}]*\}\}/g;
+const UNSUPPORTED_ANCHOR_ALIAS_PATTERN = /(?:^|[\s,{])[&*][A-Za-z0-9_-]+|(?:^|[\s,{])<<\s*:/;
 
 const args = new Set(process.argv.slice(2));
 if (args.has('--help') || args.has('-h')) {
@@ -232,6 +243,59 @@ async function validateJsonAndFixtures() {
   console.log(`Schema/fixture validation: ${files.length} JSON document(s), ${fixtureCount} replay fixture(s)`);
 }
 
+async function validateQualityWorkflowActionRefs() {
+  let workflowBytes;
+  try {
+    workflowBytes = await readFile(QUALITY_WORKFLOW);
+  } catch (error) {
+    failures.push(`${relative(QUALITY_WORKFLOW)}: unable to read active quality workflow (${error instanceof Error ? error.message : String(error)})`);
+    return;
+  }
+  const actualWorkflowSha256 = createHash('sha256').update(workflowBytes).digest('hex');
+  if (actualWorkflowSha256 !== REVIEWED_QUALITY_WORKFLOW_SHA256) {
+    failures.push(
+      `${relative(QUALITY_WORKFLOW)}:1: active workflow does not match the reviewed immutable contract (expected ${REVIEWED_QUALITY_WORKFLOW_SHA256}, actual ${actualWorkflowSha256})`,
+    );
+  }
+  const contents = workflowBytes.toString('utf8');
+
+  let referenceCount = 0;
+  contents.split('\n').forEach((line, index) => {
+    if (/^\s*#/.test(line)) return;
+    const lineNumber = index + 1;
+    const usesCount = line.match(UNQUOTED_USES_KEY_PATTERN)?.length ?? 0;
+    const withoutExpressions = line.replace(GITHUB_EXPRESSION_PATTERN, '');
+    const hasUnsupportedSyntax =
+      /^\s*(?:-\s+)?["']/.test(line) ||
+      /^\s*\?/.test(line) ||
+      /[{}]/.test(withoutExpressions) ||
+      UNSUPPORTED_ANCHOR_ALIAS_PATTERN.test(line);
+    if (usesCount === 0 && !hasUnsupportedSyntax) return;
+
+    const match = line.match(BLOCK_USES_DECLARATION_PATTERN);
+    if (!match || hasUnsupportedSyntax || usesCount !== 1) {
+      failures.push(`.github/workflows/quality.yml:${lineNumber}: invalid or unsupported uses declaration syntax`);
+      return;
+    }
+
+    const ref = match[1];
+    if (ref.startsWith('./')) return;
+    referenceCount += 1;
+    const parsed = ref.match(ACTION_REF_PATTERN);
+    if (!parsed) {
+      failures.push(`.github/workflows/quality.yml:${lineNumber}: invalid third-party action ref ${ref}`);
+      return;
+    }
+    if (!FULL_COMMIT_PATTERN.test(parsed[1])) {
+      failures.push(`.github/workflows/quality.yml:${lineNumber}: third-party action ref ${ref} must be a lowercase 40-hex commit`);
+    }
+    if (!match[2] || !SEMANTIC_VERSION_COMMENT_PATTERN.test(match[2])) {
+      failures.push(`.github/workflows/quality.yml:${lineNumber}: third-party action ref ${ref} requires a semantic version comment`);
+    }
+  });
+  console.log(`Workflow reference scan: ${referenceCount} third-party action reference(s) checked`);
+}
+
 function commandText(command, args) {
   return [command, ...args].map((part) => JSON.stringify(part)).join(' ');
 }
@@ -262,6 +326,7 @@ async function main() {
   const { packages } = await validatePackageManifests();
   await scanForbiddenApis();
   await validateJsonAndFixtures();
+  await validateQualityWorkflowActionRefs();
 
   if (failures.length > 0) {
     console.error(`Static quality gates FAILED (${failures.length} finding(s))`);
