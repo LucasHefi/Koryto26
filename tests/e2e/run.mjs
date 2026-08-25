@@ -2,17 +2,19 @@
 import { accessSync, constants, existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { loadVisualFixture, artifactPaths, snapshotArtifacts, assertFreshScreenshotArtifacts } from './visual-contract.mjs'
+import { createHash } from 'node:crypto'
+import { loadVisualFixture, artifactPaths, snapshotArtifacts, assertFreshScreenshotArtifacts, assertArtifactFilenameSet } from './visual-contract.mjs'
 
 const root = resolve(import.meta.dirname, '../..')
 const fixturePath = resolve(root, 'tests/e2e/fixtures/visual.json')
+const candidatePaths = ['docs/qa/e2e.md', 'tests/e2e/browser-runner.mjs', 'tests/e2e/fixtures/visual.json', 'tests/e2e/run.mjs', 'tests/e2e/visual-contract.mjs']
 const results = []
 const args = new Set(process.argv.slice(2))
 const visualRequested = !args.has('--no-visual')
 
-function statusForExit(exitCode) {
+function statusForExit(exitCode, allowOpen = false) {
   if (exitCode === 0) return 'PASS'
-  if (exitCode === 2) return 'OPEN'
+  if (exitCode === 2 && allowOpen) return 'OPEN'
   return 'FAIL'
 }
 
@@ -21,7 +23,15 @@ function record(id, status, detail, extra = {}) {
   console.log(`${status.padEnd(5)} ${id}: ${detail}`)
 }
 
-function runCommand(id, command, commandArgs, cwd = root, timeout = 300_000) {
+function currentBuildMarker() {
+  const head = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' })
+  const diff = spawnSync('git', ['diff', '--binary', '--', ...candidatePaths], { cwd: root, encoding: 'utf8' })
+  if (head.status !== 0 || diff.status !== 0) return null
+  const diffHash = createHash('sha256').update(diff.stdout ?? '').digest('hex')
+  return `run.mjs:apps/game:build:${head.stdout.trim()}:${diffHash}`
+}
+
+function runCommand(id, command, commandArgs, cwd = root, timeout = 300_000, allowOpen = false) {
   const result = spawnSync(command, commandArgs, {
     cwd,
     env: { ...process.env, CI: '1' },
@@ -32,7 +42,7 @@ function runCommand(id, command, commandArgs, cwd = root, timeout = 300_000) {
   const exitCode = result.error?.code === 'ETIMEDOUT' ? 124 : (result.status ?? 1)
   const output = `${result.stdout ?? ''}${result.stderr ?? ''}`.trim()
   const detail = `exit ${exitCode}; ${output.split('\n').slice(-3).join(' | ') || 'no output'}`
-  record(id, statusForExit(exitCode), detail, { command: [command, ...commandArgs], exitCode })
+  record(id, statusForExit(exitCode, allowOpen), detail, { command: [command, ...commandArgs], exitCode })
   return { exitCode, output }
 }
 
@@ -111,23 +121,44 @@ function runBrowser() {
   const startedAt = Date.now()
   if (!runner) {
     record('browser-e2e', 'OPEN', 'no Playwright/Cypress runner is installed; Firefox alone is not an automation runner')
-    if (visualRequested) record('visual-regression', 'OPEN', 'screenshot attempt not made because browser runner is unavailable')
+    if (visualRequested) record('screenshot-artifact-integrity', 'OPEN', 'screenshot attempt not made because browser runner is unavailable')
     return
   }
-  const probe = runCommand('browser-e2e', process.execPath, ['tests/e2e/browser-runner.mjs', ...(visualRequested ? ['--visual'] : [])])
+  const build = packageCommand(discoverManifests(), 'apps/game', 'build')
+  if (!build) {
+    record('apps/game:build', 'FAIL', 'browser provenance build is not declared')
+    return
+  }
+  const buildResult = runDeclaredScript('apps/game:build', 'apps/game', 'build', build.declared)
+  if (buildResult.exitCode !== 0) return
+  const buildMarker = currentBuildMarker()
+  if (!buildMarker) {
+    record('browser-provenance', 'FAIL', 'cannot derive a verified current-candidate build marker')
+    return
+  }
+  process.env.KORYTO_E2E_BUILD_MARKER = buildMarker
+  const probe = runCommand('browser-e2e', process.execPath, ['tests/e2e/browser-runner.mjs', ...(visualRequested ? ['--visual'] : [])], root, 300_000, true)
   if (visualRequested) {
     try {
       assertFreshScreenshotArtifacts(artifacts, before, startedAt)
-      record('visual-regression', 'PASS', `fresh PNG artifacts validated: ${artifacts.length}`)
+      assertArtifactFilenameSet(artifacts)
+      record('screenshot-artifact-integrity', 'PASS', `fresh PNG artifacts validated: ${artifacts.length}`)
     } catch (error) {
-      record('visual-regression', probe.exitCode === 2 ? 'OPEN' : 'FAIL', error instanceof Error ? error.message : String(error))
+      const browserCapabilityOpen = probe.exitCode === 2 && probe.output.split(/\r?\n/).some((line) => line.trim() === 'KORYTO_BROWSER_CAPABILITY_OPEN=1') && !probe.output.split(/\r?\n/).some((line) => line.trim() === 'KORYTO_BROWSER_STARTED=1')
+      record('screenshot-artifact-integrity', browserCapabilityOpen ? 'OPEN' : 'FAIL', error instanceof Error ? error.message : String(error))
     }
   }
 }
 
 function runDeviceGate() {
   if (process.env.KORYTO_E2E_DEVICE_COMMAND) {
-    runCommand('device-e2e', 'sh', ['-lc', process.env.KORYTO_E2E_DEVICE_COMMAND])
+    const result = runCommand('device-e2e', 'sh', ['-lc', process.env.KORYTO_E2E_DEVICE_COMMAND])
+    if (result.exitCode === 0) {
+      const evidence = ['device', 'foreground', 'flow'].filter((kind) => new RegExp(`KORYTO_DEVICE_${kind.toUpperCase()}=\\S+`).test(result.output))
+      record('device-evidence', evidence.length === 3 ? 'PASS' : 'FAIL', evidence.length === 3
+        ? 'trusted override printed device, foreground, and flow evidence; PASS is command-execution evidence only'
+        : 'trusted override must print KORYTO_DEVICE_DEVICE=, KORYTO_DEVICE_FOREGROUND=, and KORYTO_DEVICE_FLOW= evidence')
+    }
     return
   }
   if (!commandExists('adb')) {
@@ -135,6 +166,10 @@ function runDeviceGate() {
     return
   }
   const devices = spawnSync('adb', ['devices'], { cwd: root, encoding: 'utf8' })
+  if (devices.error || devices.status !== 0) {
+    record('device-e2e', 'FAIL', `adb devices failed with exit ${devices.status ?? 'unknown'}${devices.error ? `: ${devices.error.message}` : ''}`)
+    return
+  }
   const connected = (devices.stdout ?? '').split('\n').some((line) => /\tdevice$/.test(line))
   record('device-e2e', 'OPEN', connected
     ? 'an adb device is present, but no declared device E2E command/APK flow exists'

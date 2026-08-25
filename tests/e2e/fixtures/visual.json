@@ -3,16 +3,28 @@
   "route": "/",
   "artifacts": [
     {
-      "file": "tests/e2e/artifacts/game-shell-desktop.png",
-      "viewport": { "width": 1280, "height": 720 },
-      "width": 1280,
+      "file": "tests/e2e/artifacts/game-shell-320.png",
+      "viewport": { "width": 320, "height": 720 },
+      "width": 320,
       "height": 720
     },
     {
-      "file": "tests/e2e/artifacts/game-shell-mobile.png",
-      "viewport": { "width": 390, "height": 844 },
-      "width": 390,
+      "file": "tests/e2e/artifacts/game-shell-375.png",
+      "viewport": { "width": 375, "height": 844 },
+      "width": 375,
       "height": 844
+    },
+    {
+      "file": "tests/e2e/artifacts/game-shell-768.png",
+      "viewport": { "width": 768, "height": 900 },
+      "width": 768,
+      "height": 900
+    },
+    {
+      "file": "tests/e2e/artifacts/game-shell-1440.png",
+      "viewport": { "width": 1440, "height": 900 },
+      "width": 1440,
+      "height": 900
     }
   ]
 }
