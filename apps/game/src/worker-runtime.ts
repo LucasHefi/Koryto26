@@ -1,9 +1,11 @@
 import {
   createApplicationIntegration,
+  createTrustedAction,
   createEngineWorkerTransport,
   createUnavailableWorkerTransport,
   createProjectionCoalescer,
   type ApplicationError,
+  type AppAction,
   type ApplicationIntegration,
   type EngineWorkerTransport,
   type ProjectionSnapshot,
@@ -22,6 +24,7 @@ type WorkerRuntimeState =
   | { readonly status: 'error'; readonly code: ApplicationError['code']; readonly message: string }
 
 export interface WorkerBackedRuntime {
+  readonly dispatchAction: (action: AppAction) => Promise<boolean>
   readonly openAgenda: () => Promise<boolean>
   readonly advanceDay: () => Promise<boolean>
   readonly getState: () => WorkerRuntimeState
@@ -38,6 +41,7 @@ export interface WorkerBackedRuntimeOptions {
   readonly issuedAt?: string
   /** Test-only transport seam; production uses createEngineWorkerTransport by default. */
   readonly transport?: WorkerBridgeTransport
+  readonly timeoutMs?: number
 }
 
 function createDefaultTransport(seed: number, initialDate: string, issuedAt: string): WorkerBridgeTransport {
@@ -64,11 +68,13 @@ export function createWorkerBackedRuntime(options: WorkerBackedRuntimeOptions = 
   const initialDate = options.initialDate ?? GAME_RUNTIME_DATE
   const issuedAt = options.issuedAt ?? GAME_RUNTIME_ISSUED_AT
   const transport = options.transport ?? createDefaultTransport(seed, initialDate, issuedAt)
-  const application: ApplicationIntegration = createApplicationIntegration({ transport, issuedAt, timeoutMs: 5000 })
+  const application: ApplicationIntegration = createApplicationIntegration({ transport, issuedAt, timeoutMs: options.timeoutMs ?? 5000 })
   const listeners = new Set<(state: WorkerRuntimeState) => void>()
   let state: WorkerRuntimeState = { status: 'idle' }
   let closed = false
   let inFlightAgenda: Promise<boolean> | null = null
+  let gameplayBusy = false
+  const gameplayQueue: Array<{ readonly action: AppAction; readonly resolve: (value: boolean) => void; readonly reject: (reason: unknown) => void }> = []
   let authoritativeProjection: ProjectionSnapshot | undefined
   const projectionStream = createProjectionCoalescer()
 
@@ -77,38 +83,54 @@ export function createWorkerBackedRuntime(options: WorkerBackedRuntimeOptions = 
     for (const listener of listeners) listener(state)
   }
 
-  const advanceDay = (): Promise<boolean> => {
-      if (inFlightAgenda !== null) return inFlightAgenda
+  const runAction = async (action: AppAction): Promise<boolean> => {
+    if (closed) return false
 
-      const operation = (async (): Promise<boolean> => {
+    publish({ status: 'dispatching' })
+    const result = await application.dispatchAction(action)
+    if (closed) return false
+    if (result.ok === false) {
+      publish({ status: 'error', code: result.error.code, message: result.error.message })
+      return false
+    }
+    const projection = result.value.projection
+    if (authoritativeProjection === undefined || projection.sequence > authoritativeProjection.sequence) {
+      authoritativeProjection = projection
+      projectionStream.publish(projection)
+    }
+    publish({ status: 'ready', stateHash: result.value.stateHash, date: result.value.viewModel.date })
+    return true
+  }
+
+  const enqueue = (action: AppAction): Promise<boolean> => {
+    if (closed) return Promise.resolve(false)
+    const operation = new Promise<boolean>((resolve, reject) => {
+      gameplayQueue.push({ action, resolve, reject })
+    })
+    if (!gameplayBusy) startNext()
+    return operation
+
+    function startNext(): void {
       if (closed) {
-        publish({ status: 'error', code: 'APPLICATION_CLOSED', message: 'Integrace aplikace je uzavřená.' })
-        return false
+        gameplayBusy = false
+        return
       }
+      const next = gameplayQueue.shift()
+      if (next === undefined) {
+        gameplayBusy = false
+        return
+      }
+      gameplayBusy = true
+      runAction(next.action).then(next.resolve, next.reject).finally(startNext)
+    }
+  }
 
-      publish({ status: 'dispatching' })
-      const result = await application.dispatchAction({ type: 'open-agenda-requested' })
-      if (result.ok === false) {
-        publish({ status: 'error', code: result.error.code, message: result.error.message })
-        return false
-      }
-      if (result.value.projection !== undefined && (authoritativeProjection === undefined || result.value.projection.sequence > authoritativeProjection.sequence)) {
-        authoritativeProjection = result.value.projection
-        projectionStream.publish(authoritativeProjection)
-      }
+  const dispatchAction = (action: AppAction): Promise<boolean> => enqueue(action)
 
-      if (result.value.viewModel.phase !== 'agenda') {
-        publish({ status: 'error', code: 'REMOTE_ERROR', message: 'Worker did not confirm agenda phase.' })
-        return false
-      }
-      publish({
-        status: 'ready',
-        stateHash: result.value.stateHash,
-        date: result.value.viewModel.date,
-      })
-      return true
-      })()
-      const guardedOperation = operation.finally(() => {
+  const advanceDay = (): Promise<boolean> => {
+       if (inFlightAgenda !== null) return inFlightAgenda
+       const operation = enqueue(createTrustedAction('advance-requested', 'day', 1))
+       const guardedOperation = operation.finally(() => {
         if (inFlightAgenda === guardedOperation) inFlightAgenda = null
       })
       inFlightAgenda = guardedOperation
@@ -116,6 +138,7 @@ export function createWorkerBackedRuntime(options: WorkerBackedRuntimeOptions = 
   }
 
   return {
+    dispatchAction,
     openAgenda: advanceDay,
     advanceDay,
     getState: () => state,
@@ -135,6 +158,7 @@ export function createWorkerBackedRuntime(options: WorkerBackedRuntimeOptions = 
       if (closed) return
       closed = true
       inFlightAgenda = null
+      for (const queued of gameplayQueue.splice(0)) queued.resolve(false)
       application.close()
       projectionStream.close()
       listeners.clear()
