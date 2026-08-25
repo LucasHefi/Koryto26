@@ -77,6 +77,21 @@ function commandToDomain(command: EngineCommand): DomainCommand | undefined {
           implementationLagDays: command.payload.implementationLagDays,
         }
         : undefined
+    case 'open-media': return { type: 'open-media' }
+    case 'publish-media':
+      return typeof command.payload.mediaId === 'string' && typeof command.payload.headline === 'string' && typeof command.payload.sourceLabel === 'string'
+        ? { type: 'publish-media', mediaId: command.payload.mediaId, headline: command.payload.headline, sourceLabel: command.payload.sourceLabel }
+        : undefined
+    case 'campaign-action':
+      return typeof command.payload.actionId === 'string' && typeof command.payload.kind === 'string' && Number.isSafeInteger(command.payload.cost) && Number.isSafeInteger(command.payload.influence)
+        ? { type: 'campaign-action', actionId: command.payload.actionId, kind: command.payload.kind, cost: command.payload.cost, influence: command.payload.influence }
+        : undefined
+    case 'publish-poll':
+      return typeof command.payload.pollId === 'string' && typeof command.payload.subjectId === 'string' && typeof command.payload.sourceLabel === 'string'
+        ? { type: 'publish-poll', pollId: command.payload.pollId, subjectId: command.payload.subjectId, share: command.payload.share, marginOfError: command.payload.marginOfError, sampleSize: command.payload.sampleSize, sourceLabel: command.payload.sourceLabel }
+        : undefined
+    case 'start-election': return { type: 'start-election' }
+    case 'resolve-election': return { type: 'resolve-election' }
     default: return undefined
   }
 }
@@ -206,6 +221,23 @@ function projectApplicationView(view: EngineViewModel): ApplicationViewModel {
           ...(view.legislation.implementation.reason === undefined ? {} : { reason: view.legislation.implementation.reason }),
           ...(view.legislation.implementation.uncertainty === undefined ? {} : { uncertainty: { ...view.legislation.implementation.uncertainty } }),
         },
+      },
+    }),
+    ...(view.media === undefined ? {} : { media: view.media.map((item) => ({ ...item })) }),
+    ...(view.polls === undefined ? {} : { polls: view.polls.map((item) => ({ ...item })) }),
+    ...(view.campaign === undefined ? {} : { campaign: { ...view.campaign } }),
+    ...(view.election === undefined ? {} : {
+      election: {
+        status: view.election.status,
+        ...(view.election.winner === undefined ? {} : { winner: view.election.winner }),
+        ...(view.election.reason === undefined ? {} : { reason: view.election.reason }),
+        ...(view.election.causes === undefined ? {} : { causes: [...view.election.causes] }),
+        ...(view.election.totalVotes === undefined ? {} : { totalVotes: view.election.totalVotes }),
+        ...(view.election.totalSeats === undefined ? {} : { totalSeats: view.election.totalSeats }),
+        ...(view.election.seatsAllocated === undefined ? {} : { seatsAllocated: view.election.seatsAllocated }),
+        ...(view.election.results === undefined ? {} : { results: view.election.results.map((result) => ({ ...result })) }),
+        ...(view.election.tieBreaks === undefined ? {} : { tieBreaks: view.election.tieBreaks }),
+        ...(view.election.events === undefined ? {} : { events: view.election.events.map((event) => ({ ...event, candidateIds: [...event.candidateIds] })) }),
       },
     }),
   })

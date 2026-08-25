@@ -446,6 +446,63 @@ test('rejects a custom-prototype application action before active dispatch', asy
   assert.equal(worker.receivedRequests().length, 0)
 })
 
+test('rejects a throwing-proxy application action without throwing or mutating active dispatch', async () => {
+  const worker = runtime()
+  const app = createApplicationIntegration({ transport: worker })
+  const action = new Proxy({ type: 'open-agenda-requested' }, {
+    get() {
+      throw new Error('application-action-get-hit')
+    },
+  })
+  let result: Awaited<ReturnType<typeof app.dispatchAction>> | undefined
+
+  await assertDoesNotReject(async () => {
+    result = await app.dispatchAction(action as AppAction)
+  })
+
+  assert.equal(result?.ok, false)
+  if (result?.ok === false) {
+    assert.equal(result.error.code, 'INVALID_COMMAND')
+    assert.equal(result.state.sequence, 0)
+  }
+  assert.deepEqual(worker.receivedRequests(), [])
+  const state = app.getState()
+  assert.equal(state.status, 'error')
+  if (state.status === 'error') assert.equal(state.sequence, 0)
+})
+
+test('rejects enumerable inherited application fields from a polluted Object.prototype', async () => {
+  const worker = runtime()
+  const app = createApplicationIntegration({ transport: worker })
+  const previous = Object.getOwnPropertyDescriptor(Object.prototype, 'pollutedActionField')
+
+  try {
+    Object.defineProperty(Object.prototype, 'pollutedActionField', {
+      configurable: true,
+      enumerable: true,
+      value: true,
+      writable: true,
+    })
+    const result = await app.dispatchAction({ type: 'open-agenda-requested' })
+
+    assert.equal(result.ok, false)
+    if (!result.ok) {
+      assert.equal(result.error.code, 'INVALID_COMMAND')
+      assert.equal(result.state.sequence, 0)
+    }
+    assert.deepEqual(worker.receivedRequests(), [])
+    const state = app.getState()
+    assert.equal(state.status, 'error')
+    if (state.status === 'error') assert.equal(state.sequence, 0)
+  } finally {
+    if (previous === undefined) {
+      Reflect.deleteProperty(Object.prototype, 'pollutedActionField')
+    } else {
+      Object.defineProperty(Object.prototype, 'pollutedActionField', previous)
+    }
+  }
+})
+
 test('does not leak canonical worker state through the view-model or application state', async () => {
   const app = createApplicationIntegration({ transport: runtime() })
 
@@ -543,6 +600,39 @@ test('keeps the active worker and application negotiation projection narrow', as
   }
 })
 
+test('traverses the active media-election worker path with separate poll and election projections', async () => {
+  const worker = runtime()
+  const app = createApplicationIntegration({ transport: worker })
+  const nullPrototypeAction = <T extends object>(value: T): T => Object.assign(Object.create(null), value)
+  const actions: readonly AppAction[] = [
+    { type: 'open-agenda-requested' },
+    nullPrototypeAction({ type: 'open-media-requested' }),
+    { type: 'publish-media-requested', mediaId: 'media-1', headline: 'Synthetic bulletin', sourceLabel: 'simulated press' },
+    { type: 'campaign-action-requested', actionId: 'action-1', kind: 'rally', cost: 10, influence: 30 },
+    { type: 'record-poll-requested', pollId: 'poll-1', subjectId: 'player', share: 49, marginOfError: 3, sampleSize: 1000, sourceLabel: 'simulated survey' },
+    nullPrototypeAction({ type: 'start-election-requested' }),
+    nullPrototypeAction({ type: 'resolve-election-requested' }),
+  ]
+  let final: Awaited<ReturnType<typeof app.dispatchAction>> | undefined
+  for (const action of actions) {
+    final = await app.dispatchAction(action)
+    assert.equal(final.ok, true)
+  }
+  assert.equal(final?.ok, true)
+  if (final?.ok) {
+    assert.equal(final.value.viewModel.polls?.[0]?.simulatedTruth, 'simulated')
+    assert.equal(final.value.viewModel.election?.seatsAllocated, 100)
+    assert.equal(Object.isFrozen(final.value.viewModel.polls), true)
+  }
+  const result = await app.dispatchAction({ type: 'resolve-election-requested' })
+  assert.equal(result.ok, false)
+  if (result.ok) return
+  assert.equal(result.error.code, 'REMOTE_ERROR')
+  const state = app.getState()
+  assert.equal(state.status, 'error')
+  if (state.status === 'error') assert.equal(state.sequence, 0)
+})
+
 function assertMutationThrows(action: () => void): void {
   let threw = false
   try { action() } catch { threw = true }
@@ -553,6 +643,12 @@ function assertDoesNotThrow(action: () => void): void {
   let threw = false
   try { action() } catch { threw = true }
   assert.equal(threw, false)
+}
+
+async function assertDoesNotReject(action: () => Promise<void>): Promise<void> {
+  let rejected = false
+  try { await action() } catch { rejected = true }
+  assert.equal(rejected, false)
 }
 
 function verticalApp() {

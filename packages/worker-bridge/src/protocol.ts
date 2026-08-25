@@ -82,13 +82,44 @@ export interface ProposeLegislationCommand extends EngineCommandFields {
   };
 }
 
+export interface OpenMediaCommand extends EngineCommandFields {
+  readonly type: 'open-media';
+  readonly payload: EmptyPayload;
+}
+
+export interface PublishMediaCommand extends EngineCommandFields {
+  readonly type: 'publish-media';
+  readonly payload: { readonly mediaId: string; readonly headline: string; readonly sourceLabel: string };
+}
+
+export interface CampaignActionCommand extends EngineCommandFields {
+  readonly type: 'campaign-action';
+  readonly payload: { readonly actionId: string; readonly kind: 'rally' | 'canvass' | 'media' | 'policy' | 'debate' | 'fundraiser'; readonly cost: number; readonly influence: number };
+}
+
+export interface PublishPollCommand extends EngineCommandFields {
+  readonly type: 'publish-poll';
+  readonly payload: { readonly pollId: string; readonly subjectId: string; readonly share: number; readonly marginOfError: number; readonly sampleSize: number; readonly sourceLabel: string };
+}
+
+export interface StartElectionCommand extends EngineCommandFields {
+  readonly type: 'start-election';
+  readonly payload: EmptyPayload;
+}
+
+export interface ResolveElectionCommand extends EngineCommandFields {
+  readonly type: 'resolve-election';
+  readonly payload: EmptyPayload;
+}
+
 export type NegotiationIntent = OpenNegotiationCommand | MakeOfferCommand | RespondToOfferCommand;
 export type LegislationIntent = ProposeLegislationCommand;
+export type MediaElectionIntent = OpenMediaCommand | PublishMediaCommand | CampaignActionCommand | PublishPollCommand | StartElectionCommand | ResolveElectionCommand;
 
 export type LegacyEngineCommand = AdvanceCommand | AdjustTreasuryCommand | SetPausedCommand | AdjustScoreCommand;
 /** Compatibility name for the finite legacy command set; unknown commands are not accepted. */
 export type GenericEngineCommand = LegacyEngineCommand;
-export type EngineCommand = OpenAgendaCommand | NegotiationIntent | LegislationIntent | LegacyEngineCommand;
+export type EngineCommand = OpenAgendaCommand | NegotiationIntent | LegislationIntent | MediaElectionIntent | LegacyEngineCommand;
 
 type WithoutEnvelope<T> = T extends EngineCommand ? Omit<T, 'schemaVersion' | 'kind'> : never;
 export type EngineCommandInput = WithoutEnvelope<EngineCommand>;
@@ -396,6 +427,33 @@ export function parseEngineCommand(input: unknown): Result<EngineCommand, Protoc
           },
         })
         : fail(validationError('propose-legislation payload is malformed.', '$.command.payload'));
+    case 'open-media':
+    case 'start-election':
+    case 'resolve-election':
+      return Object.keys(payload.value).length === 0
+        ? ok({ ...commandFields, type: type.value, payload: {} })
+        : fail(validationError(`${type.value} payload must be an empty object.`, '$.command.payload'));
+    case 'publish-media':
+      return exactPayload(['mediaId', 'headline', 'sourceLabel']) && !keysAreNotStrings(payload.value, ['mediaId', 'headline', 'sourceLabel'])
+        ? ok({ ...commandFields, type: 'publish-media', payload: { mediaId: payload.value.mediaId as string, headline: payload.value.headline as string, sourceLabel: payload.value.sourceLabel as string } })
+        : fail(validationError('publish-media payload is malformed.', '$.command.payload'));
+    case 'campaign-action':
+      return exactPayload(['actionId', 'kind', 'cost', 'influence'])
+        && !keysAreNotStrings(payload.value, ['actionId'])
+        && typeof payload.value.kind === 'string'
+        && ['rally', 'canvass', 'media', 'policy', 'debate', 'fundraiser'].includes(payload.value.kind)
+        && typeof payload.value.cost === 'number' && Number.isSafeInteger(payload.value.cost) && payload.value.cost >= 0
+        && typeof payload.value.influence === 'number' && Number.isSafeInteger(payload.value.influence) && payload.value.influence >= 0
+        ? ok({ ...commandFields, type: 'campaign-action', payload: { actionId: payload.value.actionId as string, kind: payload.value.kind as CampaignActionCommand['payload']['kind'], cost: payload.value.cost, influence: payload.value.influence } })
+        : fail(validationError('campaign-action payload is malformed.', '$.command.payload'));
+    case 'publish-poll':
+      return exactPayload(['pollId', 'subjectId', 'share', 'marginOfError', 'sampleSize', 'sourceLabel'])
+        && !keysAreNotStrings(payload.value, ['pollId', 'subjectId', 'sourceLabel'])
+        && typeof payload.value.share === 'number' && Number.isFinite(payload.value.share) && payload.value.share >= 0 && payload.value.share <= 100
+        && typeof payload.value.marginOfError === 'number' && Number.isFinite(payload.value.marginOfError) && payload.value.marginOfError >= 0
+        && typeof payload.value.sampleSize === 'number' && Number.isSafeInteger(payload.value.sampleSize) && payload.value.sampleSize > 0
+        ? ok({ ...commandFields, type: 'publish-poll', payload: { pollId: payload.value.pollId as string, subjectId: payload.value.subjectId as string, share: payload.value.share, marginOfError: payload.value.marginOfError, sampleSize: payload.value.sampleSize, sourceLabel: payload.value.sourceLabel as string } })
+        : fail(validationError('publish-poll payload is malformed.', '$.command.payload'));
     default:
       return fail(validationError(`Unsupported EngineCommand type ${type.value}.`, '$.command.type'));
   }
@@ -510,6 +568,30 @@ export function createRespondToOfferCommand(input: Omit<RespondToOfferCommand, '
 
 export function createProposeLegislationCommand(input: Omit<ProposeLegislationCommand, 'schemaVersion' | 'kind' | 'type'>): ProposeLegislationCommand {
   return { schemaVersion: 1, kind: 'EngineCommand', ...input, type: 'propose-legislation' };
+}
+
+export function createOpenMediaCommand(input: Omit<OpenMediaCommand, 'schemaVersion' | 'kind' | 'type'>): OpenMediaCommand {
+  return { schemaVersion: 1, kind: 'EngineCommand', ...input, type: 'open-media', payload: {} };
+}
+
+export function createPublishMediaCommand(input: Omit<PublishMediaCommand, 'schemaVersion' | 'kind' | 'type'>): PublishMediaCommand {
+  return { schemaVersion: 1, kind: 'EngineCommand', ...input, type: 'publish-media' };
+}
+
+export function createCampaignActionCommand(input: Omit<CampaignActionCommand, 'schemaVersion' | 'kind' | 'type'>): CampaignActionCommand {
+  return { schemaVersion: 1, kind: 'EngineCommand', ...input, type: 'campaign-action' };
+}
+
+export function createPublishPollCommand(input: Omit<PublishPollCommand, 'schemaVersion' | 'kind' | 'type'>): PublishPollCommand {
+  return { schemaVersion: 1, kind: 'EngineCommand', ...input, type: 'publish-poll' };
+}
+
+export function createStartElectionCommand(input: Omit<StartElectionCommand, 'schemaVersion' | 'kind' | 'type'>): StartElectionCommand {
+  return { schemaVersion: 1, kind: 'EngineCommand', ...input, type: 'start-election', payload: {} };
+}
+
+export function createResolveElectionCommand(input: Omit<ResolveElectionCommand, 'schemaVersion' | 'kind' | 'type'>): ResolveElectionCommand {
+  return { schemaVersion: 1, kind: 'EngineCommand', ...input, type: 'resolve-election', payload: {} };
 }
 
 export function createEngineCommandRequest(input: EngineCommandRequestInput): EngineCommandRequest {

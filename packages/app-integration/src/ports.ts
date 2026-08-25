@@ -20,6 +20,12 @@ export type AppAction =
   | { readonly type: 'advance-requested'; readonly unit: 'day' | 'month'; readonly amount: number }
   | { readonly type: 'treasury-adjustment-requested'; readonly delta: number }
   | { readonly type: 'pause-requested'; readonly paused: boolean }
+  | { readonly type: 'open-media-requested' }
+  | { readonly type: 'publish-media-requested'; readonly mediaId: string; readonly headline: string; readonly sourceLabel: string }
+  | { readonly type: 'campaign-action-requested'; readonly actionId: string; readonly kind: 'rally' | 'canvass' | 'media' | 'policy' | 'debate' | 'fundraiser'; readonly cost: number; readonly influence: number }
+  | { readonly type: 'record-poll-requested'; readonly pollId: string; readonly subjectId: string; readonly share: number; readonly marginOfError: number; readonly sampleSize: number; readonly sourceLabel: string }
+  | { readonly type: 'start-election-requested' }
+  | { readonly type: 'resolve-election-requested' }
 
 export type ApplicationScenarioProjection = Readonly<{
   readonly scenarioId: string
@@ -71,10 +77,14 @@ export type ApplicationViewModel = Readonly<{
   readonly year: number
   readonly paused: boolean
   readonly treasury: number
-  readonly phase: 'briefing' | 'agenda' | 'negotiation' | 'implementation'
+  readonly phase: 'briefing' | 'agenda' | 'negotiation' | 'implementation' | 'media' | 'election' | 'complete'
   readonly scenario?: ApplicationScenarioProjection
   readonly negotiation?: ApplicationNegotiationProjection
   readonly legislation?: ApplicationLegislationProjection
+  readonly media?: readonly Readonly<{ readonly mediaId: string; readonly headline: string; readonly sourceLabel: string; readonly publishedOn: string; readonly provenance: Readonly<{ readonly sourceId: string; readonly label: string; readonly sourceKind: 'generated-test'; readonly locator: string; readonly trust: 'test-only' }> }>[]
+  readonly polls?: readonly Readonly<{ readonly pollId: string; readonly subjectId: string; readonly share: number; readonly marginOfError: number; readonly sampleSize: number; readonly sourceLabel: string; readonly publishedOn: string; readonly ageDays: number; readonly confidence: number; readonly simulatedTruth: 'simulated'; readonly uncertainty: 'low' | 'medium' | 'high'; readonly provenance: Readonly<{ readonly sourceId: string; readonly label: string; readonly sourceKind: 'generated-test'; readonly locator: string; readonly trust: 'test-only' }> }>[]
+  readonly campaign?: Readonly<{ readonly actionCount: number; readonly influence: number }>
+  readonly election?: Readonly<{ readonly status: 'idle' | 'started' | 'resolved'; readonly winner?: 'player' | 'opponent' | 'coalition'; readonly reason?: string; readonly causes?: readonly string[]; readonly totalVotes?: number; readonly totalSeats?: number; readonly seatsAllocated?: number; readonly results?: readonly Readonly<{ readonly candidateId: string; readonly label: string; readonly votes: number; readonly seats: number; readonly eligible: boolean }>[]; readonly tieBreaks?: number; readonly events?: readonly Readonly<{ readonly type: 'seat-tie-break'; readonly index: number; readonly candidateIds: readonly string[]; readonly selectedCandidateId: string }>[] }>
 }>
 
 export type ApplicationErrorCode = 'INVALID_COMMAND' | 'BRIDGE_PROTOCOL' | 'REMOTE_ERROR' | 'APPLICATION_CLOSED'
