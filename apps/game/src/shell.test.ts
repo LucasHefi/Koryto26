@@ -36,7 +36,7 @@ test('command-center shell exposes semantic navigation, utility status, and mobi
   assert.match(mainSource, /aria-controls="main-navigation"/)
   assert.match(mainSource, /event.key === 'Escape'/)
   assert.match(mainSource, /menuButtonRef\.current\?\.focus\(\)/)
-  assert.match(mainSource, /Připravujeme/)
+  assert.match(mainSource, /NEDOSTUPNÉ/)
   assert.match(stylesSource, /backdrop-filter: blur/)
   assert.match(stylesSource, /@media \(prefers-reduced-motion: reduce\)/)
   assert.match(stylesSource, /animation:\s*none\s*!important/)
@@ -45,7 +45,7 @@ test('command-center shell exposes semantic navigation, utility status, and mobi
   assert.match(stylesSource, /min-height: 2\.75rem/)
 })
 
-test('command-center keeps desktop Menu hidden and gates Agenda navigation on worker success', () => {
+test('command-center keeps desktop Menu hidden and gates Agenda transition on worker success', () => {
   const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
   const stylesSource = readFileSync(resolve(sourceRoot, 'styles.css'), 'utf8')
   assert.match(stylesSource, /\.button\.menu-toggle\s*\{[^}]*display:\s*none/)
@@ -53,7 +53,7 @@ test('command-center keeps desktop Menu hidden and gates Agenda navigation on wo
   assert.match(mainSource, /if \(id === 'agenda' && state\.phase === 'briefing'\)/)
   assert.match(mainSource, /void workerRuntime\.openAgenda\(\)\.then\(\(opened\) => \{[\s\S]*if \(!opened\) return[\s\S]*dispatch\(\{ type: 'start-briefing' \}\)[\s\S]*setActiveNavigation\('agenda'\)/)
   assert.match(mainSource, /const \[activeNavigation, setActiveNavigation\] = useState<NavigationId>\('overview'\)/)
-  assert.match(mainSource, /agendaAvailable=\{state\.phase === 'briefing'\}/)
+  assert.doesNotMatch(mainSource, /available: false/)
 })
 
 test('command-center navigation follows hydrated and reset game phases', () => {
@@ -63,17 +63,85 @@ test('command-center navigation follows hydrated and reset game phases', () => {
   assert.match(mainSource, /setActiveNavigation\(state\.phase === 'briefing' \? 'overview' : 'agenda'\)/)
 })
 
-test('overview is disabled after briefing instead of exposing an enabled no-op', () => {
+test('main landmark is named by the active command-center navigation', () => {
   const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
-  assert.match(mainSource, /overviewAvailable/)
-  assert.match(mainSource, /Dostupné v briefingu/)
-  assert.match(mainSource, /disabled=\{!available\}/)
-  assert.match(mainSource, /if \(id === 'overview' && state\.phase !== 'briefing'\)/)
+  assert.match(mainSource, /function getCurrentViewLabel\(navigation: NavigationId, phase: GameState\['phase'\]\): string \{[\s\S]*if \(navigation === 'agenda'\) return PHASE_LABELS\[phase\][\s\S]*NAV_ITEMS\.find\(\(item\) => item\.id === navigation\)\?\.label/)
+  assert.match(mainSource, /<main className="app-content" id="main-content" aria-labelledby="current-view-heading">/)
+  assert.match(mainSource, /<p className="sr-only" id="current-view-heading">\{getCurrentViewLabel\(activeNavigation, state\.phase\)\}<\/p>/)
+  for (const label of ['Přehled', 'Agenda', 'Stát', 'Politika', 'Média a veřejnost', 'Více']) {
+    assert.match(mainSource, new RegExp(`label: '${label}'`))
+  }
+})
+
+test('overview remains an enabled truthful view after briefing', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  assert.match(mainSource, /activeNavigation === 'overview' && <OverviewView/)
+  assert.doesNotMatch(mainSource, /if \(id === 'overview' && state\.phase !== 'briefing'\)/)
+})
+
+test('briefing overview exposes the worker-gated agenda CTA', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  assert.match(mainSource, /state\.phase === 'briefing' && <button[^>]*aria-label="Otevřít agendu"[^>]*onClick=\{onContinue\}/)
+  assert.match(mainSource, /<OverviewView adapter=\{adapter\} state=\{state\} onContinue=\{startBriefing\} opening=\{workerState\.status === 'dispatching'\} \/>/)
+})
+
+test('command-center completes the primary screen inventory with truthful views', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  for (const view of ['OverviewView', 'StateView', 'PoliticsView', 'PublicView', 'MoreView', 'ImplementationView']) {
+    assert.match(mainSource, new RegExp(`function ${view}\\(`), `${view} must be a concrete view`)
+  }
+  assert.match(mainSource, /unavailable|NEDOSTUPNÉ/)
+  assert.match(mainSource, /pozdějším|coming later/i)
+  assert.match(mainSource, /Debt|Dluh/)
+  assert.match(mainSource, /GDP|HDP/)
+  assert.match(mainSource, /inflation|inflace/i)
+  assert.match(mainSource, /setActiveNavigation\(id\)/)
+  assert.doesNotMatch(mainSource, /available: false/)
+})
+
+test('worker action errors stay visible without replacing read-only navigation', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  assert.match(mainSource, /function WorkerErrorNotice\(/)
+  assert.match(mainSource, /status === 'error'/)
+  assert.match(mainSource, /const integrationError = loadError/)
+  assert.match(mainSource, /<WorkerErrorNotice state=\{workerState\} \/>/)
+  assert.match(mainSource, /activeNavigation === 'state' && <StateView/)
+  assert.match(mainSource, /activeNavigation === 'politics' && <PoliticsView/)
+  assert.match(mainSource, /activeNavigation === 'media' && <PublicView/)
+  assert.match(mainSource, /activeNavigation === 'more' && <MoreView/)
+})
+
+test('implementation has its own delayed-impact view and typed transition', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  assert.match(mainSource, /<ImplementationView/)
+  assert.match(mainSource, /function ImplementationView\(\{ adapter, state, onImplement \}/)
+  assert.match(mainSource, /adapter\.scenario\.timeline\.find\(\(event\) => event\.id === 'implementation'\)/)
+  assert.doesNotMatch(mainSource, /15\. května 2026/)
+  assert.match(mainSource, /onImplement=\{\(\) => dispatch\(\{ type: 'implement', adapter \}\)\}/)
+  assert.match(mainSource, /Účinnost|účinnost/)
+  assert.match(mainSource, /zpožděn|ZPOŽDĚN/)
+})
+
+test('public view exposes typed election context and truthful unavailable result state', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  assert.match(mainSource, /const electionEvent = adapter\.scenario\.timeline\.find\(\(event\) => event\.id === 'election'\)/)
+  assert.match(mainSource, /Kontext kampaně a voleb/)
+  assert.match(mainSource, /výsledek voleb zatím není k dispozici/)
+  assert.match(mainSource, /Provenance: adapter\.scenario\.timeline/)
+})
+
+test('unavailable cards use owner-specific follow-up copy', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  assert.match(mainSource, /followUp\?: string/)
+  assert.match(mainSource, /Čeká na další typovanou projekci\./)
+  assert.match(mainSource, /Čeká na typovanou projekci K26-008\./)
+  assert.match(mainSource, /Čeká na samostatnou typovanou politickou projekci\./)
 })
 
 test('mobile drawer has an explicit close path and keyboard focus containment', () => {
   const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
   assert.match(mainSource, /aria-label="Zavřít menu"/)
+  assert.match(mainSource, /open && <button[\s\S]*autoFocus=\{open\}/)
   assert.match(mainSource, /className="shell-nav-backdrop"/)
   assert.match(mainSource, /role=\{open \? 'dialog' : undefined\}/)
   assert.match(mainSource, /aria-modal=\{open \? true : undefined\}/)
@@ -82,6 +150,11 @@ test('mobile drawer has an explicit close path and keyboard focus containment', 
   assert.match(mainSource, /shellMain\.removeAttribute\('aria-hidden'\)/)
   assert.match(mainSource, /window\.addEventListener\('keydown'/)
   assert.match(mainSource, /window\.addEventListener\('focusin'/)
+  assert.match(mainSource, /const transitionDuration = Number\.parseFloat\(getComputedStyle\(nav\)\.transitionDuration\)/)
+  assert.match(mainSource, /const focusTimer = window\.setTimeout\(focusFirst, transitionDuration \+ 16\)/)
+  assert.match(mainSource, /window\.clearTimeout\(focusTimer\)/)
+  assert.match(mainSource, /nav\.addEventListener\('transitionend'/)
+  assert.match(mainSource, /nav\.removeEventListener\('transitionend'/)
   assert.match(mainSource, /event\.key (?:===|!==) 'Tab'/)
   assert.match(mainSource, /controls\.at\(-1\)/)
   assert.match(mainSource, /controls\[0\]/)
@@ -90,6 +163,35 @@ test('mobile drawer has an explicit close path and keyboard focus containment', 
   assert.match(mainSource, /style\.display !== 'none'/)
   assert.match(mainSource, /tabIndex=\{-1\}/)
   assert.match(mainSource, /aria-hidden="true"/)
+})
+
+test('mobile close only returns focus when the drawer was open', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  assert.match(mainSource, /const closeMobileNav = \(\) => \{[\s\S]*const wasOpen = mobileNavOpen[\s\S]*setMobileNavOpen\(false\)[\s\S]*if \(!wasOpen\) return[\s\S]*menuButtonRef\.current\?\.focus\(\)/)
+})
+
+test('PWA update banner is inside the drawer-protected shell main', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  assert.match(mainSource, /<div ref=\{shellMainRef\} className="shell-main">[\s\S]*<PwaUpdateBanner state=\{pwaUpdateState\}/)
+})
+
+test('campaign context has a distinct truthful responsive and forced-colors treatment', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  const stylesSource = readFileSync(resolve(sourceRoot, 'styles.css'), 'utf8')
+  assert.match(mainSource, /className="campaign-card"[^>]*aria-label="Kontext kampaně a voleb"/)
+  assert.match(mainSource, /Typovaný termín|Typovaná volební projekce/)
+  assert.match(stylesSource, /\.campaign-card\s*\{[^}]*border-left/)
+  assert.match(stylesSource, /@media \(max-width: 34rem\)[\s\S]*\.campaign-card/)
+  assert.match(stylesSource, /@media \(forced-colors: active\)[\s\S]*\.campaign-card/)
+})
+
+test('narrow command-center surfaces wrap without page overflow', () => {
+  const stylesSource = readFileSync(resolve(sourceRoot, 'styles.css'), 'utf8')
+  assert.match(stylesSource, /\.app-shell\s*\{[^}]*overflow-wrap:\s*anywhere/)
+  assert.match(stylesSource, /\.pwa-update-banner\s+\.(?:button|pwa-update-banner)/)
+  assert.match(stylesSource, /@media \(max-width: 34rem\)[\s\S]*\.pwa-update-banner[\s\S]*flex-direction:\s*column/)
+  assert.match(stylesSource, /@media \(max-width: 34rem\)[\s\S]*\.results-row[\s\S]*grid-template-columns/)
+  assert.match(stylesSource, /\.utility-date, \.utility-status[\s\S]*overflow-wrap:\s*anywhere/)
 })
 
 test('runtime coalesces concurrent agenda requests and permits a later request', async () => {
