@@ -572,7 +572,9 @@ export function GameApp() {
     })
     const focusFirst = () => focusable()[0]?.focus()
     const focusLast = () => focusable().at(-1)?.focus()
-    focusFirst()
+    let focusEntryFrame = window.requestAnimationFrame(() => {
+      focusEntryFrame = window.requestAnimationFrame(focusFirst)
+    })
     const closeOnEscapeAndTrap = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setMobileNavOpen(false)
@@ -602,6 +604,7 @@ export function GameApp() {
     window.addEventListener('keydown', closeOnEscapeAndTrap)
     window.addEventListener('focusin', redirectEscapedFocus)
     return () => {
+      window.cancelAnimationFrame(focusEntryFrame)
       window.removeEventListener('keydown', closeOnEscapeAndTrap)
       window.removeEventListener('focusin', redirectEscapedFocus)
     }

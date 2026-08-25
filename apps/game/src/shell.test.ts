@@ -154,6 +154,13 @@ test('mobile drawer has an explicit close path and keyboard focus containment', 
   assert.match(mainSource, /aria-hidden="true"/)
 })
 
+test('mobile drawer defers focus entry until after the open render commits', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  assert.match(mainSource, /let focusEntryFrame = window\.requestAnimationFrame\(\(\) => \{\s*focusEntryFrame = window\.requestAnimationFrame\(focusFirst\)/)
+  assert.match(mainSource, /window\.cancelAnimationFrame\(focusEntryFrame\)/)
+  assert.doesNotMatch(mainSource, /mobileNavOpen\) \{[\s\S]*?focusFirst\(\)\s*const closeOnEscapeAndTrap/)
+})
+
 test('runtime coalesces concurrent agenda requests and permits a later request', async () => {
   const requests: Array<{ readonly requestId: string; readonly sequence: number }> = []
   const listeners = new Set<(message: unknown) => void>()
