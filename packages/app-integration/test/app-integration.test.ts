@@ -101,6 +101,30 @@ test('rejects a protocol-valid response with an empty view model before publishi
   assert.equal(states.includes('ready'), false)
 })
 
+test('rejects a projection whose sequence or state hash disagrees with the response envelope', async () => {
+  for (const projection of [
+    { ...validProjection, sequence: 99 },
+    { ...validProjection, stateHash: 'different-hash' },
+  ]) {
+    const app = createApplicationIntegration({
+      transport: fakeResponseTransport((request) => ({
+        protocolVersion: 1,
+        kind: 'ViewModelEnvelope',
+        requestId: request.requestId,
+        sequence: request.sequence,
+        stateHash: 'fake-hash',
+        viewModel: validViewModel,
+        projection,
+      })),
+    })
+
+    const result = await app.dispatchAction({ type: 'advance-requested', unit: 'day', amount: 1 })
+    assert.equal(result.ok, false)
+    if (!result.ok) assert.equal(result.error.code, 'BRIDGE_PROTOCOL')
+    assert.equal(app.getState().status, 'error')
+  }
+})
+
 test('rejects invalid or unknown application view-model fields before ready', async () => {
   for (const viewModel of [
     { ...validViewModel, treasury: 'not-a-number' },
@@ -449,6 +473,115 @@ test('projection parser rejects metrics wrapped in a transparent proxy', () => {
   assert.equal(parseProjectionSnapshot(typed).ok, false)
 })
 
+test('projection parser strictly validates and normalizes the nested synthetic projection', () => {
+  const validSynthetic = {
+    phase: 'complete',
+    sequence: 13,
+    provenance: 'synthetic-test',
+    negotiation: 'accepted',
+    legislation: 'approved',
+    implementation: 'complete',
+    mediaCount: 1,
+    pollCount: 1,
+    election: {
+      votes: [60, 25, 15],
+      seats: [60, 25, 15],
+      winner: 'player',
+      reason: 'player plurality',
+    },
+  } as const
+  const parsed = parseProjectionSnapshot({ ...validProjection, synthetic: validSynthetic })
+  assert.equal(parsed.ok, true)
+  if (parsed.ok) {
+    assert.equal(Object.isFrozen(parsed.value.synthetic), true)
+    const normalizedSynthetic = parsed.value.synthetic as unknown as Record<string, unknown>
+    const normalizedElection = normalizedSynthetic.election as Record<string, unknown>
+    assert.equal(Object.isFrozen(normalizedElection), true)
+    assert.equal(Object.isFrozen(normalizedElection.votes), true)
+    assert.deepEqual(parsed.value.synthetic, validSynthetic)
+  }
+
+  const extra = { ...validSynthetic, extra: true }
+  const invalidPhase = { ...validSynthetic, phase: 'unknown' }
+  const invalidCounter = { ...validSynthetic, mediaCount: -1 }
+  const invalidElection = { ...validSynthetic, election: { ...validSynthetic.election, secret: true } }
+  const sparseVotes = [60, , 15] as unknown as readonly [number, number, number]
+  const cyclicElection: Record<string, unknown> = { votes: [60, 25, 15], seats: [60, 25, 15], winner: 'player', reason: 'player plurality' }
+  cyclicElection.self = cyclicElection
+  let getterInvoked = 0
+  const accessorElection = {
+    votes: [60, 25, 15],
+    seats: [60, 25, 15],
+    winner: 'player',
+    get reason() {
+      getterInvoked += 1
+      return 'player plurality'
+    },
+  }
+  const hostileProxy = new Proxy(validSynthetic, {})
+
+  for (const synthetic of [extra, invalidPhase, invalidCounter, invalidElection, { ...validSynthetic, election: { ...validSynthetic.election, votes: sparseVotes } }, { ...validSynthetic, election: cyclicElection }, { ...validSynthetic, election: accessorElection }, hostileProxy]) {
+    assert.equal(parseProjectionSnapshot({ ...validProjection, synthetic }).ok, false)
+  }
+  assert.equal(getterInvoked, 0)
+})
+
+test('projection parser rejects election data that is inconsistent with phase or result semantics', () => {
+  const forgedElection = {
+    votes: [20, 45, 35], seats: [20, 45, 35], winner: 'player', reason: 'player plurality',
+  }
+  const briefing = {
+    phase: 'briefing', sequence: 0, provenance: 'synthetic-test', negotiation: 'idle', legislation: 'idle',
+    implementation: 'pending', mediaCount: 0, pollCount: 0, election: forgedElection,
+  }
+  assert.equal(parseProjectionSnapshot({ ...validProjection, synthetic: briefing }).ok, false)
+})
+
+test('projection parser rejects forged synthetic events and invalid transitions', () => {
+  const event = (value: Record<string, unknown>) => parseProjectionSnapshot({ ...validProjection, events: [value] }).ok
+  assert.equal(event({ type: 'synthetic-command', commandType: 'synthetic-evil', date: '2025-01-02' }), false)
+  assert.equal(event({ type: 'synthetic-phase-transition', fromPhase: 'briefing', toPhase: 'complete', date: '2025-01-02' }), false)
+  assert.equal(event({ type: 'synthetic-phase-transition', fromPhase: 'briefing', toPhase: 'agenda', date: '2025-01-02' }), true)
+})
+
+test('application rejects semantically invalid synthetic actions before transport and recovers', async () => {
+  const worker = runtime()
+  const app = createApplicationIntegration({ transport: worker })
+  const invalid = await app.dispatchAction({ type: 'synthetic-publish-poll', pollId: 'poll', subjectId: 'party', share: 120, marginOfError: 2 })
+  assert.equal(invalid.ok, false)
+  if (!invalid.ok) assert.equal(invalid.error.code, 'INVALID_COMMAND')
+  assert.equal(worker.receivedRequests().length, 0)
+  const valid = await app.dispatchAction({ type: 'synthetic-open-agenda' })
+  assert.equal(valid.ok, true)
+  assert.equal(worker.receivedRequests().length, 1)
+})
+
+test('application completes the accepted synthetic loop and retains cumulative media and poll counters', async () => {
+  const app = createApplicationIntegration({ transport: runtime() })
+  const commands: readonly AppAction[] = [
+    { type: 'synthetic-open-agenda' },
+    { type: 'synthetic-open-negotiation' },
+    { type: 'synthetic-make-offer', offerId: 'offer-1', actorId: 'party-birch', subject: 'support' },
+    { type: 'synthetic-respond-offer', outcome: 'accepted' },
+    { type: 'synthetic-propose-legislation', proposalId: 'law-1', title: 'A law' },
+    { type: 'synthetic-approve-legislation' },
+    { type: 'synthetic-advance-time', days: 7 },
+    { type: 'synthetic-implement' },
+    { type: 'synthetic-publish-media', mediaId: 'media-1', headline: 'A headline' },
+    { type: 'synthetic-publish-poll', pollId: 'poll-1', subjectId: 'party-aurora', share: 51, marginOfError: 2 },
+  ]
+  for (const command of commands) assert.equal((await app.dispatchAction(command)).ok, true)
+  const state = app.getState()
+  assert.equal(state.status, 'ready')
+  const result = await app.dispatchAction({ type: 'synthetic-start-election' })
+  assert.equal(result.ok, true)
+  if (result.ok) assert.deepEqual(result.value.projection?.synthetic && {
+    phase: result.value.projection.synthetic.phase,
+    mediaCount: result.value.projection.synthetic.mediaCount,
+    pollCount: result.value.projection.synthetic.pollCount,
+  }, { phase: 'election', mediaCount: 1, pollCount: 1 })
+})
+
 test('projection parser rejects accessor-backed KPI, delta, and metric fields without invoking getters', () => {
   let getterCount = 0
   const kpis = { get treasury() { getterCount += 1; return 1 } }
@@ -530,6 +663,21 @@ test('does not re-read a validated action proxy while mapping its command', asyn
   if (result !== undefined && !result.ok) assert.equal(result.error.code, 'INVALID_COMMAND')
   assert.equal(app.getState().status, 'error')
   assert.deepEqual(worker.receivedRequests(), [])
+})
+
+test('rejects transparent action proxies without trap execution or transport, then recovers', async () => {
+  const worker = runtime()
+  const app = createApplicationIntegration({ transport: worker })
+  let traps = 0
+  const action = new Proxy({ type: 'advance-requested', unit: 'day', amount: 1 }, {
+    get() { traps += 1; throw new Error('action get trap') },
+  }) as unknown as AppAction
+  const rejected = await app.dispatchAction(action)
+  assert.equal(rejected.ok, false)
+  if (!rejected.ok) assert.equal(rejected.error.code, 'INVALID_COMMAND')
+  assert.equal(traps, 0)
+  assert.equal(worker.receivedRequests().length, 0)
+  assert.equal((await app.dispatchAction({ type: 'advance-requested', unit: 'day', amount: 1 })).ok, true)
 })
 
 
