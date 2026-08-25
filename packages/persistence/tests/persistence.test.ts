@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { Dexie } from 'dexie';
+import 'fake-indexeddb/auto';
+
+Dexie.dependencies.indexedDB = globalThis.indexedDB;
+Dexie.dependencies.IDBKeyRange = globalThis.IDBKeyRange;
 
 import {
   AutosavePolicy,
@@ -9,6 +14,7 @@ import {
   parseSaveEnvelope,
   type SaveEnvelope,
 } from '../src/index.ts';
+import { DexieSaveRepository } from '../src/dexie.ts';
 
 function makeEnvelope(gameDate: string, marker: string): SaveEnvelope {
   return createSaveEnvelope({
@@ -160,4 +166,32 @@ test('serializes concurrent autosave requests in arrival order', async () => {
   assert.deepEqual(results, [false, true]);
   const loaded = requireEnvelope(await loadLatestValidSave(repository));
   assert.deepEqual(loaded.snapshot, { marker: 'second', treasury: 100 });
+});
+
+let testDatabaseSequence = 0;
+
+test('persists SaveEnvelope records across a Dexie repository reopen', async () => {
+  testDatabaseSequence += 1;
+  const databaseName = `koryto26-test-${testDatabaseSequence}`;
+  const firstRepository = new DexieSaveRepository({ databaseName });
+  const first = makeEnvelope('2025-01-01', 'first');
+  const second = makeEnvelope('2025-01-02', 'second');
+
+  try {
+    const policy = new AutosavePolicy(firstRepository, { commandInterval: 2 });
+    assert.equal(await policy.maybeAutosave(first), false);
+    assert.equal(await policy.maybeAutosave(second), true);
+    await firstRepository.close();
+
+    const reopenedRepository = new DexieSaveRepository({ databaseName });
+    try {
+      const loaded = requireEnvelope(await loadLatestValidSave(reopenedRepository));
+      assert.equal(loaded.gameDate, '2025-01-02');
+      assert.deepEqual(loaded.snapshot, { marker: 'second', treasury: 100 });
+    } finally {
+      await reopenedRepository.close();
+    }
+  } finally {
+    await Dexie.delete(databaseName);
+  }
 });

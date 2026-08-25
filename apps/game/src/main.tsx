@@ -105,7 +105,7 @@ function ShellNavigation({ active, open, overviewAvailable, agendaAvailable, onN
         <span className="eyebrow">COMMAND CENTRUM</span>
         <span className="shell-nav-status">Lokální MVP</span>
       </div>
-      <button type="button" className="button button-secondary shell-nav-close" aria-label="Zavřít menu" onClick={onClose} hidden={!open}>Zavřít</button>
+      {open && <button type="button" className="button button-secondary shell-nav-close" aria-label="Zavřít menu" onClick={onClose} autoFocus={open}>Zavřít</button>}
       <ul className="shell-nav-list">
         {NAV_ITEMS.map((item) => (
           <li key={item.id}>
@@ -480,7 +480,11 @@ export function GameApp() {
     })
     const focusFirst = () => focusable()[0]?.focus()
     const focusLast = () => focusable().at(-1)?.focus()
-    focusFirst()
+    const transitionDuration = Number.parseFloat(getComputedStyle(nav).transitionDuration) * 1000 || 0
+    const focusTimer = window.setTimeout(focusFirst, transitionDuration + 16)
+    const focusAfterTransition = (event: TransitionEvent) => {
+      if (event.propertyName === 'transform') focusFirst()
+    }
     const closeOnEscapeAndTrap = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setMobileNavOpen(false)
@@ -507,9 +511,12 @@ export function GameApp() {
     const redirectEscapedFocus = (event: FocusEvent) => {
       if (event.target instanceof Node && !nav.contains(event.target)) focusFirst()
     }
+    nav.addEventListener('transitionend', focusAfterTransition)
     window.addEventListener('keydown', closeOnEscapeAndTrap)
     window.addEventListener('focusin', redirectEscapedFocus)
     return () => {
+      window.clearTimeout(focusTimer)
+      nav.removeEventListener('transitionend', focusAfterTransition)
       window.removeEventListener('keydown', closeOnEscapeAndTrap)
       window.removeEventListener('focusin', redirectEscapedFocus)
     }

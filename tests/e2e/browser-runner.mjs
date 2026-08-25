@@ -68,7 +68,7 @@ try {
   page.on('pageerror', (error) => consoleErrors.push(error.message))
   await page.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
   await page.locator('#root').waitFor()
-  assert.equal(await page.locator('main.app-shell').count(), 1)
+  assert.equal(await page.locator('#root > .app-shell').count(), 1)
   assert.equal(await page.locator('h1#briefing-heading').innerText(), 'Ráno, kdy se rozhoduje o létě.')
   assert.equal(await page.locator('button.button-primary').count(), 1)
   const bodyBackground = await page.locator('body').evaluate((element) => getComputedStyle(element).backgroundColor)
@@ -76,6 +76,8 @@ try {
   const cssResources = await page.evaluate(() => performance.getEntriesByType('resource').some((entry) => entry.name.endsWith('.css')))
   assert.equal(cssResources, true)
   await page.locator('button.button-primary').click()
+  await page.locator('#current-view-heading').waitFor()
+  assert.equal(await page.locator('#current-view-heading').innerText(), 'Agenda')
   assert.equal(consoleErrors.length, 0, `browser console errors: ${consoleErrors.join('; ')}`)
   console.log('PASS browser game shell smoke')
 
@@ -127,8 +129,9 @@ try {
   } else {
     await context.setOffline(true)
     await page.reload({ waitUntil: 'domcontentloaded' })
-    await page.locator('main.app-shell').waitFor()
-    assert.equal(await page.locator('h1#briefing-heading').innerText(), 'Ráno, kdy se rozhoduje o létě.')
+    await page.locator('#root > .app-shell').waitFor()
+    await page.locator('#current-view-heading').waitFor()
+    assert.equal(await page.locator('#current-view-heading').innerText(), 'Agenda')
     await context.setOffline(false)
     console.log('PASS browser PWA offline reload')
   }

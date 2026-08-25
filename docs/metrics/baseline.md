@@ -1,5 +1,7 @@
 # Baseline evidence
 
+> **Current-state supersession:** The historical run below is preserved. The fresh current-tree run is recorded in `docs/audit/current-state-2026-08-13.md` and the baseline TaskNote; its bundle/runtime numbers differ because runtime persistence was added after the older measurement.
+
 This document records measurements produced by `tools/baseline/baseline.mjs`. The
 script is intentionally independent of the root manifest: it invokes the
 selected package's existing scripts with `npm`, measures `/usr/bin/time` RSS,
