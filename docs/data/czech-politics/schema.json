@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "koryto26://czech-politics-research/schema/1",
+  "title": "Koryto26 Czech politics research records",
+  "type": "object",
+  "required": ["schemaVersion", "truthLabels", "recordTypes", "commonRequiredFields"],
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "truthLabels": {
+      "type": "array",
+      "items": {"enum": ["historical_fact", "derived", "reported_claim", "open"]}
+    },
+    "recordTypes": {
+      "type": "object",
+      "additionalProperties": {"type": "object", "required": ["idField", "requiredFields"]}
+    },
+    "commonRequiredFields": {
+      "type": "array",
+      "items": {"type": "string"}
+    }
+  }
+}

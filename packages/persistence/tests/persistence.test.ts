@@ -360,3 +360,28 @@ test('persists only validated envelopes through the Dexie repository', async () 
     await Dexie.delete(databaseName);
   }
 });
+
+test('persists SaveEnvelope records across a Dexie repository reopen', async () => {
+  const databaseName = dexieDatabaseName();
+  const firstRepository = new DexieSaveRepository({ databaseName });
+  const first = makeEnvelope('2025-01-01', 'first');
+  const second = makeEnvelope('2025-01-02', 'second');
+
+  try {
+    const policy = new AutosavePolicy(firstRepository, { commandInterval: 2 });
+    assert.equal(await policy.maybeAutosave(first), false);
+    assert.equal(await policy.maybeAutosave(second), true);
+    firstRepository.close();
+
+    const reopenedRepository = new DexieSaveRepository({ databaseName });
+    try {
+      const loaded = requireEnvelope(await loadLatestValidSave(reopenedRepository));
+      assert.equal(loaded.gameDate, '2025-01-02');
+      assert.deepEqual(loaded.snapshot, { marker: 'second', treasury: 100 });
+    } finally {
+      reopenedRepository.close();
+    }
+  } finally {
+    await Dexie.delete(databaseName);
+  }
+});

@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+	<meta http-equiv="X-UA-Compatible" content="IE=edge">
+	<meta charset="utf-8">
+	<title>Jaromír Zůna | Vláda České republiky</title>
+
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+
+	<meta name="copyright" content="Copyright (c) 2009-2026 Úřad vlády ČR" />
+	<meta name="robots" content="all,follow" />
+
+	<meta name="keywords" content="Vláda ČR, Úřad vlády, premiér Andrej Babiš" />
+	<meta name="description" content="Oficiální stránky Vlády České republiky, respektive Úřadu vlády České republiky" />
+
+	<meta property="og:locale" content="cs_CZ">
+	<meta property="og:type" content="website">
+
+
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link href="https://fonts.googleapis.com/css2?family=Martel:wght@600;700;800;900&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+
+	<link rel="stylesheet" type="text/css" media="screen" href="/css/style.maps.css">
+	<link rel="stylesheet" type="text/css" media="print" href="/css/print.min.css">
+	<link rel="stylesheet" type="text/css" media="screen" href="/css/cookie-2024.css">
+	<link rel="stylesheet" type="text/css" media="screen" href="/css/custom-2024.css"> 
+	<script src="/js/cookieconsent_custom_script.js" type="text/javascript"></script>
+	<script src="/js/custom-alert.js" type="text/javascript"></script>
+	<link rel="stylesheet" type="text/css" href="//cdnjs.cloudflare.com/ajax/libs/cookieconsent2/3.0.3/cookieconsent.min.css" />
+	<script src="/js/cookieconsent.min.js" type="text/javascript"></script>
+	<script src="/js/jquery-3.2.1.min.js" type="text/javascript"></script>
+
+	<link rel="icon" type="image/png" sizes="16x16" href="/images/favicon.png">
+	<link rel="icon" type="image/png" sizes="32x32" href="/images/favicon@2x.png">
+	<link rel="icon" type="image/png" sizes="192x192" href="/images/favicon-192.png">
+	<link rel="icon" type="image/png" sizes="512x512" href="/images/favicon-512.png">
+	<link rel="icon" href="/favicon.ico">
+
+	<meta name="theme-color" content="#fff">
+	<meta name="msapplication-TileColor" content="#fff">
+	<!--WTD_A(v_twitter)-->
+</head>
+
+<body class="sub-page">
+<!--WTD_A(v_alert)-->
+    <script>
+        const technical_cookies = ['TS017546ff', 'WTDGUID', 'PHPSESSID', 'cookieconsent_status'];
+
+        function check_cookie_name(name) {
+            var match = document.cookie.match(new RegExp('(^| )' + name + '=([^;]+)'));
+            if (match) {
+                // console.log(match[2]);
+                return false;
+            } else {
+                return true;
+            }
+        }
+
+        function removeCookies() {
+            let allCookies = document.cookie.split('; ');
+            let cookie_list_names = [];
+            // console.log('cl', cookie_list);
+            for (let cl of allCookies) {
+                let clvalue = cl.split('=');
+                cookie_list_names.push(clvalue[0]);
+                // console.log('clnp', clvalue[0]);
+            }
+            let cookies_to_remove = cookie_list_names.filter(function (val) {
+                return technical_cookies.indexOf(val) == -1;
+            });
+
+            // console.log('trm', cookies_to_remove);
+
+            for (var i of cookies_to_remove) {
+                var remove = true;
+                var hostname = window.location.hostname;
+                var cookieRemoved = false;
+                var index = 0;
+
+                // console.log('ck', i);
+
+                if (remove) {
+                    while (!cookieRemoved && hostname !== '') {
+                        // console.log('hn', hostname);
+                        document.cookie = i + "=; Max-Age=-99999999; path=/; domain=." + hostname + ";";
+                        cookieRemoved = check_cookie_name(i);
+                        if (!cookieRemoved) {
+                            document.cookie = i + "=; Max-Age=-99999999; path=/; domain=" + hostname + ";";
+                            cookieRemoved = check_cookie_name(i);
+                        }
+
+                        index = hostname.indexOf('.');
+
+                        hostname = (index === -1) ? '' : hostname.substring(index + 1);
+                    }
+
+                    if (!cookieRemoved) {
+                        document.cookie = i + '=; expires=Thu, 01 Jan 1970 00:00:01 GMT; path=/;';
+                    }
+                }
+            }
+        }
+
+        window.addEventListener("load", function () {
+            window.cookieconsent.initialise({
+                "type": 'opt-in',
+                "position": "bottom",
+                "theme": "classic",
+                "cookie": {
+                    "expiryDays": 365,
+                },
+                "palette": {
+                    "popup": {
+                        "background": "#001a4f",
+                        "text": "#ffffff"
+                    },
+                    "button": {
+                        "background": "#737373",
+                        "text": "#ffffff"
+                    }
+                },
+                "content": {
+                    "allow": "Přijmout všechny",
+                    "deny": "Pouze nezbytné"
+                },
+                "elements": {
+                    messagelink: '<span id="cookieconsent:desc" class="cc-message">K zajištění co nejlepší uživatelské zkušenosti s našimi webovými stránkami využíváme tzv. soubory cookie. Podrobné informace o souborech cookie a jejich zpracování naleznete na stránce <a style="color: #ffffff;" href="/cz/urad-vlady/o-serveru/ochrana-osobnich-udaju-167154/">Ochrana osobních údajů</a>. Kliknutím na "Přijmout všechny" souhlasíte s tím, že můžeme užívat všechny typy cookie. Po kliknutí na "Pouze nezbytné" budeme ukládat pouze ty soubory cookie, které jsou pro fungování našich webových stránek nezbytné. Udělený souhlas je možné odvolat po kliknutí na odkaz "Cookie" v patičce stránky.</span>',
+                    allow: '<a href="#" role="button" tabindex="0" class="cc-btn cc-allow">Přijmout všechny</a>',
+                    deny: '<a href="#" role="button" tabindex="0" class="cc-btn cc-deny">Pouze nezbytné</a>'
+                },
+                "revokable": true,
+                "revokeBtn": '<a href="#" class="cc-revoke {{classes}}" id="cookie-settings-float_button">Cookies</a>',
+                onInitialise: function(status) {
+                    if (!this.hasConsented()) {
+                        removeCookies();
+                    }
+                },
+                onPopupOpen: function () {
+                    if (!this.hasConsented()) {
+                        removeCookies();
+                    }
+                },
+            });
+        });
+
+        $('body').on('click', '#cookie-settings-float_button', function(e) {
+            e.preventDefault();
+        });
+
+        setTimeout(function(e) {
+            $('#cookie-settings-float_button').insertAfter('#case');
+        }, 1500);
+
+    </script>
+	<div class="container">
+		<div class="nav-skip">
+	<a href="#main-content">Přeskočit na obsah</a>
+</div>
+
+<header class="header">
+	<div class="header__top">
+		<div class="header__section">
+			<div class="header__logo">
+				<div class="sitelogo">
+					<a href="/">
+						<img src="/images/logo.svg" alt="Vláda České republiky - na domovskou stránku" width="190" height="56">
+					</a>
+				</div>
+			</div><!-- /header__logo -->
+
+			<div class="header__service">
+				<div class="header__col">
+					<div class="lang">
+    <a href="http://vlada.gov.cz/en/vlada/clenove-vlady/jaromir-zuna-224126/" >EN</a>
+    
+					</div>
+				</div><!-- /header__col -->
+
+				<div class="header__col header__col--hamburger">
+					<button type="button" class="hamburger js-hamburger" aria-expanded="false">
+						<span class="hamburger__txt">Menu</span>
+						<span class="hamburger__lines">
+							<span></span>
+						</span>
+					</button>
+				</div><!-- /header__col -->
+			</div><!-- /header__service -->
+
+			<div class="header__search">
+				<div class="search">
+					<form action="/scripts/modules/fs/default.php">
+						<div class="search__main">
+							<label for="serch-input" class="visually-hidden">Vyhledávání</label>
+							<input type="text" id="serch-input" name="searchtext" value="" placeholder="Hledat" class="search__input">
+	<input type="hidden" name="locale" value="CZ" />
+	<input type="hidden" name="sort" value="rank" />
+	<input type="hidden" name="site" value="www.vlada.cz;icv.vlada.cz;vlada.gov.cz" />	
+							<button type="submit" class="search__submit" aria-label="Hledat">
+								<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M12.6108,11.5074 L16,14.8966 L14.8966,16 L11.5074,12.6108 C10.2463,13.6355 8.67,14.1872 7.0936,14.1872 C3.1527,14.1872 0,11.0345 0,7.0936 C0,3.1527 3.1527,0 7.0936,0 C11.0345,0 14.1872,3.1527 14.1872,7.0936 C14.1872,8.67 13.6355,10.2463 12.6108,11.5074 Z M11.0345,10.9557 C12.0591,9.931 12.6108,8.5123 12.6108,7.0936 C12.6108,4.0197 10.1675,1.57635 7.0936,1.57635 C4.0197,1.57635 1.5764,4.0197 1.5764,7.0936 C1.5764,10.1675 4.0197,12.6108 7.0936,12.6108 C8.5123,12.6108 9.931,12.0591 10.9557,11.0345 L11.0345,10.9557 Z"/></svg>
+							</button>
+						</div>
+					</form>
+				</div><!-- /search -->
+			</div><!-- /header__search -->
+		</div><!-- /header__section -->
+	</div><!-- /header__top -->
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+	<div class="header__bottom">
+		<div class="header__nav"><nav class="nav" aria-label="Hlavní"><ul class="reset"><li><a href="/">Úvod</a></li><li class="is-active"><a href="/cz/vlada/">Vláda</a></li><li><a href="/cz/media-centrum//default.htm">Média centrum</a></li><li><a href="/cz/pracovni-a-poradni-organy-vlady/default.htm">Pracovní a poradní orgány</a></li><li><a href="/cz/urad-vlady/default.htm">Úřad vlády</a></li><li><a href="/cz/statni-sluzba/default.htm">Státní služba</a></li></ul></nav></div>
+	</div><!-- /header__bottom -->
+
+	<div class="header__cover"></div>
+</header><!-- /header -->
+
+
+		<main class="main">
+			<h1 class="visually-hidden">Vláda České republiky</h1>
+
+<div class="bread"><div class="bread__section"><nav class="bread__nav" aria-label="Drobečková"><ul class="reset" itemtype="http://schema.org/BreadcrumbList"><li itemprop="itemListElement"><a itemprop="item" href="/"><span itemprop="name">Úvod</span></a><span itemprop="position" content="1"/></li><li itemprop="itemListElement"><a itemprop="item" href="/cz/vlada/"><span itemprop="name">Vláda</span></a><span itemprop="position" content="2"/></li><li itemprop="itemListElement" href="/cz/vlada/clenove-vlady/default.htm"><span itemprop="name">Členové vlády</span></li></ul></nav></div></div>
+
+			<div class="cols">
+				<div class="cols__section">
+					<div class="cols__aside">
+						<div class="sidenav-skip">
+	<a href="#main-content">Přeskočit sekundární navigaci</a>
+</div>
+
+<nav class="sidenav js-sidenav" aria-label="Sekundární">
+<button type="button" class="sidenav__trigger js-sidenav-trigger" aria-expanded="false"><span>Vláda</span><span class="sidenav__triangle"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><polygon fill="currentColor" points="1.615 7.556 0 5.953 6 0 12 5.953 10.385 7.556 6 3.205" transform="matrix(1 0 0 -1 6 16)"/></svg></span></button><div class="sidenav__box"><div class="sidenav__content"><div class="sidenav__header"><p><a href="/cz/vlada/">Vláda</a></p></div><div class="sidenav__nav"><div class="sidenav__sub" style="display: block !important"><ul class="reset"><li class="has-sub is-active"><a href="/cz/vlada/clenove-vlady/default.htm">Členové vlády</a><ul><li><a href="/cz/clenove-vlady/premier/default.htm">Premiér</a></li><li><a href="/cz/clenove-vlady/ministri/default.htm">Ministři a ministryně</a></li></ul></li><li><a href="/cz/vlada/programove-prohlaseni/programove-prohlaseni-vlady-224629/">Programové prohlášení</a></li><li><a href="/cz/jednani-vlady/odok/uvod-22349/">ODok</a></li><li><a href="/cz/vlada/jednani-vlady/legislativni-pravidla/legislativni-pravidla-vlady-91209/">Legislativní pravidla</a></li><li><a href="/cz/ppov/lrv/dokumenty/jednaci-rad-vlady-91200/">Jednací řád vlády</a></li><li><a href="/cz/media-centrum/dulezite-dokumenty/eticky-kodex-vlady-225554/">Etický kodex</a></li><li><a href="/cz/jednani-vlady/kompatibilita-s-pravem-es/odbor-kompatibility-5531/">Kompatibilita s právem EU</a></li><li><a href="/cz/clenove-vlady/postaveni-vlady/postaveni-vlady---ustava-15263/">Postavení vlády</a></li><li><a href="/scripts/detail.php?pgid=1336">Ministerstva</a></li><li><a href="/cz/clenove-vlady/historie-minulych-vlad/historie-18014/">Historie minulých vlád</a></li></ul></div></div></div></div>
+</nav><!-- /sidenav -->
+
+					</div><!-- /cols__aside -->
+					<div class="cols__content" id="main-content">
+						<div class="entry">
+							<div class="entry__main">
+								<article class="article">
+																	<h1>Jaromír Zůna</h1>
+									<h2>místopředseda vlády a ministr obrany</h2>
+									<img src="/assets/vlada/clenove-vlady/Jaromir-Zuna.jpg" alt="Jaromír Zůna" width="600" height="325" />
+									<p><p>Jaromír Zůna je voják z povolání od roku 1980. V průběhu vojenské kariéry zastával nejvyšší funkce na taktickém, operačním a strategickém stupni velení a řízení Armády České republiky (AČR), NATO a v zahraničních operacích, včetně funkce 1. zástupce NGŠ AČR. Vykonával funkci velitele Velitelství výcviku &ndash; Vojenské akademie ve Vyškově, působil na Ředitelství logistiky ve Staré Boleslavi a v Sekci podpory Ministerstva obrany v Praze. Mezi milníky ve vojenské kariéře patří jeho účast jako jediného příslušníka AČR na slavnostním aktu podpisu Washingtonské smlouvy a jako prvního příslušníka AČR sloužícího v U. S. Army na Velitelství výcviku a doktrín (U. S. TRADOC) v roli styčného důstojníka. Absolvoval čtyři úrovně vzdělání na vojenských školách v USA v rámci programu IMET a zastával nejvyšší funkce ve velitelských strukturách NATO (NATO JFTC) a další. Mezi hlavní odborné oblasti, kterými se v průběhu kariéry koncepčně a ve velitelských a štábních funkcích zabýval a za něž nesl odpovědnost, patřily příprava personálu, vojenské vzdělávání, vojenská doktrína, tvorba vojenských koncepcí, logistika, zdravotnictví, KIS, hospodaření s majetkem a akviziční činnost, obranné plánování, integrace do NATO, mezinárodní aktivity AČR a další. Byl jedním z hlavních tvůrců a nositelů transformace systému přípravy personálu a transformace vojenského školství v souvislosti s profesionalizací AČR.&nbsp;</p>
+
+<h4>Osobní údaje</h4>
+
+<p>Generálporučík v. v. Mgr. Ing. Jaromír Zůna, MSc., Ph.D., narozen 26. listopadu 1960</p>
+
+<h4>Vzdělání</h4>
+
+<p>2014&ndash;2017: Mezinárodní vztahy a evropská studia, Metropolitní univerzita Praha (Mgr.)<br />
+2010: doktorské studium, Univerzita obrany v Brně (Ph.D.)<br />
+2010: Joint Forces Staff College, Norfolk, USA<br />
+2005&ndash;2006: National War College, National Defense University, Washington, D.C., USA (MSc.)<br />
+1998&ndash;1999: Command and General Staff College, Fort Leavenworth, Kansas, USA<br />
+1995: U. S. Army Infantry School, Fort Benning, Georgia, USA<br />
+1980&ndash;1984: Vysoká vojenská škola pozemního vojska ve Vyškově, velitelsko-inženýrský obor (Ing.)<br />
+1976&ndash;1980: Vojenské gymnázium, Opava</p>
+
+<h4>Profesní a veřejná činnost</h4>
+
+<p>2022&ndash;2024: přidělenec obrany ČR v Čínské lidové republice, Mongolsku a Korejské lidově demokratické republice<br />
+2019&ndash;2022: 1. zástupce náčelníka Generálního štábu Armády České republiky<br />
+2013&ndash;2018: ředitel Sekce podpory Ministerstva obrany ČR<br />
+2013-2015: ředitel Agentury logistiky AČR<br />
+2010&ndash;2013: náčelník štábu a zástupce velitele NATO Joint Force Training Centre, Bydhošť, Polsko<br />
+2007&ndash;2010: velitel Velitelství výcviku &ndash; Vojenské akademie Vyškov<br />
+2005&ndash;2006: zástupce náčelníka štábu na Velitelství sil podpory, Stará Boleslav<br />
+2003&ndash;2005: náčelník štábu Velitelství výcviku a doktrín ve Vyškově<br />
+2001&ndash;2002: styčný důstojník U. S. Army Training and Doctrine Command, Ft. Monroe, USA<br />
+1997&ndash;2003: funkce na Generálním štábu AČR v oblasti mobilizačního a obranného plánování, integrace do NATO a zahraničních aktivit<br />
+1984&ndash;1995: velitelské funkce na Vysoké vojenské škole pozemního vojska ve Vyškově</p>
+</p>
+
+<div class="gallery"></div>
+								</article><!-- /article -->
+
+								
+
+								<!--WTD_A(v_fotogalerie)-->
+
+							</div><!-- /entry__main -->
+
+							<div class="entry__meta">
+	<aside class="mod">
+		<div class="mod__block">
+							<h2>Sdílet článek</h2>
+
+			<div class="socials socials--article">
+				<ul class="reset">
+					<li>
+						<a onclick="window.open(this.href); return false" href="/twitter.php?original_referer=http://www.vlada.cz/cz/vlada/clenove-vlady/jaromir-zuna-223972/&amp;text=Jarom%C3%ADr+Z%C5%AFna" aria-label="Sdílet stránku Jaromír Zůna na síti X">
+							<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M14.0951 10.3166L22.2865 1H20.3461L13.2305 9.08779L7.5516 1H1L9.58953 13.2313L1 23H2.9404L10.4497 14.4572L16.4484 23H23M3.64073 2.43174H6.62173L20.3446 21.6386H17.3629" fill="currentColor"/>
+</svg>
+
+						</a>
+					</li>
+					<li>
+						<a onclick="return fbs_click()" href="/facebook.php?u=http%3A%2F%2Fwww.vlada.cz%2Fcz%2Fvlada%2Fclenove-vlady%2Fjaromir-zuna-223972%2F&amp;t=Jarom%C3%ADr+Z%C5%AFna" aria-label="Sdílet stránku Jaromír Zůna na Facebooku">
+							<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" d="M24,12 C24,5.37258 18.6274,0 12,0 C5.37258,0 0,5.37258 0,12 C0,17.9895 4.3882,22.954 10.125,23.8542 L10.125,15.4688 L7.07812,15.4688 L7.07812,12 L10.125,12 L10.125,9.35625 C10.125,6.34875 11.9166,4.6875 14.6576,4.6875 C15.9701,4.6875 17.3438,4.92188 17.3438,4.92188 L17.3438,7.875 L15.8306,7.875 C14.34,7.875 13.875,8.80008 13.875,9.75 L13.875,12 L17.2031,12 L16.6711,15.4688 L13.875,15.4688 L13.875,23.8542 C19.6118,22.954 24,17.9895 24,12 Z"/></svg>
+						</a>
+					</li>
+
+					<li>
+						<a href="/scripts/modules/recommend/send.php?sa=yes&amp;locale=CZ" aria-label="Poslat stránku Jaromír Zůna e-mailem">
+							<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M21.6 2H2.4C1.08 2 0 3.06875 0 4.375V18.625C0 19.9312 1.08 21 2.4 21H21.6C22.92 21 24 19.9312 24 18.625V4.375C24 3.06875 22.92 2 21.6 2ZM21.12 6.9875L13.32 11.8562C12.48 12.3313 11.52 12.3313 10.8 11.8562L2.88 6.9875C2.64 6.86875 2.4 6.5125 2.4 6.15625C2.4 5.325 3.24 4.85 3.96 5.325L12 10.3125L20.04 5.325C20.76 4.96875 21.6 5.325 21.6 6.15625C21.6 6.5125 21.48 6.86875 21.12 6.9875Z" fill="currentColor"/>
+</svg>
+
+						</a>
+					</li>
+					<li>
+						<a href="javascript:print();" aria-label="Vytisknout stránku Jaromír Zůna">
+							<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path fill-rule="evenodd" clip-rule="evenodd" d="M5.99993 1.2002H17.9999C18.6599 1.2002 19.1999 1.74019 19.1999 2.40019V4.80019C19.1999 5.46018 18.6599 6.00018 17.9999 6.00018H5.99993C5.33993 6.00018 4.79993 5.46018 4.79993 4.80019V2.40019C4.79993 1.74019 5.33993 1.2002 5.99993 1.2002ZM3.60005 7.20018H20.4C22.392 7.20018 24 8.80818 24 10.8002V15.6002C24 16.9202 22.92 18.0002 21.6 18.0002H19.2V20.4001C19.2 21.7201 18.12 22.8001 16.8 22.8001H7.20004C5.88005 22.8001 4.80005 21.7201 4.80005 20.4001V18.0002H2.40005C1.08006 18.0002 6.10352e-05 16.9202 6.10352e-05 15.6002V10.8002C6.10352e-05 8.80818 1.60806 7.20018 3.60005 7.20018ZM8.40013 20.4002H15.6001C16.2601 20.4002 16.8001 19.8602 16.8001 19.2002V14.4002H7.20013V19.2002C7.20013 19.8602 7.74013 20.4002 8.40013 20.4002ZM20.4003 12.0002C19.7403 12.0002 19.2003 11.4602 19.2003 10.8002C19.2003 10.1402 19.7403 9.60016 20.4003 9.60016C21.0603 9.60016 21.6003 10.1402 21.6003 10.8002C21.6003 11.4602 21.0603 12.0002 20.4003 12.0002Z" fill="currentColor"/>
+</svg>
+
+						</a>
+					</li>
+				</ul>
+			</div><!-- /socials -->
+		</div><!-- /mod__block -->
+
+		<div class="mod__block">
+				
+				 
+		</div><!-- /mod__block -->
+	</aside><!-- /mod -->
+</div><!-- /entry__meta -->
+
+						</div><!-- /entry -->
+					</div><!-- /col__content -->
+				</div><!-- /cols__section -->
+			</div><!-- /cols -->
+
+
+
+
+			<div class="glossary js-glossary">
+	<div class="glossary__section">
+		<div class="glossary__headline">
+			<h2>Nepřehlédněte</h2>
+		</div>
+
+		<div class="glossary__list">
+			<div class="glossary__item">
+				<a href="https://vlada.gov.cz/cz/urad-vlady/akce/zahrada-strakovy-akademie-228117/" class="glossary__box">
+					<div class="glossary__img" style="background: #014631">
+<img src="/assets/media-centrum/neprehlednete/Kopie-navrhu-banner-web-dod-_5_.png" alt="Zahrada Strakovy akademie" width="1920" height="1080" />
+						<!--<img src="../wwwroot/images/neprehlednete/cesko-ve-forme.png" alt="" loading="lazy">-->
+					</div>
+
+					<div class="glossary__meta">
+						<div class="glossary__btn">
+							<div class="glossary__txt">
+								Zahrada Strakovy akademie
+							</div>
+
+							<div class="glossary__ico">
+								<svg xmlns="http://www.w3.org/2000/svg" width="16" height="20" viewBox="0 0 16 20"><polygon fill="currentColor" points="7.083 10 0 16.667 3.542 20 10.625 13.333 14.167 10 10.625 6.667 3.542 0 0 3.333" transform="translate(.917)"/></svg>
+							</div>
+
+						</div>
+					</div>
+				</a>
+			</div><!-- /glossary__item -->
+
+			<div class="glossary__item">
+				<a href="https://ministrsportu.cz/" class="glossary__box">
+					<div class="glossary__img" style="background: #0C1838">
+<img src="/assets/media-centrum/neprehlednete/banner-ministr-pro-sport.png" alt="Boris Šťastný – ministr pro sport, prevenci a zdraví" width="240" height="160" />
+						<!--<img src="../wwwroot/images/neprehlednete/cesko-ve-forme.png" alt="" loading="lazy">-->
+					</div>
+
+					<div class="glossary__meta">
+						<div class="glossary__btn">
+							<div class="glossary__txt">
+								Boris Šťastný – ministr pro sport, prevenci a zdraví
+							</div>
+
+							<div class="glossary__ico">
+								<svg xmlns="http://www.w3.org/2000/svg" width="16" height="20" viewBox="0 0 16 20"><polygon fill="currentColor" points="7.083 10 0 16.667 3.542 20 10.625 13.333 14.167 10 10.625 6.667 3.542 0 0 3.333" transform="translate(.917)"/></svg>
+							</div>
+
+						</div>
+					</div>
+				</a>
+			</div><!-- /glossary__item -->
+
+			<div class="glossary__item">
+				<a href="https://mpo.gov.cz/strategie" class="glossary__box">
+					<div class="glossary__img" style="background: #0C1838">
+<img src="/assets/media-centrum/neprehlednete/hospodarska-strategie.jpg" alt="Hospodářská strategie Česko: Země pro budoucnost 2.0" width="584" height="334" />
+						<!--<img src="../wwwroot/images/neprehlednete/cesko-ve-forme.png" alt="" loading="lazy">-->
+					</div>
+
+					<div class="glossary__meta">
+						<div class="glossary__btn">
+							<div class="glossary__txt">
+								Hospodářská strategie Česko: Země pro budoucnost 2.0
+							</div>
+
+							<div class="glossary__ico">
+								<svg xmlns="http://www.w3.org/2000/svg" width="16" height="20" viewBox="0 0 16 20"><polygon fill="currentColor" points="7.083 10 0 16.667 3.542 20 10.625 13.333 14.167 10 10.625 6.667 3.542 0 0 3.333" transform="translate(.917)"/></svg>
+							</div>
+
+						</div>
+					</div>
+				</a>
+			</div><!-- /glossary__item -->
+
+			<div class="glossary__item">
+				<a href="https://vlada.gov.cz/cz/urad-vlady/dalsi-objekty/dny-otevrenych-dveri-objektu-uradu-vlady-v-roce-2026-225584/" class="glossary__box">
+					<div class="glossary__img" style="background: #0C1838">
+<img src="/assets/media-centrum/neprehlednete/Kopie-navrhu-banner-web-dod.png" alt="Dny otevřených dveří objektů Úřadu vlády v roce 2026" width="1920" height="1080" />
+						<!--<img src="../wwwroot/images/neprehlednete/cesko-ve-forme.png" alt="" loading="lazy">-->
+					</div>
+
+					<div class="glossary__meta">
+						<div class="glossary__btn">
+							<div class="glossary__txt">
+								Dny otevřených dveří objektů Úřadu vlády v roce 2026
+							</div>
+
+							<div class="glossary__ico">
+								<svg xmlns="http://www.w3.org/2000/svg" width="16" height="20" viewBox="0 0 16 20"><polygon fill="currentColor" points="7.083 10 0 16.667 3.542 20 10.625 13.333 14.167 10 10.625 6.667 3.542 0 0 3.333" transform="translate(.917)"/></svg>
+							</div>
+
+						</div>
+					</div>
+				</a>
+			</div><!-- /glossary__item -->
+
+			<div class="glossary__item">
+				<a href="https://www.nasiukrajinci.cz/" class="glossary__box">
+					<div class="glossary__img" style="background: #2F63A0">
+<img src="/assets/media-centrum/neprehlednete/banner-urad-vlady-188x106_2.jpg" alt="nasiukrajinci.cz - web koordinující nabídky i žádosti o pomoc pro Ukrajinu" width="188" height="105" />
+						<!--<img src="../wwwroot/images/neprehlednete/cesko-ve-forme.png" alt="" loading="lazy">-->
+					</div>
+
+					<div class="glossary__meta">
+						<div class="glossary__btn">
+							<div class="glossary__txt">
+								nasiukrajinci.cz - web koordinující nabídky i žádosti o pomoc pro Ukrajinu
+							</div>
+
+							<div class="glossary__ico">
+								<svg xmlns="http://www.w3.org/2000/svg" width="16" height="20" viewBox="0 0 16 20"><polygon fill="currentColor" points="7.083 10 0 16.667 3.542 20 10.625 13.333 14.167 10 10.625 6.667 3.542 0 0 3.333" transform="translate(.917)"/></svg>
+							</div>
+
+						</div>
+					</div>
+				</a>
+			</div><!-- /glossary__item -->
+		</div><!-- /glossary__list -->
+
+		<div class="glossary__bottom">
+			<button type="button" class="btn btn--border-dark btn--wide js-glossary-trigger">
+				Zobrazit další
+			</button>
+		</div>
+
+	</div><!-- /glossary__section -->
+</div><!-- /glossary -->
+<!--WTD_A(v_doporucujeme)-->
+
+		</main><!-- /main -->
+	</div><!-- /container -->
+
+	<footer class="footer js-footer">
+	<div class="footer__main">
+		<h2 class="visually-hidden">Patička</h2>
+
+		<button type="button" class="footer__trigger js-footer-trigger" aria-expanded="false">
+			<span>Možná hledáte</span>
+			<span class="footer__arrow">
+				<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><polygon fill="currentColor" points="1.615 7.556 0 5.953 6 0 12 5.953 10.385 7.556 6 3.205" transform="matrix(1 0 0 -1 6 16)"/></svg>
+			</span>
+		</button>
+
+		<div class="footer__box">
+			<div class="footer__content">
+				<div class="footer__cols">
+					<div class="footer__col">
+						<div class="footer__headline">
+							<h3><a href="/cz/vlada/">Vláda</a></h3>
+						</div>
+
+						<div class="footer__links">
+							<ul class="reset">
+								<li>
+									<a href="/cz/clenove-vlady/ministri/default.htm">Členové vlády</a>
+								</li>
+								<li>
+									<a href="/cz/vlada/programove-prohlaseni/programove-prohlaseni-vlady-224629/">Programové prohlášení</a>
+								</li>
+								<li>
+									<a href="/cz/clenove-vlady/postaveni-vlady/postaveni-vlady---ustava-15263/">Postavení vlády</a>
+								</li>
+								<li>
+									<a href="/scripts/detail.php?pgid=1336">Ministerstva</a>
+								</li>
+								<li>
+									<a href="/cz/clenove-vlady/historie-minulych-vlad/historie-18014/">Historie</a>
+								</li>
+							</ul>
+						</div><!-- /footer__links -->
+					</div><!-- /footer__col -->
+
+					<div class="footer__col">
+						<div class="footer__headline">
+							<h3><a href="/cz/media-centrum//default.htm">Média centrum</a></h3>
+						</div>
+
+						<div class="footer__links">
+							<ul class="reset">
+								<li>
+									<a href="/scripts/detail.php?pgid=1287">Aktuálně</a>
+								</li>
+								<li>
+									<a href="/scripts/detail.php?pgid=1304">Očekávané události</a>
+								</li>
+								<li>
+									<a href="/scripts/detail.php?pgid=1305">Tiskové zprávy</a>
+								</li>
+								<li>
+									<a href="/scripts/detail.php?pgid=1306">Tiskové konference</a>
+								</li>
+								<li>
+									<a href="/cz/vlada/">Jednání vlády</a>
+								</li>
+								<li>
+									<a href="/scripts/detail.php?pgid=1512">Foto a video</a>
+								</li>
+							</ul>
+						</div><!-- /footer__links -->
+					</div><!-- /footer__col -->
+
+					<div class="footer__col">
+						<div class="footer__headline">
+							<h3><a href="/cz/pracovni-a-poradni-organy-vlady/default.htm">Pracovní a poradní orgány</a></h3>
+						</div>
+
+						<div class="footer__links">
+							<ul class="reset">
+								<li>
+									<a href="/cz/pracovni-a-poradni-organy-vlady/default.htm#urad">Činnost zajišťuje úřad vlády</a>
+								</li>
+								<li>
+									<a href="/cz/pracovni-a-poradni-organy-vlady/default.htm#ministerstva">Činnost zajišťují ministerstva</a>
+								</li>
+								<li>
+									<a href="/cz/pracovni-a-poradni-organy-vlady/default.htm#zmocnenci">Zmocněnci a zmocněnkyně vlády</a>
+								</li>
+							</ul>
+						</div><!-- /footer__links -->
+					</div><!-- /footer__col -->
+
+					<div class="footer__col">
+						<div class="footer__headline">
+							<h3><a href="/cz/urad-vlady/default.htm">Úřad vlády</a></h3>
+						</div>
+
+						<div class="footer__links">
+							<ul class="reset">
+								<li>
+									<a href="/cz/urad-vlady/vedouci-uradu-vlady/vedouci-uradu-vlady-97088/">Vedoucí Úřadu vlády</a>
+								</li>
+								<li>
+									<a href="/cz/urad-vlady/organizacni-struktura/organizacni-schema-uradu-vlady-cr-65949/">Organizační struktura</a>
+								</li>
+								<li>
+									<a href="/scripts/detail.php?pgid=1478">Nabídka zaměstnání</a>
+								</li>
+								<li>
+									<a href="/cz/urad-vlady/poskytovani-informaci/uvodinf-15135/">Poskytování informací</a>
+								</li>
+								<li>
+									<a href="/cz/urad-vlady/rozpocet/zaverecny-ucet-kapitoly/rozpocet-kapitoly-304---urad-vlady-ceske-republiky-217324/">Hospodaření úřadu</a>
+								</li>
+								<li>
+									<a href="/scripts/detail.php?pgid=1482">Události</a>
+								</li>
+							</ul>
+						</div><!-- /footer__links -->
+					</div><!-- /footer__col -->
+				</div><!-- /footer__cols -->
+			</div><!-- /footer__content -->
+		</div><!-- /footer__box -->
+
+		<div class="footer__socials">
+			<h3>Najdete nás na</h3>
+
+			<div class="socials">
+				<ul class="reset">
+					<li>
+						<a href="http://www.facebook.com/uradvlady" aria-label="Facebook">
+							<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" d="M24,12 C24,5.37258 18.6274,0 12,0 C5.37258,0 0,5.37258 0,12 C0,17.9895 4.3882,22.954 10.125,23.8542 L10.125,15.4688 L7.07812,15.4688 L7.07812,12 L10.125,12 L10.125,9.35625 C10.125,6.34875 11.9166,4.6875 14.6576,4.6875 C15.9701,4.6875 17.3438,4.92188 17.3438,4.92188 L17.3438,7.875 L15.8306,7.875 C14.34,7.875 13.875,8.80008 13.875,9.75 L13.875,12 L17.2031,12 L16.6711,15.4688 L13.875,15.4688 L13.875,23.8542 C19.6118,22.954 24,17.9895 24,12 Z"/></svg>
+						</a>
+					</li>
+					<li>
+						<a href="http://www.x.com/strakovka" aria-label="X">
+							<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M14.0951 10.3166L22.2865 1H20.3461L13.2305 9.08779L7.5516 1H1L9.58953 13.2313L1 23H2.9404L10.4497 14.4572L16.4484 23H23M3.64073 2.43174H6.62173L20.3446 21.6386H17.3629" fill="currentColor"/>
+</svg>
+
+						</a>
+					</li>
+					<li>
+						<a href="https://www.linkedin.com/company/17958552" aria-label="Linkedin">
+							<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M21.376 1H2.62403C2.19331 1 1.78023 1.1711 1.47567 1.47567C1.1711 1.78023 1 2.19331 1 2.62403V21.376C1 21.8067 1.1711 22.2198 1.47567 22.5243C1.78023 22.8289 2.19331 23 2.62403 23H21.376C21.8067 23 22.2198 22.8289 22.5243 22.5243C22.8289 22.2198 23 21.8067 23 21.376V2.62403C23 2.19331 22.8289 1.78023 22.5243 1.47567C22.2198 1.1711 21.8067 1 21.376 1ZM7.55722 19.7413H4.24958V9.23472H7.55722V19.7413ZM5.90111 7.77875C5.52592 7.77664 5.15976 7.66343 4.84884 7.45341C4.53792 7.2434 4.29619 6.94599 4.15414 6.59871C4.01209 6.25144 3.97609 5.86988 4.0507 5.50217C4.1253 5.13446 4.30715 4.79709 4.57331 4.53263C4.83947 4.26818 5.178 4.08849 5.54618 4.01626C5.91436 3.94402 6.29569 3.98246 6.64204 4.12674C6.98839 4.27101 7.28424 4.51465 7.49226 4.82691C7.70028 5.13917 7.81113 5.50605 7.81083 5.88125C7.81437 6.13245 7.7673 6.38179 7.67243 6.6144C7.57755 6.84702 7.43682 7.05816 7.25861 7.23523C7.0804 7.4123 6.86836 7.55168 6.63514 7.64506C6.40192 7.73843 6.15228 7.7839 5.90111 7.77875ZM19.7489 19.7504H16.4428V14.0106C16.4428 12.3178 15.7232 11.7953 14.7943 11.7953C13.8135 11.7953 12.851 12.5347 12.851 14.0533V19.7504H9.54333V9.24236H12.7242V10.6983H12.7669C13.0863 10.0521 14.2046 8.9475 15.9111 8.9475C17.7567 8.9475 19.7504 10.0429 19.7504 13.2513L19.7489 19.7504Z" fill="currentColor"/>
+</svg>
+
+						</a>
+					</li>
+					<li>
+						<a href="https://www.instagram.com/strakovka/" aria-label="Instagram">
+							<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M11.9993 2.96962C14.942 2.96962 15.2905 2.98252 16.4477 3.03415C17.5233 3.08147 18.1041 3.26216 18.4913 3.41274C19.0032 3.61063 19.3732 3.85155 19.7561 4.23445C20.1433 4.62164 20.3799 4.98732 20.5778 5.49927C20.7284 5.88647 20.9091 6.47156 20.9564 7.54279C21.008 8.70437 21.0209 9.05284 21.0209 11.9912C21.0209 14.9339 21.008 15.2823 20.9564 16.4396C20.9091 17.5152 20.7284 18.0959 20.5778 18.4831C20.3799 18.9951 20.139 19.3651 19.7561 19.748C19.3689 20.1352 19.0032 20.3718 18.4913 20.5697C18.1041 20.7203 17.519 20.9009 16.4477 20.9483C15.2862 20.9999 14.9377 21.0128 11.9993 21.0128C9.05666 21.0128 8.70819 20.9999 7.55091 20.9483C6.47537 20.9009 5.89458 20.7203 5.50739 20.5697C4.99544 20.3718 4.62545 20.1309 4.24256 19.748C3.85537 19.3608 3.61875 18.9951 3.42085 18.4831C3.27028 18.0959 3.08959 17.5109 3.04226 16.4396C2.99064 15.278 2.97773 14.9296 2.97773 11.9912C2.97773 9.04854 2.99064 8.70007 3.04226 7.54279C3.08959 6.46726 3.27028 5.88647 3.42085 5.49927C3.61875 4.98732 3.85967 4.61734 4.24256 4.23445C4.62975 3.84725 4.99544 3.61063 5.50739 3.41274C5.89458 3.26216 6.47968 3.08147 7.55091 3.03415C8.70819 2.98252 9.05666 2.96962 11.9993 2.96962ZM11.9993 0.986328C9.00933 0.986328 8.63505 0.999235 7.46056 1.05086C6.29038 1.10249 5.48588 1.29178 4.78893 1.56282C4.06187 1.84676 3.44667 2.22104 2.83576 2.83625C2.22055 3.44715 1.84627 4.06236 1.56233 4.78512C1.29129 5.48637 1.102 6.28657 1.05037 7.45675C0.998746 8.63554 0.98584 9.00982 0.98584 11.9998C0.98584 14.9898 0.998746 15.3641 1.05037 16.5386C1.102 17.7088 1.29129 18.5133 1.56233 19.2102C1.84627 19.9373 2.22055 20.5525 2.83576 21.1634C3.44667 21.7743 4.06187 22.1529 4.78463 22.4325C5.48588 22.7035 6.28608 22.8928 7.45626 22.9445C8.63075 22.9961 9.00503 23.009 11.995 23.009C14.985 23.009 15.3593 22.9961 16.5338 22.9445C17.704 22.8928 18.5085 22.7035 19.2054 22.4325C19.9282 22.1529 20.5434 21.7743 21.1543 21.1634C21.7652 20.5525 22.1438 19.9373 22.4234 19.2145C22.6944 18.5133 22.8837 17.7131 22.9354 16.5429C22.987 15.3684 22.9999 14.9941 22.9999 12.0041C22.9999 9.01413 22.987 8.63984 22.9354 7.46535C22.8837 6.29517 22.6944 5.49067 22.4234 4.79372C22.1524 4.06236 21.7781 3.44715 21.1629 2.83625C20.552 2.22534 19.9368 1.84676 19.214 1.56712C18.5128 1.29608 17.7126 1.10679 16.5424 1.05516C15.3636 0.999235 14.9893 0.986328 11.9993 0.986328Z" fill="currentColor"/>
+<path d="M11.9994 6.34253C8.876 6.34253 6.34204 8.87649 6.34204 11.9998C6.34204 15.1232 8.876 17.6572 11.9994 17.6572C15.1227 17.6572 17.6567 15.1232 17.6567 11.9998C17.6567 8.87649 15.1227 6.34253 11.9994 6.34253ZM11.9994 15.6696C9.97305 15.6696 8.32963 14.0262 8.32963 11.9998C8.32963 9.97354 9.97305 8.33012 11.9994 8.33012C14.0257 8.33012 15.6691 9.97354 15.6691 11.9998C15.6691 14.0262 14.0257 15.6696 11.9994 15.6696Z" fill="currentColor"/>
+<path d="M19.2011 6.11886C19.2011 6.85022 18.6074 7.43962 17.8803 7.43962C17.149 7.43962 16.5596 6.84592 16.5596 6.11886C16.5596 5.38749 17.1533 4.7981 17.8803 4.7981C18.6074 4.7981 19.2011 5.39179 19.2011 6.11886Z" fill="currentColor"/>
+</svg>
+
+						</a>
+					</li>
+
+					<li>
+						<a href="https://www.youtube.com/@uradvlady_cr" aria-label="Youtube">
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <path d="M23.498 6.1863C23.376 5.7292 23.1276 5.31414 22.7762 4.9867C22.4027 4.63739 21.9386 4.3961 21.4362 4.2883C19.5786 3.8695 12 3.8695 12 3.8695C12 3.8695 4.4214 3.8695 2.5638 4.2883C2.0614 4.3961 1.5973 4.63739 1.2238 4.9867C0.872387 5.31414 0.623982 5.7292 0.501973 6.1863C0.0851852 8.0606 -0.0206758 10.0007 0.00183919 11.9401C-0.0206758 13.8794 0.0851852 15.8195 0.501973 17.6938C0.623982 18.1509 0.872387 18.566 1.2238 18.8934C1.5973 19.2427 2.0614 19.484 2.5638 19.5918C4.4214 20.0106 12 20.0106 12 20.0106C12 20.0106 19.5786 20.0106 21.4362 19.5918C21.9386 19.484 22.4027 19.2427 22.7762 18.8934C23.1276 18.566 23.376 18.1509 23.498 17.6938C23.9148 15.8195 24.0207 13.8794 23.9982 11.9401C24.0207 10.0007 23.9148 8.0606 23.498 6.1863Z" fill="currentColor"/>
+  <path d="M9.54541 15.568L15.8181 11.9401L9.54541 8.31226V15.568Z" fill="white"/>
+</svg>
+						</a>
+					</li>
+
+
+
+				</ul>
+			</div><!-- /socials -->
+		</div><!-- /footer__socials -->
+	</div><!-- /footer__main -->
+
+	<div class="footer__aside">
+		<div class="footer__nav">
+			<ul class="reset">
+				<li>
+					<a href="/cz/urad-vlady/adresa-uradu-vlady/sidlo-uradu-3894/">Kontakty</a>
+				</li>
+				<li>
+					<a href="/cz/urad-vlady/elektronicka-podatelna/elektronicka-podatelna-16034/">Elektronická podatelna</a>
+				</li>
+				<li>
+					<a href="/cz/mapa.htm">Mapa stránek</a>
+				</li>
+				<li>
+					<a href="/cz/urad-vlady/rss/rss-21080/">RSS</a>
+				</li>
+				<li>
+					<a href="/cz/urad-vlady/o-serveru/o-pristupnosti-16035/">Prohlášení o přístupnosti</a>
+				</li>
+				<li>
+					<a href="/cz/urad-vlady/poskytovani-informaci/uvodinf-15135/">Poskytování informací</a>
+				</li>
+				<li>
+					<a href="/cz/urad-vlady/o-serveru/ochrana-osobnich-udaju-167154/">Ochrana osobních údajů</a>
+				</li>
+			</ul>
+		</div><!-- /footer__nav -->
+	</div><!-- /footer__aside -->
+</footer><!-- /footer -->
+
+	<script src="/js/compiled.js"></script>
+
+<!--WTD_A(v_skriptydolni)-->
+            <script>
+               setTimeout(()=>{
+                 $('.footer__nav ul.reset').append($("<li id='revokeWrapper'></l>"));
+                 $('#revokeWrapper').append($('.cc-revoke'));
+               }, 3500);
+            </script>
+<!-- Google tag (gtag.js) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-FZYN5MTMQ1"></script>
+<script>
+window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());
+gtag('config', 'G-FZYN5MTMQ1');
+</script>
+</body>
+</html>

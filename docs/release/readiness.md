@@ -1,5 +1,7 @@
 # Release readiness evidence — Apache, PWA, Android
 
+> **Current-state supersession:** This older release report predates the local Git baseline and Dexie/runtime save integration. Read `docs/audit/current-state-2026-08-13.md` and the fresh TaskNote for current evidence. Historical gate results remain preserved; they must not be read as current source-state claims.
+
 **Audit date:** 2026-08-13T07:01:53+02:00
 **Audit root:** `/home/jolanda/Projekty/Koryto26`
 **Audit implementation:** `tools/release-audit/audit.py`

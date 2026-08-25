@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "status": "PARTIAL",
+  "lastVerifiedAt": "2026-08-16T00:00:00+02:00",
+  "coverage": {
+    "people": {
+      "count": 285,
+      "target": "current national representation plus government and president",
+      "status": "PARTIAL"
+    },
+    "government": {
+      "count": 16,
+      "target": "current government and ministers",
+      "status": "PARTIAL"
+    },
+    "governmentProfiles": {
+      "count": 16,
+      "target": "explicit education and career sections from official government profiles",
+      "status": "PASS"
+    },
+    "parliamentProfiles": {
+      "count": 281,
+      "target": "public mandate and parliamentary activity fields from current PSP/Senate profiles",
+      "status": "PASS"
+    },
+    "chamberElections": {
+      "count": 11,
+      "target": "national legislative elections 1990-present",
+      "status": "PARTIAL"
+    },
+    "presidentialElections": {
+      "count": 3,
+      "target": "direct presidential elections 2013-present; both rounds represented",
+      "status": "PARTIAL"
+    },
+    "positions": {
+      "count": 18,
+      "target": "source-dated public statements and official government-program commitments",
+      "status": "PARTIAL"
+    },
+    "businessInterests": {
+      "count": 6,
+      "target": "explicit professional/business activity stated in official profiles; not a complete ownership registry",
+      "status": "PARTIAL"
+    },
+    "publicEvents": {
+      "count": 0,
+      "target": "verified public/legal events only",
+      "status": "OPEN"
+    }
+  },
+  "knownGaps": [
+    "Education and career detail is populated for the president and all 16 current government profiles; current parliamentary profile enrichment covers mandate/activity fields, while education remains open.",
+    "Positions currently contain the government's official programmatic commitments, not a complete corpus of individual statements or voting behavior.",
+    "Business-interest records currently mirror explicit activity in official government biographies; ownership registries, beneficial ownership, current control, and public events remain open.",
+    "Seats for older legislative elections are not yet normalized where the official legacy endpoint was not acquired in this pass.",
+    "Party dossiers and regional/municipal/European Parliament coverage remain out of scope.",
+    "The search backend is unavailable because ddgs is not installed; direct official URLs were used instead."
+  ]
+}

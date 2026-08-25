@@ -1,5 +1,7 @@
 # Koryto26 — mapa repozitáře proti auditované specifikaci
 
+> **Current-state supersession:** This is a historical point-in-time reconciliation. For the fresh post-runtime state, read `docs/audit/current-state-2026-08-13.md`. Earlier statements about missing Git metadata, missing Dexie, missing runtime save wiring, or pre-runtime package inventory are preserved as historical evidence and are not current claims.
+
 > **Typ dokumentu:** read-only repository map / specification audit
 > **Aktivní strom:** `/home/jolanda/Projekty/Koryto26`
 > **Audit zachycen:** `2026-08-13` (current-tree reconciliation po pozdních batchích)

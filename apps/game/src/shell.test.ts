@@ -404,13 +404,13 @@ test('worker-backed agenda action advances through app-integration before UI can
 
   assert.equal(await runtime.openAgenda(), true)
   const request = runtime.receivedRequests()[0] as { readonly command: { readonly type: string; readonly payload: Record<string, unknown> } }
-  assert.equal(request.command.type, 'open-agenda')
-  assert.deepEqual(request.command.payload, {})
+  assert.equal(request.command.type, 'advance')
+  assert.deepEqual(request.command.payload, { unit: 'day', amount: 1 })
 
   const snapshot = runtime.getState()
   assert.equal(snapshot.status, 'ready')
   if (snapshot.status === 'ready') {
-    assert.equal(snapshot.date, '2026-04-01')
+    assert.equal(snapshot.date, '2026-04-02')
     assert.match(snapshot.stateHash, /^fnv1a64:/)
     assert.equal('seed' in snapshot, false)
     assert.equal('treasury' in snapshot, false)
@@ -465,7 +465,7 @@ test('error and empty paths remain explicit instead of silently falling back', (
   assert.match(mainSource, /onContinue=\{startBriefing\}/)
   assert.match(runtimeSource, /createEngineWorkerTransport/)
   assert.match(runtimeSource, /createApplicationIntegration/)
-  assert.match(runtimeSource, /open-agenda-requested/)
+  assert.match(runtimeSource, /advance-requested/)
   assert.doesNotMatch(runtimeSource, /setTimeout/)
   assert.match(mainSource, /function LoadingState\(\)/)
   assert.match(mainSource, /aria-busy="true"/)
@@ -500,4 +500,19 @@ test('legislation preview stays explicit until the real pipeline is enacted', ()
   assert.match(mainSource, /Pipeline čeká na potvrzení návrhu\./)
   assert.doesNotMatch(mainSource, /\{ label: 'drafted', phase: 'draft', rulePackId: 'ordinary-default' \}/)
   assert.doesNotMatch(mainSource, /budget\.deficit \?\? 28_000_000/)
+})
+
+test('command-center navigation has concrete views and explicit unavailable KPI states', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  for (const label of ['Přehled', 'Agenda', 'Stát', 'Politika', 'Média a veřejnost', 'Více']) {
+    assert.match(mainSource, new RegExp(label))
+  }
+  assert.match(mainSource, /function Overview\(/)
+  assert.match(mainSource, /function StateView\(/)
+  assert.match(mainSource, /function PoliticsView\(/)
+  assert.match(mainSource, /function MoreView\(/)
+  assert.match(mainSource, /function ImplementationView\(/)
+  assert.match(mainSource, /NEDOSTUPNÉ|NEDOSTUPNÁ/)
+  assert.match(mainSource, /Čeká na typovanou projekci K26-008/)
+  assert.match(mainSource, /activeNavigation/)
 })
