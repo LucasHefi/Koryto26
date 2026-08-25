@@ -7,6 +7,7 @@ import { createPwaUpdateController, registerPwaServiceWorker, type PwaUpdateCont
 import { createWorkerBackedRuntime, type WorkerBackedRuntime, type WorkerRuntimeState } from './worker-runtime'
 import type { ProjectionMetric, ProjectionSnapshot } from '../../../packages/app-integration/src/projection.ts'
 import { GameSaveRuntime } from './game-save'
+import { SAVE_RESOURCE_LIMITS } from '../../../packages/save-io/src/index.ts'
 import './styles.css'
 
 const CZK = new Intl.NumberFormat('cs-CZ', { style: 'currency', currency: 'CZK', maximumFractionDigits: 0 })
@@ -774,6 +775,10 @@ export function GameApp() {
     const runtime = saveRuntimeRef.current
     if (runtime === null) {
       setSaveState({ status: 'error', message: 'Save runtime není připravený.' })
+      return
+    }
+    if (file.size > SAVE_RESOURCE_LIMITS.encodedBytes) {
+      setSaveState({ status: 'error', message: 'Importovaný save překročil bezpečnostní limit zdrojů.' })
       return
     }
     setSaveState({ status: 'saving' })

@@ -159,6 +159,52 @@ test('rejects transparent proxies at every persistence boundary', () => {
   assert.equal(parseSaveEnvelope(new Proxy({ ...envelope, commands: new Proxy(envelope.commands, {}) }, {})).ok, false);
 });
 
+test('normalizes persistence boundaries with bounded root cloning', () => {
+  const originalClone = globalThis.structuredClone;
+  const base = {
+    engineVersion: 'engine@1.0.0',
+    scenarioPackHash: 'sha256:scenario-v1',
+    rulePackVersion: 'rules@1',
+    gameDate: '2025-01-01',
+    rootSeed: 'root-seed-26',
+    snapshot: { marker: 'clone-regression' },
+  };
+  const countPipeline = (commandCount: number): number => {
+    let cloneCalls = 0;
+    globalThis.structuredClone = ((value: unknown) => {
+      cloneCalls += 1;
+      return originalClone!(value);
+    }) as typeof structuredClone;
+    try {
+      const created = createSaveEnvelope({
+        ...base,
+        commands: Array.from({ length: commandCount }, (_, index) => ({ type: 'advance', index })),
+      });
+      const parsed = parseSaveEnvelope(created);
+      if (!parsed.ok) throw new Error(`Expected parsed envelope: ${parsed.error.message}`);
+      if (!Number.isFinite(cloneCalls)) throw new Error('Clone count must be finite');
+      return cloneCalls;
+    } finally {
+      globalThis.structuredClone = originalClone;
+    }
+  };
+
+  const oneCommandClones = countPipeline(1);
+  const manyCommandClones = countPipeline(25);
+  assert.equal(manyCommandClones - oneCommandClones, 0);
+  assert.equal(oneCommandClones <= 6, true);
+
+  let getterCalls = 0;
+  const hostile = Object.defineProperty({ ...base, commands: [{ type: 'advance' }] }, 'snapshot', {
+    enumerable: true,
+    get: () => { getterCalls += 1; throw new Error('hostile getter'); },
+  });
+  assert.throws(() => createSaveEnvelope(hostile as never));
+  assert.equal(getterCalls, 0);
+  assert.throws(() => createSaveEnvelope(new Proxy({ ...base, commands: [{ type: 'advance' }] }, {})), /plain|JSON|proxy/i);
+  assert.throws(() => createSaveEnvelope({ ...base, snapshot: new Proxy(base.snapshot, {}) , commands: [{ type: 'advance' }] }), /plain|JSON|proxy/i);
+});
+
 test('rejects custom-prototype command arrays and accessor-backed checksum inputs without reads', () => {
   const input = {
     engineVersion: 'engine@1.0.0',
