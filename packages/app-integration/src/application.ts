@@ -2,9 +2,10 @@ import { WorkerBridgeClient, WorkerBridgeProtocolError, type SnapshotResponse } 
 import type { EngineCommand } from '../../worker-bridge/src/protocol.ts'
 import { createCommandEnvelope } from './engine-worker.ts'
 import type { AppAction, ApplicationDispatchResult, ApplicationError, ApplicationIntegration, ApplicationIntegrationOptions, ApplicationState, ApplicationViewModel } from './ports.ts'
+import { parseProjectionSnapshot } from './projection.ts'
 
 const DEFAULT_ISSUED_AT = '2026-08-13T00:00:00.000Z'
-function freezeViewModel(value: ApplicationViewModel): ApplicationViewModel { return Object.freeze({ ...value }) }
+function freezeViewModel(value: ApplicationViewModel): ApplicationViewModel { return Object.freeze({ date: value.date, dayIndex: value.dayIndex, month: value.month, year: value.year, paused: value.paused, treasury: value.treasury }) }
 function invalid(message: string, commandId: string): ApplicationError { return { code: 'INVALID_COMMAND', message, commandId } }
 function mapAction(action: AppAction, commandId: string, expectedSequence: number, issuedAt: string): EngineCommand {
   switch (action.type) {
@@ -77,9 +78,13 @@ export function createApplicationIntegration(options: ApplicationIntegrationOpti
       const response: SnapshotResponse<ApplicationViewModel> = await client.sendCommand(command)
       expectedSequence = response.sequence
       const viewModel = freezeViewModel(response.viewModel)
+      if (response.projection === undefined) throw new Error('Accepted worker snapshot omitted projection metadata.')
+       const parsedProjection = parseProjectionSnapshot(response.projection)
+       if (!parsedProjection.ok) throw new WorkerBridgeProtocolError('INVALID_MESSAGE', parsedProjection.error)
+       const projection = parsedProjection.value
       const readyState = Object.freeze({ status: 'ready', sequence: response.sequence, stateHash: response.stateHash, viewModel }) as Extract<ApplicationState, { status: 'ready' }>
       publish(readyState)
-      return { ok: true, value: { requestId: response.requestId, sequence: response.sequence, stateHash: response.stateHash, viewModel, state: readyState } }
+      return { ok: true, value: { requestId: response.requestId, sequence: response.sequence, stateHash: response.stateHash, viewModel, projection, state: readyState } }
     } catch (error: unknown) {
       const applicationError = mapBridgeError(error, command)
       const next = Object.freeze({ status: 'error', error: applicationError, sequence: expectedSequence, ...(previousViewModel === undefined ? {} : { lastViewModel: previousViewModel }) }) as Extract<ApplicationState, { status: 'error' }>

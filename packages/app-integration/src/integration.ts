@@ -1,11 +1,11 @@
 import {
   WorkerBridgeClient,
+  WorkerBridgeProtocolError,
   type SnapshotResponse,
 } from '../../worker-bridge/src/index.ts'
 import {
   createCommandEnvelope,
 } from './engine-worker.ts'
-import { createOpenAgendaCommand } from '../../worker-bridge/src/protocol.ts'
 import type {
   AppAction,
   ApplicationDispatchResult,
@@ -16,6 +16,7 @@ import type {
   ApplicationViewModel,
   EngineWorkerTransport,
 } from './ports.ts'
+import { parseProjectionSnapshot } from './projection.ts'
 
 const DEFAULT_ISSUED_AT = '2026-08-13T00:00:00.000Z'
 
@@ -34,6 +35,9 @@ export function createApplicationIntegration(
   let closed = false
   const listeners = new Set<(next: ApplicationState) => void>()
   const client = new WorkerBridgeClient<ApplicationViewModel>(options.transport, {
+    timeoutMs: options.timeoutMs,
+    onTiming: options.onTiming,
+    now: options.now,
     onProtocolError: (error) => {
       const applicationError: ApplicationError = {
         code: error.code === 'REMOTE_ERROR' ? 'REMOTE_ERROR' : 'BRIDGE_PROTOCOL',
@@ -51,23 +55,17 @@ export function createApplicationIntegration(
       return { ok: false, error, state: errorState(error) }
     }
 
-    if (!isApplicationActionShape(action)) {
-      const error = invalidAction('Invalid application action.')
-      setError(error)
-      return { ok: false, error, state: errorState(error) }
-    }
-
-    const validation = validateAction(action)
-    if ('code' in validation) {
-      setError(validation)
-      return { ok: false, error: validation, state: errorState(validation) }
+    const validatedAction = validateAction(action)
+    if ('code' in validatedAction) {
+      setError(validatedAction)
+      return { ok: false, error: validatedAction, state: errorState(validatedAction) }
     }
 
     commandNumber += 1
     const commandId = `app-command-${commandNumber}`
     const issuedAt = options.issuedAt ?? DEFAULT_ISSUED_AT
     const expectedSequence = commandNumber - 1
-    const command = toWorkerCommand(validation, commandId, issuedAt, expectedSequence)
+    const command = toWorkerCommand(validatedAction, commandId, issuedAt, expectedSequence)
     const previous = state.status === 'ready' ? state.viewModel : undefined
     setState({
       status: 'dispatching',
@@ -83,7 +81,7 @@ export function createApplicationIntegration(
       return { ok: true, value: ready }
     } catch (cause: unknown) {
       const error: ApplicationError = {
-        code: 'REMOTE_ERROR',
+        code: cause instanceof ApplicationBoundaryError || (cause instanceof WorkerBridgeProtocolError && cause.code !== 'REMOTE_ERROR') ? 'BRIDGE_PROTOCOL' : 'REMOTE_ERROR',
         message: cause instanceof Error ? cause.message : 'Worker command failed.',
         ...(cause instanceof Error && 'requestId' in cause && typeof cause.requestId === 'string' ? { requestId: cause.requestId } : {}),
         commandId,
@@ -119,15 +117,19 @@ export function createApplicationIntegration(
   }
 }
 
-function cloneAndFreeze<T>(value: T): T {
-  if (value === null || typeof value !== 'object') return value
-  if (Array.isArray(value)) return Object.freeze(value.map((item) => cloneAndFreeze(item))) as T
-  const clone = Object.fromEntries(Object.entries(value).map(([key, nested]) => [key, cloneAndFreeze(nested)]))
-  return Object.freeze(clone) as T
+class ApplicationBoundaryError extends Error {
+  readonly name = 'ApplicationBoundaryError'
 }
 
 function readyResult(response: AppViewResponse) {
-  const viewModel = cloneAndFreeze(response.viewModel)
+  const viewModel = parseApplicationViewModel(response.viewModel)
+  if (response.projection === undefined) throw new ApplicationBoundaryError('Worker response is missing projection metadata.')
+  const parsedProjection = parseProjectionSnapshot(response.projection)
+  if (!parsedProjection.ok) throw new ApplicationBoundaryError(parsedProjection.error)
+  const projection = parsedProjection.value
+  if (projection.sequence !== response.sequence || projection.stateHash !== response.stateHash) {
+    throw new ApplicationBoundaryError('Worker response projection does not match its envelope.')
+  }
   const state: Extract<ApplicationState, { readonly status: 'ready' }> = {
     status: 'ready',
     sequence: response.sequence,
@@ -139,7 +141,68 @@ function readyResult(response: AppViewResponse) {
     sequence: response.sequence,
     stateHash: response.stateHash,
     viewModel,
+    projection,
     state,
+  }
+}
+
+const APPLICATION_VIEW_MODEL_KEYS = [
+  'date', 'dayIndex', 'month', 'year', 'paused', 'treasury',
+  'sequence', 'tick', 'stateHash', 'kpis', 'deltas', 'changedDomains', 'uncertainty', 'provenance',
+] as const
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const prototype = Object.getPrototypeOf(value)
+  return prototype === Object.prototype || prototype === null
+}
+
+function readData(record: Record<string, unknown>, key: string): unknown {
+  const descriptor = Object.getOwnPropertyDescriptor(record, key)
+  if (descriptor === undefined || !('value' in descriptor)) throw new ApplicationBoundaryError(`Application view model field ${key} is not an own data property.`)
+  return descriptor.value
+}
+
+function parseApplicationViewModel(input: unknown): ApplicationViewModel {
+  try {
+    if (!isPlainRecord(input)) throw new ApplicationBoundaryError('Application view model must be a plain object.')
+    const keys = Reflect.ownKeys(input)
+    if (keys.length !== APPLICATION_VIEW_MODEL_KEYS.length && keys.length !== 6) throw new ApplicationBoundaryError('Application view model contains unknown fields.')
+    if (keys.some((key) => typeof key !== 'string' || !APPLICATION_VIEW_MODEL_KEYS.includes(key as typeof APPLICATION_VIEW_MODEL_KEYS[number]))) throw new ApplicationBoundaryError('Application view model contains unknown fields.')
+    const required = ['date', 'dayIndex', 'month', 'year', 'paused', 'treasury'] as const
+    if (required.some((key) => !Object.prototype.hasOwnProperty.call(input, key))) throw new ApplicationBoundaryError('Application view model is missing a required field.')
+    for (const key of keys) readData(input, key as string)
+    const date = readData(input, 'date')
+    const dayIndex = readData(input, 'dayIndex')
+    const month = readData(input, 'month')
+    const year = readData(input, 'year')
+    const paused = readData(input, 'paused')
+    const treasury = readData(input, 'treasury')
+    const parsedDate = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && (() => {
+      const parsed = new Date(`${date}T00:00:00.000Z`)
+      return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date
+    })()
+    const validDayIndex = typeof dayIndex === 'number' && Number.isSafeInteger(dayIndex) && dayIndex >= 0
+    const validMonth = typeof month === 'number' && Number.isSafeInteger(month) && month >= 1 && month <= 12
+    const validYear = typeof year === 'number' && Number.isSafeInteger(year) && year >= 0
+    if (!parsedDate || !validDayIndex || !validMonth || !validYear || typeof paused !== 'boolean' || typeof treasury !== 'number' || !Number.isFinite(treasury)) {
+      throw new ApplicationBoundaryError('Application view model contains an invalid field.')
+    }
+    const optional = ['sequence', 'tick', 'stateHash', 'kpis', 'deltas', 'changedDomains', 'uncertainty', 'provenance'] as const
+    for (const key of optional) {
+      if (!Object.prototype.hasOwnProperty.call(input, key)) continue
+      const value = readData(input, key)
+      if ((key === 'sequence' || key === 'tick') && (!Number.isSafeInteger(value) || (value as number) < 0)) throw new ApplicationBoundaryError('Application view model contains invalid projection metadata.')
+      if (key === 'stateHash' && typeof value !== 'string') throw new ApplicationBoundaryError('Application view model contains invalid projection metadata.')
+      if ((key === 'kpis' || key === 'deltas') && !isPlainRecord(value)) throw new ApplicationBoundaryError('Application view model contains invalid projection metadata.')
+      if (key === 'changedDomains' && (!Array.isArray(value) || value.some((item) => typeof item !== 'string'))) throw new ApplicationBoundaryError('Application view model contains invalid projection metadata.')
+      if (key === 'uncertainty' && value !== 'known' && value !== 'uncertain' && value !== 'unavailable') throw new ApplicationBoundaryError('Application view model contains invalid projection metadata.')
+      if (key === 'provenance' && value !== 'simulated' && value !== 'derived') throw new ApplicationBoundaryError('Application view model contains invalid projection metadata.')
+    }
+    return Object.freeze({ date, dayIndex: dayIndex as number, month: month as number, year: year as number, paused, treasury })
+  } catch (error) {
+    if (error instanceof ApplicationBoundaryError) throw error
+    throw new ApplicationBoundaryError('Application view model could not be inspected safely.')
   }
 }
 
@@ -147,213 +210,47 @@ function errorState(error: ApplicationError): Extract<ApplicationState, { readon
   return { status: 'error', error, sequence: 0 }
 }
 
-function isApplicationActionShape(action: unknown): action is object {
-  if (action === null || typeof action !== 'object' || Array.isArray(action)) return false
+function validateAction(action: AppAction): AppAction | ApplicationError {
+  if (action === null || typeof action !== 'object' || Array.isArray(action)) return { code: 'INVALID_COMMAND', message: 'Unsupported application action.' }
+  const record = action as unknown as Record<string, unknown>
   try {
-    const prototype = Object.getPrototypeOf(action)
-    if (prototype !== Object.prototype && prototype !== null) return false
-  } catch {
-    return false
-  }
-  return typeof readOwnDataValue(action, 'type') === 'string'
-}
-
-function validateAction(action: object): AppAction | ApplicationError {
-  const type = readOwnDataValue(action, 'type')
-  if (typeof type !== 'string') return invalidAction('Invalid application action.')
-
-  switch (type) {
-    case 'open-agenda-requested':
-      return hasExactOwnKeys(action, ['type'])
-        ? { type: 'open-agenda-requested' }
-        : invalidAction('Invalid open-agenda action.')
-    case 'open-negotiation-requested':
-      return hasExactOwnKeys(action, ['type'])
-        ? { type: 'open-negotiation-requested' }
-        : invalidAction('Invalid open-negotiation action.')
-    case 'make-offer-requested': {
-      const values = readExactOwnDataValues(action, ['type', 'offerId', 'actorId', 'subject', 'expiresOn'])
-      if (values === undefined) return invalidAction('Invalid make-offer action.')
-      return [values.offerId, values.actorId, values.subject, values.expiresOn].every(isNonEmptyString)
-        ? {
-          type: 'make-offer-requested',
-          offerId: values.offerId as string,
-          actorId: values.actorId as string,
-          subject: values.subject as string,
-          expiresOn: values.expiresOn as string,
-        }
-        : invalidAction('Offer fields must be non-empty.')
+    const prototype = Object.getPrototypeOf(record)
+    if (prototype !== Object.prototype && prototype !== null) return { code: 'INVALID_COMMAND', message: 'Unsupported application action shape.' }
+    Object.prototype.toString.call(record)
+    const keys = Reflect.ownKeys(record)
+    const own = (key: string): unknown => {
+      const descriptor = Object.getOwnPropertyDescriptor(record, key)
+      return descriptor !== undefined && 'value' in descriptor ? descriptor.value : undefined
     }
-    case 'respond-to-offer-requested': {
-      const values = readExactOwnDataValues(action, ['type', 'offerId'])
-      if (values === undefined) return invalidAction('Invalid respond-to-offer action.')
-      return isNonEmptyString(values.offerId)
-        ? { type: 'respond-to-offer-requested', offerId: values.offerId }
-        : invalidAction('offerId must be non-empty.')
-    }
-    case 'propose-legislation-requested': {
-      const values = readExactOwnDataValues(action, ['type', 'proposalId', 'title', 'kind', 'institution', 'resources', 'implementationLagDays'])
-      if (values === undefined) return invalidAction('Invalid propose-legislation action.')
-      const { proposalId, title, kind, institution, resources, implementationLagDays } = values
-      return isNonEmptyString(proposalId)
-        && isNonEmptyString(title)
-        && (kind === 'ordinary' || kind === 'budget')
-        && isNonEmptyString(institution)
-        && typeof resources === 'number'
-        && Number.isSafeInteger(resources)
-        && resources >= 0
-        && typeof implementationLagDays === 'number'
-        && Number.isSafeInteger(implementationLagDays)
-        && implementationLagDays > 0
-        ? {
-          type: 'propose-legislation-requested',
-          proposalId,
-          title,
-          kind,
-          institution,
-          resources,
-          implementationLagDays,
-        } as AppAction
-        : invalidAction('Legislation proposal fields are malformed.')
-    }
-    case 'advance-requested': {
-      const values = readExactOwnDataValues(action, ['type', 'unit', 'amount'])
-      if (values === undefined) return invalidAction('Invalid advance action.')
-      const { unit, amount } = values
-      if (unit !== 'day' && unit !== 'month') {
-        return invalidAction('Advance unit must be day or month.')
+    const type = own('type')
+    if (type !== 'advance-requested' && type !== 'treasury-adjustment-requested' && type !== 'pause-requested') return { code: 'INVALID_COMMAND', message: 'Unsupported application action.' }
+    const allowed = type === 'advance-requested' ? ['type', 'unit', 'amount'] : type === 'treasury-adjustment-requested' ? ['type', 'delta'] : ['type', 'paused']
+    if (keys.length !== allowed.length || keys.some((key) => typeof key !== 'string' || !allowed.includes(key))) return { code: 'INVALID_COMMAND', message: 'Unsupported application action shape.' }
+    if (allowed.some((key) => { const descriptor = Object.getOwnPropertyDescriptor(record, key); return descriptor === undefined || !('value' in descriptor) })) return { code: 'INVALID_COMMAND', message: 'Application action fields must be own data properties.' }
+    if (type === 'advance-requested') {
+      const unit = own('unit')
+      const amount = own('amount')
+      if (unit !== 'day' && unit !== 'month') return { code: 'INVALID_COMMAND', message: 'Advance unit must be day or month.' }
+      if (!Number.isSafeInteger(amount) || (amount as number) <= 0) {
+        return { code: 'INVALID_COMMAND', message: 'Advance amount must be a positive safe integer.' }
       }
-      if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount <= 0) {
-        return invalidAction('Advance amount must be a positive safe integer.')
+      return Object.freeze({ type: type as 'advance-requested', unit, amount: amount as number })
+    }
+    if (type === 'treasury-adjustment-requested') {
+      const delta = own('delta')
+      if (!Number.isSafeInteger(delta)) {
+        return { code: 'INVALID_COMMAND', message: 'Treasury delta must be a safe integer.' }
       }
-      return { type: 'advance-requested', unit, amount }
+      return Object.freeze({ type: type as 'treasury-adjustment-requested', delta: delta as number })
     }
-    case 'treasury-adjustment-requested': {
-      const values = readExactOwnDataValues(action, ['type', 'delta'])
-      if (values === undefined) return invalidAction('Invalid treasury-adjustment action.')
-      const { delta } = values
-      return typeof delta === 'number' && Number.isSafeInteger(delta)
-        ? { type: 'treasury-adjustment-requested', delta }
-        : invalidAction('Treasury delta must be a safe integer.')
+    const paused = own('paused')
+    if (typeof paused !== 'boolean') {
+      return { code: 'INVALID_COMMAND', message: 'Paused must be boolean.' }
     }
-    case 'pause-requested': {
-      const values = readExactOwnDataValues(action, ['type', 'paused'])
-      if (values === undefined) return invalidAction('Invalid pause action.')
-      return typeof values.paused === 'boolean'
-        ? { type: 'pause-requested', paused: values.paused }
-        : invalidAction('Paused must be boolean.')
-    }
-    case 'open-media-requested':
-    case 'start-election-requested':
-    case 'resolve-election-requested':
-      return hasExactOwnKeys(action, ['type']) ? { type } as AppAction : invalidAction('Invalid empty media/election action.')
-    case 'publish-media-requested': {
-      const values = readExactOwnDataValues(action, ['type', 'mediaId', 'headline', 'sourceLabel'])
-      if (values === undefined) return invalidAction('Invalid media publication action.')
-      return [values.mediaId, values.headline, values.sourceLabel].every(isNonEmptyString)
-        ? {
-          type: 'publish-media-requested',
-          mediaId: values.mediaId as string,
-          headline: values.headline as string,
-          sourceLabel: values.sourceLabel as string,
-        }
-        : invalidAction('Media publication fields must be non-empty.')
-    }
-    case 'campaign-action-requested': {
-      const values = readExactOwnDataValues(action, ['type', 'actionId', 'kind', 'cost', 'influence'])
-      if (values === undefined) return invalidAction('Invalid campaign action.')
-      const { actionId, kind, cost, influence } = values
-      return isNonEmptyString(actionId)
-        && typeof kind === 'string' && ['rally', 'canvass', 'media', 'policy', 'debate', 'fundraiser'].includes(kind)
-        && typeof cost === 'number' && Number.isSafeInteger(cost) && cost >= 0
-        && typeof influence === 'number' && Number.isSafeInteger(influence) && influence >= 0
-        ? { type: 'campaign-action-requested', actionId, kind, cost, influence } as AppAction
-        : invalidAction('Campaign action fields are malformed.')
-    }
-    case 'record-poll-requested': {
-      const values = readExactOwnDataValues(action, ['type', 'pollId', 'subjectId', 'share', 'marginOfError', 'sampleSize', 'sourceLabel'])
-      if (values === undefined) return invalidAction('Invalid poll action.')
-      const { pollId, subjectId, share, marginOfError, sampleSize, sourceLabel } = values
-      return isNonEmptyString(pollId)
-        && isNonEmptyString(subjectId)
-        && isNonEmptyString(sourceLabel)
-        && typeof share === 'number' && Number.isFinite(share) && share >= 0 && share <= 100
-        && typeof marginOfError === 'number' && Number.isFinite(marginOfError) && marginOfError >= 0
-        && typeof sampleSize === 'number' && Number.isSafeInteger(sampleSize) && sampleSize > 0
-        ? { type: 'record-poll-requested', pollId, subjectId, share, marginOfError, sampleSize, sourceLabel } as AppAction
-        : invalidAction('Poll fields are malformed.')
-    }
-    default:
-      return invalidAction('Unsupported application action.')
-  }
-}
-
-function invalidAction(message: string): ApplicationError {
-  return { code: 'INVALID_COMMAND', message }
-}
-
-function hasExactOwnKeys(value: object, expectedKeys: readonly string[]): boolean {
-  try {
-    const prototype = Object.getPrototypeOf(value)
-    if (prototype !== Object.prototype && prototype !== null) return false
-    if (prototype === Object.prototype && hasEnumerableOwnKeys(prototype)) return false
-    const ownKeys = Reflect.ownKeys(value)
-    if (ownKeys.length !== expectedKeys.length || !expectedKeys.every((key) => ownKeys.includes(key))) return false
-    return expectedKeys.every((key) => {
-      const descriptor = Object.getOwnPropertyDescriptor(value, key)
-      return isDataDescriptor(descriptor) && canReadOwnDataProperty(value, key)
-    })
+    return Object.freeze({ type: type as 'pause-requested', paused })
   } catch {
-    return false
+    return { code: 'INVALID_COMMAND', message: 'Unsupported application action shape.' }
   }
-}
-
-function readExactOwnDataValues(value: object, expectedKeys: readonly string[]): Record<string, unknown> | undefined {
-  if (!hasExactOwnKeys(value, expectedKeys)) return undefined
-  try {
-    const values = Object.create(null) as Record<string, unknown>
-    for (const key of expectedKeys) {
-      const descriptor = Object.getOwnPropertyDescriptor(value, key)
-      if (!isDataDescriptor(descriptor)) return undefined
-      values[key] = descriptor.value
-    }
-    return values
-  } catch {
-    return undefined
-  }
-}
-
-function hasEnumerableOwnKeys(value: object): boolean {
-  const ownKeys = Reflect.ownKeys(value)
-  return ownKeys.some((key) => Object.getOwnPropertyDescriptor(value, key)?.enumerable === true)
-}
-
-function isDataDescriptor(descriptor: PropertyDescriptor | undefined): descriptor is PropertyDescriptor & { readonly value: unknown } {
-  return descriptor !== undefined && Reflect.ownKeys(descriptor).includes('value')
-}
-
-function canReadOwnDataProperty(value: object, key: string): boolean {
-  try {
-    Reflect.get(value, key)
-    return true
-  } catch {
-    return false
-  }
-}
-
-function readOwnDataValue(value: object, key: string): unknown {
-  try {
-    const descriptor = Object.getOwnPropertyDescriptor(value, key)
-    return isDataDescriptor(descriptor)
-      ? descriptor.value
-      : undefined
-  } catch {
-    return undefined
-  }
-}
-
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === 'string' && value.trim() !== ''
 }
 
 function toWorkerCommand(
@@ -363,35 +260,6 @@ function toWorkerCommand(
   expectedSequence: number,
 ) {
   switch (action.type) {
-    case 'open-agenda-requested':
-      return createOpenAgendaCommand({
-        commandId,
-        idempotencyKey: commandId,
-        issuedAt,
-        expectedSequence,
-      })
-    case 'open-negotiation-requested':
-      return createCommandEnvelope({ commandId, idempotencyKey: commandId, issuedAt, expectedSequence, type: 'open-negotiation', payload: {} })
-    case 'make-offer-requested':
-      return createCommandEnvelope({ commandId, idempotencyKey: commandId, issuedAt, expectedSequence, type: 'make-offer', payload: { offerId: action.offerId, actorId: action.actorId, subject: action.subject, expiresOn: action.expiresOn } })
-    case 'respond-to-offer-requested':
-      return createCommandEnvelope({ commandId, idempotencyKey: commandId, issuedAt, expectedSequence, type: 'respond-to-offer', payload: { offerId: action.offerId } })
-    case 'propose-legislation-requested':
-      return createCommandEnvelope({
-        commandId,
-        idempotencyKey: commandId,
-        issuedAt,
-        expectedSequence,
-        type: 'propose-legislation',
-        payload: {
-          proposalId: action.proposalId,
-          title: action.title,
-          kind: action.kind,
-          institution: action.institution,
-          resources: action.resources,
-          implementationLagDays: action.implementationLagDays,
-        },
-      })
     case 'advance-requested':
       return createCommandEnvelope({
         commandId,
@@ -419,18 +287,6 @@ function toWorkerCommand(
         type: 'set-paused',
         payload: { paused: action.paused },
       })
-    case 'open-media-requested':
-      return createCommandEnvelope({ commandId, idempotencyKey: commandId, issuedAt, expectedSequence, type: 'open-media', payload: {} })
-    case 'publish-media-requested':
-      return createCommandEnvelope({ commandId, idempotencyKey: commandId, issuedAt, expectedSequence, type: 'publish-media', payload: { mediaId: action.mediaId, headline: action.headline, sourceLabel: action.sourceLabel } })
-    case 'campaign-action-requested':
-      return createCommandEnvelope({ commandId, idempotencyKey: commandId, issuedAt, expectedSequence, type: 'campaign-action', payload: { actionId: action.actionId, kind: action.kind, cost: action.cost, influence: action.influence } })
-    case 'record-poll-requested':
-      return createCommandEnvelope({ commandId, idempotencyKey: commandId, issuedAt, expectedSequence, type: 'publish-poll', payload: { pollId: action.pollId, subjectId: action.subjectId, share: action.share, marginOfError: action.marginOfError, sampleSize: action.sampleSize, sourceLabel: action.sourceLabel } })
-    case 'start-election-requested':
-      return createCommandEnvelope({ commandId, idempotencyKey: commandId, issuedAt, expectedSequence, type: 'start-election', payload: {} })
-    case 'resolve-election-requested':
-      return createCommandEnvelope({ commandId, idempotencyKey: commandId, issuedAt, expectedSequence, type: 'resolve-election', payload: {} })
   }
 }
 
