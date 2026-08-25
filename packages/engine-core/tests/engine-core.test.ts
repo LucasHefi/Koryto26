@@ -1,13 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyCommand,
+  applySyntheticCommand,
+  createCanonicalTimeline,
   createInitialState,
   createSnapshot,
   createScheduler,
+  createSyntheticFixture,
+  createSyntheticState,
   replayCommands,
+  replayCanonicalTimeline,
+  replaySyntheticCommands,
   toViewModel,
   validateInvariants,
   type EngineCommand,
+  type SyntheticCommand,
 } from '../src/index';
 
 const commands: readonly EngineCommand[] = [
@@ -425,6 +432,29 @@ describe('engine-core walking skeleton', () => {
     expect(trace.steps[1]!.errors).toEqual(['command is missing at replay index 1']);
   });
 
+  it('replays mixed accepted and rejected transport slots with worker-authoritative accounting', () => {
+    const initial = createCanonicalTimeline(0x26, '2025-01-01');
+    const trace = replayCanonicalTimeline(initial, [
+      { kind: 'synthetic', command: { type: 'synthetic-open-agenda' } },
+      { kind: 'synthetic', command: { type: 'synthetic-open-negotiation' } },
+      { kind: 'synthetic', command: { type: 'synthetic-open-agenda' } },
+      { kind: 'legacy', command: { type: 'advance', unit: 'day', amount: 1 } },
+    ]);
+
+    expect(trace.steps.map((step) => step.accepted)).toEqual([true, true, false, true]);
+    expect(trace.steps[2]?.snapshot).toBe(trace.steps[1]?.snapshot);
+    expect(trace.steps[2]?.snapshot.timeline.legacy).toBe(trace.steps[1]?.snapshot.timeline.legacy);
+    expect(trace.steps[2]?.snapshot.timeline.synthetic).toBe(trace.steps[1]?.snapshot.timeline.synthetic);
+    expect(trace.finalSnapshot.timeline.sequence).toBe(4);
+    expect(trace.finalSnapshot.timeline.legacy.date).toBe('2025-01-02');
+    expect(trace.finalSnapshot.timeline.synthetic.phase).toBe('negotiation');
+
+    const wrapped = new Proxy({ kind: 'synthetic', command: { type: 'synthetic-open-agenda' } }, {});
+    const rejectedWrapper = replayCanonicalTimeline(createCanonicalTimeline(0x26, '2025-01-01'), [wrapped]);
+    expect(rejectedWrapper.steps[0]?.accepted).toBe(false);
+    expect(rejectedWrapper.steps[0]?.command).toBe(null);
+  });
+
   it('does not clone hostile rejected commands or mutate the initial state', () => {
     const initial = createInitialState(18);
     let getterInvoked = 0;
@@ -464,5 +494,246 @@ describe('engine-core walking skeleton', () => {
     expect(trace.steps[3]!.snapshot).toBe(trace.initialSnapshot);
     expect(trace.finalState.treasury).toBe(5);
     expect(initial.treasury).toBe(0);
+  });
+
+  it('provides an immutable synthetic fixture with conserved party seats and explicit provenance', () => {
+    const fixture = createSyntheticFixture();
+
+    expect(fixture).toEqual({
+      provenance: 'synthetic-test',
+      republicId: 'republic-veloria',
+      governmentId: 'government-1',
+      totalSeats: 100,
+      parties: [
+        { id: 'party-aurora', name: 'Aurora', seats: 45 },
+        { id: 'party-birch', name: 'Birch', seats: 35 },
+        { id: 'party-cinder', name: 'Cinder', seats: 20 },
+      ],
+    });
+    expect(fixture.parties.reduce((sum, party) => sum + party.seats, 0)).toBe(fixture.totalSeats);
+    expect(Object.isFrozen(fixture)).toBe(true);
+    expect(Object.isFrozen(fixture.parties)).toBe(true);
+    expect(Object.isFrozen(fixture.parties[0])).toBe(true);
+  });
+
+  it('emits one finite synthetic engine event per accepted transition and none on rejection', () => {
+    const initial = createSyntheticState(0x26, '2025-01-01');
+    const accepted = applySyntheticCommand(initial, { type: 'synthetic-open-agenda' });
+    expect(accepted.accepted).toBe(true);
+    expect(accepted.events.length).toBe(1);
+    expect(accepted.events[0]).toEqual({
+      type: 'synthetic-phase-transition',
+      fromPhase: 'briefing',
+      toPhase: 'agenda',
+      date: '2025-01-01',
+    });
+    expect(Object.isFrozen(accepted.events)).toBe(true);
+    expect(Object.isFrozen(accepted.events[0])).toBe(true);
+
+    const rejected = applySyntheticCommand(accepted.state, { type: 'synthetic-open-agenda' });
+    expect(rejected.accepted).toBe(false);
+    expect(rejected.events).toEqual([]);
+    expect(Object.isFrozen(rejected.events)).toBe(true);
+    expect(rejected.state).toBe(accepted.state);
+  });
+
+  it('completes the synthetic loop with delayed implementation, uncertain poll, and a conserved player win', () => {
+    let state = createSyntheticState(0x26, '2025-01-01');
+    const commands: readonly SyntheticCommand[] = [
+      { type: 'synthetic-open-agenda' },
+      { type: 'synthetic-open-negotiation' },
+      { type: 'synthetic-make-offer', offerId: 'offer-1', actorId: 'party-birch', subject: 'budget support' },
+      { type: 'synthetic-respond-offer', outcome: 'accepted' },
+      { type: 'synthetic-propose-legislation', proposalId: 'law-1', title: 'Transparent budget' },
+      { type: 'synthetic-approve-legislation' },
+    ];
+    for (const command of commands) {
+      const result = applySyntheticCommand(state, command);
+      expect(result.accepted).toBe(true);
+      state = result.state;
+    }
+
+    const earlyImplementation = applySyntheticCommand(state, { type: 'synthetic-implement' });
+    expect(earlyImplementation.accepted).toBe(false);
+    expect(earlyImplementation.state).toBe(state);
+    expect(earlyImplementation.events).toEqual([]);
+
+    for (const command of [
+      { type: 'synthetic-advance-time', days: 7 },
+      { type: 'synthetic-implement' },
+      { type: 'synthetic-publish-media', mediaId: 'media-1', headline: 'Implementation begins' },
+      { type: 'synthetic-publish-poll', pollId: 'poll-1', subjectId: 'party-aurora', share: 51, marginOfError: 2 },
+      { type: 'synthetic-start-election' },
+      { type: 'synthetic-resolve-election', votes: [60, 25, 15] },
+    ] satisfies readonly SyntheticCommand[]) {
+      const result = applySyntheticCommand(state, command);
+      expect(result.accepted).toBe(true);
+      state = result.state;
+    }
+
+    expect(state.phase).toBe('complete');
+    expect(state.date).toBe('2025-01-08');
+    expect(state.implementation).toBe('complete');
+    expect(state.polls[0]?.uncertainty).toBe('uncertain');
+    expect(state.polls[0]?.provenance).toBe('simulated');
+    expect(state.election).toEqual({
+      votes: [60, 25, 15],
+      seats: [60, 25, 15],
+      winner: 'player',
+      reason: 'player plurality',
+    });
+    expect(state.election?.votes.reduce((sum, vote) => sum + vote, 0)).toBe(100);
+  });
+
+  it('preserves every negotiation outcome and explicit rejection identity', () => {
+    for (const outcome of ['accepted', 'rejected', 'countered', 'deferred'] as const) {
+      let state = createSyntheticState(7);
+      for (const command of [
+        { type: 'synthetic-open-agenda' },
+        { type: 'synthetic-open-negotiation' },
+        { type: 'synthetic-make-offer', offerId: 'offer-1', actorId: 'party-birch', subject: 'support' },
+        { type: 'synthetic-respond-offer', outcome, ...(outcome === 'accepted' ? {} : { reason: `${outcome} reason` }) },
+      ] satisfies readonly SyntheticCommand[]) {
+        const result = applySyntheticCommand(state, command);
+        expect(result.accepted).toBe(true);
+        state = result.state;
+      }
+      expect(state.negotiation.status).toBe(outcome);
+      if (outcome === 'countered' || outcome === 'deferred') {
+        expect(state.phase).toBe('negotiation');
+      } else {
+        expect(state.phase).toBe('legislation');
+      }
+
+      const beforeUnknown = state;
+      const unknown = applySyntheticCommand(state, { type: 'synthetic-unknown' } as never);
+      expect(unknown.accepted).toBe(false);
+      expect(unknown.state).toBe(beforeUnknown);
+      expect(unknown.events).toEqual([]);
+    }
+  });
+
+  it('conserves election votes and exposes both win and defeat reasons', () => {
+    const finish = (votes: readonly [number, number, number]) => {
+      let state = createSyntheticState(3);
+      const setup: readonly SyntheticCommand[] = [
+        { type: 'synthetic-open-agenda' },
+        { type: 'synthetic-open-negotiation' },
+        { type: 'synthetic-make-offer', offerId: 'offer-1', actorId: 'party-birch', subject: 'support' },
+        { type: 'synthetic-respond-offer', outcome: 'accepted' },
+        { type: 'synthetic-propose-legislation', proposalId: 'law-1', title: 'A law' },
+        { type: 'synthetic-approve-legislation' },
+        { type: 'synthetic-advance-time', days: 7 },
+        { type: 'synthetic-implement' },
+        { type: 'synthetic-publish-media', mediaId: 'media-1', headline: 'A headline' },
+        { type: 'synthetic-start-election' },
+        { type: 'synthetic-resolve-election', votes },
+      ];
+      for (const command of setup) {
+        const result = applySyntheticCommand(state, command);
+        expect(result.accepted).toBe(true);
+        state = result.state;
+      }
+      return state.election!;
+    };
+
+    const playerWin = finish([60, 20, 20]);
+    expect(playerWin.winner).toBe('player');
+    expect(playerWin.reason).toBe('player plurality');
+    const defeat = finish([20, 45, 35]);
+    expect(defeat.winner).toBe('defeat');
+    expect(defeat.reason).toBe('another party received the plurality');
+    const invalid = applySyntheticCommand(createSyntheticState(4), { type: 'synthetic-resolve-election', votes: [50, 50, 1] });
+    expect(invalid.accepted).toBe(false);
+  });
+
+  it('replays every synthetic command slot deterministically, including hostile rejections', () => {
+    const initial = createSyntheticState(0x26, '2025-01-01');
+    const accessorCommand = {} as Record<string, unknown>;
+    let getterInvoked = 0;
+    Object.defineProperty(accessorCommand, 'type', {
+      enumerable: true,
+      get() {
+        getterInvoked += 1;
+        return 'synthetic-open-agenda';
+      },
+    });
+    const cyclicCommand: Record<string, unknown> = { type: 'synthetic-open-agenda' };
+    cyclicCommand.self = cyclicCommand;
+    const log: readonly unknown[] = [
+      accessorCommand,
+      cyclicCommand,
+      new Map([['type', 'synthetic-open-agenda']]),
+      undefined,
+      { type: 'synthetic-open-agenda' },
+    ];
+
+    const first = replaySyntheticCommands(initial, log);
+    const second = replaySyntheticCommands(createSyntheticState(0x26, '2025-01-01'), [...log]);
+    expect(getterInvoked).toBe(0);
+    expect(first.steps.length).toBe(log.length);
+    expect(first.steps.map((step) => step.accepted)).toEqual([false, false, false, false, true]);
+    expect(first.steps[0]?.command).toBe(null);
+    expect(first.steps[3]?.command).toBe(undefined);
+    expect(first.steps[0]?.snapshot).toBe(first.initialSnapshot);
+    expect(first.steps[3]?.snapshot).toBe(first.initialSnapshot);
+    expect(first.steps[4]?.snapshot === first.initialSnapshot).toBe(false);
+    expect(first.finalSnapshot.hash).toBe(second.finalSnapshot.hash);
+    expect(first.steps.map((step) => step.events)).toEqual(second.steps.map((step) => step.events));
+    expect(JSON.stringify(first)).toBe(JSON.stringify(second));
+    expect(Object.isFrozen(first)).toBe(true);
+    expect(Object.isFrozen(first.steps)).toBe(true);
+  });
+
+  it('fails closed for hostile synthetic commands without invoking getters or mutating state', () => {
+    const state = createSyntheticState(9);
+    const before = JSON.stringify(state);
+    const hostile = new Proxy({ type: 'synthetic-open-agenda' }, {
+      get() { throw new Error('synthetic get trap'); },
+    });
+    const accessor = Object.defineProperty({ type: 'synthetic-open-agenda' }, 'type', {
+      enumerable: true,
+      get() { throw new Error('synthetic accessor'); },
+    });
+    const inherited = Object.assign(Object.create({ type: 'synthetic-open-agenda' }), {});
+    const sparseVotes = [50, , 50] as unknown as [number, number, number];
+    const inputs: readonly unknown[] = [hostile, accessor, inherited, { type: 'synthetic-open-agenda', extra: true }, { type: 'synthetic-resolve-election', votes: sparseVotes }];
+
+    for (const input of inputs) {
+      let result: ReturnType<typeof applySyntheticCommand> | undefined;
+      let threw = false;
+      try {
+        result = applySyntheticCommand(state, input as never);
+      } catch {
+        threw = true;
+      }
+      expect(threw).toBe(false);
+      expect(result?.accepted).toBe(false);
+      expect(result?.state).toBe(state);
+      expect(result?.events).toEqual([]);
+    }
+    expect(JSON.stringify(state)).toBe(before);
+  });
+
+  it('detaches mutable replay input and rejects nested custom-prototype state trees', () => {
+    const clone = <T>(value: T): T => (globalThis as any).structuredClone(value);
+    const initial = clone(createSyntheticState(12)) as any;
+    const trace = replaySyntheticCommands(initial, [{ type: 'synthetic-open-agenda' }]);
+    expect(Object.isFrozen(initial)).toBe(false);
+    expect(Object.isFrozen(initial.fixture)).toBe(false);
+    expect(trace.initialSnapshot.state === initial).toBe(false);
+    expect(Object.isFrozen(trace.initialSnapshot.state)).toBe(true);
+    expect(Object.isFrozen(trace.finalState)).toBe(true);
+
+    const nestedObject = clone(createSyntheticState(12)) as any;
+    nestedObject.negotiation = Object.assign(Object.create({ inherited: true }), nestedObject.negotiation);
+    let nestedObjectRejected = false;
+    try { replaySyntheticCommands(nestedObject, []); } catch (error) { nestedObjectRejected = String(error).includes('Cannot snapshot invalid synthetic state'); }
+    expect(nestedObjectRejected).toBe(true);
+    const nestedArray = clone(createSyntheticState(12)) as any;
+    Object.setPrototypeOf(nestedArray.media, Object.create(Array.prototype));
+    let nestedArrayRejected = false;
+    try { replaySyntheticCommands(nestedArray, []); } catch (error) { nestedArrayRejected = String(error).includes('Cannot snapshot invalid synthetic state'); }
+    expect(nestedArrayRejected).toBe(true);
   });
 });

@@ -2,6 +2,7 @@ import {
   WorkerBridgeClient,
   WorkerBridgeProtocolError,
   type SnapshotResponse,
+  type EngineCommand,
 } from '../../worker-bridge/src/index.ts'
 import {
   createCommandEnvelope,
@@ -16,7 +17,8 @@ import type {
   ApplicationViewModel,
   EngineWorkerTransport,
 } from './ports.ts'
-import { parseProjectionSnapshot } from './projection.ts'
+import { parseProjectionSnapshot, type ProjectionSnapshot } from './projection.ts'
+import { isTrustedAction } from './trusted-action.ts'
 
 const DEFAULT_ISSUED_AT = '2026-08-13T00:00:00.000Z'
 
@@ -44,28 +46,35 @@ export function createApplicationIntegration(
         message: error.message,
         ...(error.requestId === undefined ? {} : { requestId: error.requestId }),
       }
-      setError(applicationError)
+       setError(applicationError, error.sequence)
     },
   })
 
-  const dispatchAction = async (action: AppAction): Promise<ApplicationDispatchResult> => {
+  const dispatchAction = async (action: unknown): Promise<ApplicationDispatchResult> => {
     if (closed) {
       const error: ApplicationError = { code: 'APPLICATION_CLOSED', message: 'Application integration is closed.' }
       setError(error)
-      return { ok: false, error, state: errorState(error) }
+       return { ok: false, error, state: errorState(error, state) }
     }
 
     const validatedAction = validateAction(action)
     if ('code' in validatedAction) {
       setError(validatedAction)
-      return { ok: false, error: validatedAction, state: errorState(validatedAction) }
+       return { ok: false, error: validatedAction, state: errorState(validatedAction, state) }
     }
 
     commandNumber += 1
     const commandId = `app-command-${commandNumber}`
     const issuedAt = options.issuedAt ?? DEFAULT_ISSUED_AT
     const expectedSequence = commandNumber - 1
-    const command = toWorkerCommand(validatedAction, commandId, issuedAt, expectedSequence)
+    let command: EngineCommand
+    try {
+      command = toWorkerCommand(validatedAction, commandId, issuedAt, expectedSequence)
+    } catch {
+      const error: ApplicationError = { code: 'INVALID_COMMAND', message: 'Unsupported application action.', commandId }
+      setError(error)
+      return { ok: false, error, state: errorState(error, state) }
+    }
     const previous = state.status === 'ready' ? state.viewModel : undefined
     setState({
       status: 'dispatching',
@@ -86,8 +95,9 @@ export function createApplicationIntegration(
         ...(cause instanceof Error && 'requestId' in cause && typeof cause.requestId === 'string' ? { requestId: cause.requestId } : {}),
         commandId,
       }
-      setError(error)
-      return { ok: false, error, state: errorState(error) }
+       const authoritative = cause instanceof WorkerBridgeProtocolError ? cause.sequence : undefined
+       setError(error, authoritative)
+       return { ok: false, error, state: errorState(error, state, authoritative) }
     }
   }
 
@@ -112,8 +122,8 @@ export function createApplicationIntegration(
     for (const listener of listeners) listener(state)
   }
 
-  function setError(error: ApplicationError): void {
-    setState(errorState(error))
+  function setError(error: ApplicationError, authoritativeSequence?: number): void {
+    setState(errorState(error, state, authoritativeSequence))
   }
 }
 
@@ -122,13 +132,26 @@ class ApplicationBoundaryError extends Error {
 }
 
 function readyResult(response: AppViewResponse) {
-  const viewModel = parseApplicationViewModel(response.viewModel)
-  if (response.projection === undefined) throw new ApplicationBoundaryError('Worker response is missing projection metadata.')
-  const parsedProjection = parseProjectionSnapshot(response.projection)
-  if (!parsedProjection.ok) throw new ApplicationBoundaryError(parsedProjection.error)
-  const projection = parsedProjection.value
-  if (projection.sequence !== response.sequence || projection.stateHash !== response.stateHash) {
-    throw new ApplicationBoundaryError('Worker response projection does not match its envelope.')
+  let viewModel: ApplicationViewModel
+  try {
+    viewModel = parseApplicationViewModel(response.viewModel)
+  } catch (error) {
+    viewModel = parseLegacyWorkerViewModel(response.viewModel, error)
+  }
+  let projection: ProjectionSnapshot | undefined
+  if (response.projection === undefined) {
+    throw new ApplicationBoundaryError('Worker response is missing authoritative projection metadata.')
+  }
+  {
+    const parsedProjection = parseProjectionSnapshot(response.projection)
+    if (!parsedProjection.ok) throw new ApplicationBoundaryError(parsedProjection.error)
+    projection = parsedProjection.value
+    if (projection.sequence !== response.sequence || projection.stateHash !== response.stateHash) {
+      throw new ApplicationBoundaryError('Worker response projection does not match its envelope.')
+    }
+    if (viewModel.date !== projection.date || viewModel.dayIndex !== projection.dayIndex) {
+      throw new ApplicationBoundaryError('Worker response view model date does not match its projection.')
+    }
   }
   const state: Extract<ApplicationState, { readonly status: 'ready' }> = {
     status: 'ready',
@@ -144,6 +167,20 @@ function readyResult(response: AppViewResponse) {
     projection,
     state,
   }
+}
+
+function parseLegacyWorkerViewModel(input: unknown, original: unknown): ApplicationViewModel {
+  if (!isPlainRecord(input)) throw original
+  const keys = Reflect.ownKeys(input)
+  const legacyKeys = ['date', 'phase', 'treasury', 'deficit', 'parties', 'decision', 'timeline']
+  if (keys.length !== legacyKeys.length || keys.some((key) => typeof key !== 'string' || !legacyKeys.includes(key))) throw original
+  const date = readData(input, 'date')
+  const phase = readData(input, 'phase')
+  const treasury = readData(input, 'treasury')
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || typeof phase !== 'string' || typeof treasury !== 'number' || !Number.isFinite(treasury)) throw original
+  const parsed = new Date(`${date}T00:00:00.000Z`)
+  if (parsed.toISOString().slice(0, 10) !== date) throw original
+  return Object.freeze({ date, dayIndex: 0, month: parsed.getUTCMonth() + 1, year: parsed.getUTCFullYear(), paused: false, treasury })
 }
 
 const APPLICATION_VIEW_MODEL_KEYS = [
@@ -206,51 +243,14 @@ function parseApplicationViewModel(input: unknown): ApplicationViewModel {
   }
 }
 
-function errorState(error: ApplicationError): Extract<ApplicationState, { readonly status: 'error' }> {
-  return { status: 'error', error, sequence: 0 }
+function errorState(error: ApplicationError, previous: ApplicationState = { status: 'idle' }, authoritativeSequence?: number): Extract<ApplicationState, { readonly status: 'error' }> {
+  const authoritative = authoritativeSequence ?? (previous.status === 'ready' || previous.status === 'error' ? previous.sequence : previous.status === 'dispatching' ? Math.max(0, previous.sequence - 1) : 0)
+  const lastViewModel = previous.status === 'ready' ? previous.viewModel : previous.status === 'error' ? previous.lastViewModel : previous.status === 'dispatching' ? previous.previousViewModel : undefined
+  return { status: 'error', error, sequence: authoritative, ...(lastViewModel === undefined ? {} : { lastViewModel }) }
 }
 
-function validateAction(action: AppAction): AppAction | ApplicationError {
-  if (action === null || typeof action !== 'object' || Array.isArray(action)) return { code: 'INVALID_COMMAND', message: 'Unsupported application action.' }
-  const record = action as unknown as Record<string, unknown>
-  try {
-    const prototype = Object.getPrototypeOf(record)
-    if (prototype !== Object.prototype && prototype !== null) return { code: 'INVALID_COMMAND', message: 'Unsupported application action shape.' }
-    Object.prototype.toString.call(record)
-    const keys = Reflect.ownKeys(record)
-    const own = (key: string): unknown => {
-      const descriptor = Object.getOwnPropertyDescriptor(record, key)
-      return descriptor !== undefined && 'value' in descriptor ? descriptor.value : undefined
-    }
-    const type = own('type')
-    if (type !== 'advance-requested' && type !== 'treasury-adjustment-requested' && type !== 'pause-requested') return { code: 'INVALID_COMMAND', message: 'Unsupported application action.' }
-    const allowed = type === 'advance-requested' ? ['type', 'unit', 'amount'] : type === 'treasury-adjustment-requested' ? ['type', 'delta'] : ['type', 'paused']
-    if (keys.length !== allowed.length || keys.some((key) => typeof key !== 'string' || !allowed.includes(key))) return { code: 'INVALID_COMMAND', message: 'Unsupported application action shape.' }
-    if (allowed.some((key) => { const descriptor = Object.getOwnPropertyDescriptor(record, key); return descriptor === undefined || !('value' in descriptor) })) return { code: 'INVALID_COMMAND', message: 'Application action fields must be own data properties.' }
-    if (type === 'advance-requested') {
-      const unit = own('unit')
-      const amount = own('amount')
-      if (unit !== 'day' && unit !== 'month') return { code: 'INVALID_COMMAND', message: 'Advance unit must be day or month.' }
-      if (!Number.isSafeInteger(amount) || (amount as number) <= 0) {
-        return { code: 'INVALID_COMMAND', message: 'Advance amount must be a positive safe integer.' }
-      }
-      return Object.freeze({ type: type as 'advance-requested', unit, amount: amount as number })
-    }
-    if (type === 'treasury-adjustment-requested') {
-      const delta = own('delta')
-      if (!Number.isSafeInteger(delta)) {
-        return { code: 'INVALID_COMMAND', message: 'Treasury delta must be a safe integer.' }
-      }
-      return Object.freeze({ type: type as 'treasury-adjustment-requested', delta: delta as number })
-    }
-    const paused = own('paused')
-    if (typeof paused !== 'boolean') {
-      return { code: 'INVALID_COMMAND', message: 'Paused must be boolean.' }
-    }
-    return Object.freeze({ type: type as 'pause-requested', paused })
-  } catch {
-    return { code: 'INVALID_COMMAND', message: 'Unsupported application action shape.' }
-  }
+function validateAction(action: unknown): AppAction | ApplicationError {
+  return isTrustedAction(action) ? action : { code: 'INVALID_COMMAND', message: 'Only trusted actions created by createTrustedAction may be dispatched.' }
 }
 
 function toWorkerCommand(
@@ -258,7 +258,12 @@ function toWorkerCommand(
   commandId: string,
   issuedAt: string,
   expectedSequence: number,
-) {
+): EngineCommand {
+  if (action.type.startsWith('synthetic-')) {
+    const synthetic = action as unknown as Record<string, unknown>
+    const payload = Object.fromEntries(Object.keys(synthetic).filter((key) => key !== 'type').map((key) => [key, synthetic[key]]))
+    return createCommandEnvelope({ commandId, idempotencyKey: commandId, issuedAt, expectedSequence, type: action.type, payload })
+  }
   switch (action.type) {
     case 'advance-requested':
       return createCommandEnvelope({
@@ -288,6 +293,7 @@ function toWorkerCommand(
         payload: { paused: action.paused },
       })
   }
+  throw new Error('Unsupported application action.')
 }
 
 export type { EngineWorkerTransport }

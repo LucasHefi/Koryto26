@@ -103,6 +103,19 @@ export interface EngineSnapshot {
   readonly hash: string;
 }
 
+/** The single worker-owned timeline shared by legacy and synthetic commands. */
+export interface CanonicalTimeline {
+  readonly legacy: CanonicalState;
+  readonly synthetic: SyntheticState;
+  readonly sequence: number;
+}
+
+export interface CanonicalTimelineSnapshot {
+  readonly timeline: CanonicalTimeline;
+  readonly hashInput: string;
+  readonly hash: string;
+}
+
 export interface EngineReplayStep {
   readonly command: unknown;
   readonly accepted: boolean;
@@ -342,6 +355,112 @@ export function createSnapshot(state: CanonicalState): EngineSnapshot {
     hashInput,
     hash: `fnv1a64:${hash64(hashInput)}`,
   };
+}
+
+export function createCanonicalTimeline(seed: number, date: string): CanonicalTimeline {
+  return deepFreeze({ legacy: createInitialState(seed, date), synthetic: createSyntheticState(seed, date), sequence: 0 });
+}
+
+function synchronizeTimeline(timeline: CanonicalTimeline, legacy: CanonicalState, synthetic: SyntheticState, sequence: number): CanonicalTimeline {
+  const date = legacy.date;
+  const nextSynthetic = synthetic.date === date ? synthetic : { ...synthetic, date };
+  return deepFreeze({ legacy, synthetic: nextSynthetic, sequence });
+}
+
+export function applyCanonicalLegacyCommand(timeline: CanonicalTimeline, command: EngineCommand, sequence: number): CommandApplication & { readonly timeline: CanonicalTimeline } {
+  const result = applyCommand(timeline.legacy, command);
+  return result.accepted
+    ? { ...result, timeline: synchronizeTimeline(timeline, result.state, timeline.synthetic, sequence) }
+    : { ...result, timeline };
+}
+
+export function applyCanonicalSyntheticCommand(timeline: CanonicalTimeline, command: SyntheticCommand, sequence: number): SyntheticCommandApplication & { readonly timeline: CanonicalTimeline } {
+  const result = applySyntheticCommand(timeline.synthetic, command);
+  if (!result.accepted) return { ...result, timeline };
+  const legacy = timeline.legacy.date === result.state.date
+    ? timeline.legacy
+    : { ...timeline.legacy, date: result.state.date, dayIndex: timeline.legacy.dayIndex + daysBetween(timeline.legacy.date, result.state.date) };
+  return { ...result, timeline: synchronizeTimeline(timeline, legacy, result.state, sequence) };
+}
+
+export function createCanonicalTimelineSnapshot(timeline: CanonicalTimeline): CanonicalTimelineSnapshot {
+  const safe = deepFreeze(timeline);
+  const hashInput = JSON.stringify({ legacy: safe.legacy, synthetic: safe.synthetic, sequence: safe.sequence });
+  return deepFreeze({ timeline: safe, hashInput, hash: `fnv1a64:${hash64(hashInput)}` });
+}
+
+/** Consume an ordered transport slot without changing either domain state. */
+export function consumeCanonicalTimelineSlot(timeline: CanonicalTimeline, sequence: number): CanonicalTimeline {
+  if (!Number.isSafeInteger(sequence) || sequence <= timeline.sequence) throw new Error('Canonical transport sequence must advance');
+  return deepFreeze({ ...timeline, sequence });
+}
+
+export type CanonicalReplayCommand =
+  | { readonly kind: 'legacy'; readonly command: unknown }
+  | { readonly kind: 'synthetic'; readonly command: unknown };
+export interface CanonicalReplayStep {
+  readonly command: CanonicalReplayCommand | null;
+  readonly accepted: boolean;
+  readonly snapshot: CanonicalTimelineSnapshot;
+  readonly events: readonly (EngineEvent | SyntheticEvent)[];
+  readonly errors: readonly string[];
+}
+export interface CanonicalReplayResult {
+  readonly initialSnapshot: CanonicalTimelineSnapshot;
+  readonly steps: readonly CanonicalReplayStep[];
+  readonly finalSnapshot: CanonicalTimelineSnapshot;
+  readonly finalTimeline: CanonicalTimeline;
+}
+
+/** Replays both command dialects against the same canonical timeline. */
+export function replayCanonicalTimeline(initial: CanonicalTimeline, commands: readonly unknown[]): CanonicalReplayResult {
+  const initialLegacy = createSnapshot(initial.legacy);
+  const initialSynthetic = createSyntheticSnapshot(initial.synthetic);
+  let timeline = deepFreeze({ legacy: initialLegacy.state, synthetic: initialSynthetic.state, sequence: initial.sequence });
+  const initialSnapshot = createCanonicalTimelineSnapshot(timeline);
+  let previous = initialSnapshot;
+  const steps: CanonicalReplayStep[] = [];
+  for (const input of commands) {
+    const entry = normalizeCanonicalReplayCommand(input);
+    if (entry === undefined) {
+      steps.push(deepFreeze({ command: null, accepted: false, snapshot: previous, events: EMPTY_EVENTS, errors: Object.freeze(['replay command must identify a legacy or synthetic command']) }));
+      continue;
+    }
+    const result = entry.kind === 'legacy'
+      ? applyCanonicalLegacyCommand(timeline, entry.command as EngineCommand, timeline.sequence + 1)
+      : applyCanonicalSyntheticCommand(timeline, entry.command as SyntheticCommand, timeline.sequence + 1);
+    if (result.accepted) {
+      timeline = result.timeline;
+      previous = createCanonicalTimelineSnapshot(timeline);
+    } else {
+      // Rejected commands consume transport identity, but retain the prior
+      // domain snapshot and nested state identities for replay consumers.
+      timeline = consumeCanonicalTimelineSlot(timeline, timeline.sequence + 1);
+    }
+    steps.push(deepFreeze({ command: cloneReplayCommand(entry) as CanonicalReplayCommand, accepted: result.accepted, snapshot: previous, events: deepFreeze([...result.events]), errors: deepFreeze([...result.errors]) }));
+  }
+  const finalSnapshot = timeline.sequence === previous.timeline.sequence ? previous : createCanonicalTimelineSnapshot(timeline);
+  return deepFreeze({ initialSnapshot, steps: Object.freeze(steps), finalSnapshot, finalTimeline: finalSnapshot.timeline });
+}
+
+export const replayCanonicalCommands = replayCanonicalTimeline;
+
+function normalizeCanonicalReplayCommand(input: unknown): CanonicalReplayCommand | undefined {
+  try {
+    if (!isRecord(input) || Array.isArray(input)) return undefined;
+    const prototype = Object.getPrototypeOf(input);
+    if (prototype !== Object.prototype && prototype !== null) return undefined;
+    const keys = Reflect.ownKeys(input);
+    if (keys.length !== 2 || keys.some((key) => key !== 'kind' && key !== 'command')) return undefined;
+    const kind = Object.getOwnPropertyDescriptor(input, 'kind');
+    const command = Object.getOwnPropertyDescriptor(input, 'command');
+    if (kind === undefined || !('value' in kind) || command === undefined || !('value' in command) || (kind.value !== 'legacy' && kind.value !== 'synthetic')) return undefined;
+    // Walk descriptors before cloning so nested accessors/cycles are rejected
+    // without invoking them. The clone then rejects transparent proxies.
+    assertDataTree(input);
+    try { (globalThis as unknown as { structuredClone(value: unknown): unknown }).structuredClone(input); } catch { return undefined; }
+    return { kind: kind.value, command: command.value } as CanonicalReplayCommand;
+  } catch { return undefined; }
 }
 
 export function replayCommands(
@@ -691,4 +810,274 @@ function hash64(input: string): string {
     hash = (hash * FNV_PRIME) & UINT64_MASK;
   }
   return hash.toString(16).padStart(16, '0');
+}
+
+/** A deliberately fictional, deterministic scenario used by the executable synthetic loop. */
+export interface SyntheticFixture {
+  readonly provenance: 'synthetic-test';
+  readonly republicId: 'republic-veloria';
+  readonly governmentId: 'government-1';
+  readonly totalSeats: 100;
+  readonly parties: readonly [
+    { readonly id: 'party-aurora'; readonly name: 'Aurora'; readonly seats: 45 },
+    { readonly id: 'party-birch'; readonly name: 'Birch'; readonly seats: 35 },
+    { readonly id: 'party-cinder'; readonly name: 'Cinder'; readonly seats: 20 },
+  ];
+}
+
+export type SyntheticPhase = 'briefing' | 'agenda' | 'negotiation' | 'legislation' | 'implementation' | 'media' | 'election' | 'complete';
+export type SyntheticNegotiationOutcome = 'accepted' | 'rejected' | 'countered' | 'deferred';
+export type SyntheticCommand =
+  | { readonly type: 'synthetic-open-agenda' }
+  | { readonly type: 'synthetic-open-negotiation' }
+  | { readonly type: 'synthetic-make-offer'; readonly offerId: string; readonly actorId: string; readonly subject: string }
+  | { readonly type: 'synthetic-respond-offer'; readonly outcome: SyntheticNegotiationOutcome; readonly reason?: string }
+  | { readonly type: 'synthetic-propose-legislation'; readonly proposalId: string; readonly title: string }
+  | { readonly type: 'synthetic-approve-legislation' }
+  | { readonly type: 'synthetic-advance-time'; readonly days: number }
+  | { readonly type: 'synthetic-implement' }
+  | { readonly type: 'synthetic-publish-media'; readonly mediaId: string; readonly headline: string }
+  | { readonly type: 'synthetic-publish-poll'; readonly pollId: string; readonly subjectId: string; readonly share: number; readonly marginOfError: number }
+  | { readonly type: 'synthetic-start-election' }
+  | { readonly type: 'synthetic-resolve-election'; readonly votes: readonly [number, number, number] };
+
+export interface SyntheticState {
+  readonly schemaVersion: 1;
+  readonly seed: number;
+  readonly date: DateString;
+  readonly phase: SyntheticPhase;
+  readonly sequence: number;
+  readonly fixture: SyntheticFixture;
+  readonly negotiation: { readonly status: 'idle' | 'open' | 'offered' | SyntheticNegotiationOutcome; readonly offerId?: string; readonly outcomeReason?: string };
+  readonly legislation: { readonly status: 'idle' | 'proposed' | 'approved'; readonly proposalId?: string; readonly title?: string; readonly approvedOn?: DateString; readonly effectiveOn?: DateString };
+  readonly implementation: 'pending' | 'complete';
+  readonly media: readonly { readonly id: string; readonly headline: string; readonly publishedOn: DateString; readonly provenance: 'simulated' }[];
+  readonly polls: readonly { readonly id: string; readonly subjectId: string; readonly share: number; readonly marginOfError: number; readonly publishedOn: DateString; readonly uncertainty: 'uncertain'; readonly provenance: 'simulated' }[];
+  readonly election?: { readonly votes: readonly [number, number, number]; readonly seats: readonly [number, number, number]; readonly winner: 'player' | 'defeat'; readonly reason: string };
+}
+
+export interface SyntheticSnapshot { readonly state: SyntheticState; readonly hashInput: string; readonly hash: string; }
+export type SyntheticEvent =
+  | Readonly<{ type: 'synthetic-phase-transition'; fromPhase: SyntheticPhase; toPhase: SyntheticPhase; date: DateString }>
+  | Readonly<{ type: 'synthetic-command'; commandType: SyntheticCommand['type']; date: DateString }>;
+export interface SyntheticCommandApplication { readonly accepted: boolean; readonly state: SyntheticState; readonly errors: readonly string[]; readonly events: readonly SyntheticEvent[]; }
+export interface SyntheticReplayStep { readonly command: unknown; readonly accepted: boolean; readonly snapshot: SyntheticSnapshot; readonly hashInput: string; readonly hash: string; readonly events: readonly SyntheticEvent[]; readonly errors: readonly string[]; }
+export interface SyntheticReplayResult { readonly initialSnapshot: SyntheticSnapshot; readonly steps: readonly SyntheticReplayStep[]; readonly finalSnapshot: SyntheticSnapshot; readonly finalState: SyntheticState; }
+
+export const SYNTHETIC_FIXTURE: SyntheticFixture = Object.freeze({
+  provenance: 'synthetic-test', republicId: 'republic-veloria', governmentId: 'government-1', totalSeats: 100,
+  parties: Object.freeze([
+    Object.freeze({ id: 'party-aurora', name: 'Aurora', seats: 45 }),
+    Object.freeze({ id: 'party-birch', name: 'Birch', seats: 35 }),
+    Object.freeze({ id: 'party-cinder', name: 'Cinder', seats: 20 }),
+  ]) as SyntheticFixture['parties'],
+});
+
+export function createSyntheticFixture(): SyntheticFixture { return SYNTHETIC_FIXTURE; }
+
+export function createSyntheticState(seed: number, date: string = '2025-01-01'): SyntheticState {
+  if (!Number.isSafeInteger(seed) || seed < 0 || !isIsoDate(date)) throw new Error('Invalid synthetic seed or date');
+  return deepFreeze({ schemaVersion: 1, seed, date: date as DateString, phase: 'briefing', sequence: 0, fixture: SYNTHETIC_FIXTURE, negotiation: { status: 'idle' }, legislation: { status: 'idle' }, implementation: 'pending', media: [], polls: [] });
+}
+
+export function createSyntheticSnapshot(state: SyntheticState): SyntheticSnapshot {
+  const safe = normalizeSyntheticState(state);
+  const hashInput = JSON.stringify(safe);
+  return deepFreeze({ state: safe, hashInput, hash: `fnv1a64:${hash64(hashInput)}` });
+}
+
+function normalizeSyntheticState(input: SyntheticState): SyntheticState {
+  try {
+    if (!isRecord(input)) throw new Error('state must be an object');
+    const prototype = Object.getPrototypeOf(input);
+    if (prototype !== Object.prototype && prototype !== null) throw new Error('state must be a plain object');
+    assertDataTree(input);
+    const keys = Reflect.ownKeys(input);
+    if (keys.some((key) => typeof key !== 'string') || keys.length < 11 || keys.some((key) => !['schemaVersion', 'seed', 'date', 'phase', 'sequence', 'fixture', 'negotiation', 'legislation', 'implementation', 'media', 'polls', 'election'].includes(key as string))) throw new Error('state shape is not exact');
+    const copy = (globalThis as unknown as { structuredClone(value: unknown): unknown }).structuredClone(input) as SyntheticState;
+    if (copy.schemaVersion !== 1 || !Number.isSafeInteger(copy.seed) || copy.seed < 0 || !isIsoDate(copy.date) || !Number.isSafeInteger(copy.sequence) || copy.sequence < 0 || !['briefing', 'agenda', 'negotiation', 'legislation', 'implementation', 'media', 'election', 'complete'].includes(copy.phase) || !['pending', 'complete'].includes(copy.implementation)) throw new Error('invalid state scalar');
+    if (JSON.stringify(copy.fixture) !== JSON.stringify(SYNTHETIC_FIXTURE)) throw new Error('invalid synthetic fixture');
+     if (!isRecord(copy.negotiation) || !exactShape(copy.negotiation, negotiationKeys(copy.negotiation.status)) || !['idle', 'open', 'offered', 'accepted', 'rejected', 'countered', 'deferred'].includes(copy.negotiation.status)) throw new Error('invalid negotiation state');
+     if (copy.negotiation.status === 'offered' && (!textField(copy.negotiation.offerId))) throw new Error('invalid negotiation offer');
+     if (['rejected', 'countered', 'deferred'].includes(copy.negotiation.status) && !textField(copy.negotiation.outcomeReason)) throw new Error('invalid negotiation reason');
+     if (!isRecord(copy.legislation) || !exactShape(copy.legislation, legislationKeys(copy.legislation.status)) || !['idle', 'proposed', 'approved'].includes(copy.legislation.status)) throw new Error('invalid legislation state');
+     if (copy.legislation.status === 'proposed' && (!textField(copy.legislation.proposalId) || !textField(copy.legislation.title))) throw new Error('invalid legislation proposal');
+     if (copy.legislation.status === 'approved' && (!isIsoDate(copy.legislation.approvedOn) || !isIsoDate(copy.legislation.effectiveOn))) throw new Error('invalid legislation dates');
+     const media = copy.media as readonly Record<string, unknown>[];
+     const polls = copy.polls as readonly Record<string, unknown>[];
+     if (!Array.isArray(media) || !Array.isArray(polls) || media.some((item) => !isRecord(item) || !exactShape(item, ['id', 'headline', 'publishedOn', 'provenance']) || !textField(item.id) || !textField(item.headline) || item.publishedOn !== copy.date || item.provenance !== 'simulated') || polls.some((item) => !isRecord(item) || !exactShape(item, ['id', 'subjectId', 'share', 'marginOfError', 'publishedOn', 'uncertainty', 'provenance']) || !textField(item.id) || !textField(item.subjectId) || !Number.isFinite(item.share as number) || (item.share as number) < 0 || (item.share as number) > 100 || !Number.isFinite(item.marginOfError as number) || (item.marginOfError as number) < 0 || item.publishedOn !== copy.date || item.uncertainty !== 'uncertain' || item.provenance !== 'simulated')) throw new Error('invalid media or poll state');
+     const election = copy.election;
+     if (election !== undefined && (!isRecord(election) || !exactShape(election, ['votes', 'seats', 'winner', 'reason']) || !Array.isArray(election.votes) || !Array.isArray(election.seats) || election.votes.length !== 3 || election.seats.length !== 3 || election.votes.some((vote) => !Number.isSafeInteger(vote) || vote < 0) || election.votes.reduce((a, b) => a + b, 0) !== 100 || election.seats.some((seat, index) => seat !== election.votes[index]) || typeof election.reason !== 'string' || !['player', 'defeat'].includes(election.winner) || election.winner !== (election.votes[0] > election.votes[1] && election.votes[0] > election.votes[2] ? 'player' : 'defeat') || election.reason !== (election.winner === 'player' ? 'player plurality' : 'another party received the plurality'))) throw new Error('invalid election state');
+     const validPhase = (copy.phase === 'briefing' && copy.negotiation.status === 'idle' && copy.legislation.status === 'idle' && copy.implementation === 'pending' && media.length === 0 && polls.length === 0 && election === undefined)
+       || (copy.phase === 'agenda' && copy.negotiation.status === 'idle' && copy.legislation.status === 'idle' && copy.implementation === 'pending' && media.length === 0 && polls.length === 0 && election === undefined)
+       || (copy.phase === 'negotiation' && ['open', 'offered', 'countered', 'deferred'].includes(copy.negotiation.status) && copy.legislation.status === 'idle' && copy.implementation === 'pending' && media.length === 0 && polls.length === 0 && election === undefined)
+       || (copy.phase === 'legislation' && ['accepted', 'rejected'].includes(copy.negotiation.status) && ['idle', 'proposed'].includes(copy.legislation.status) && copy.implementation === 'pending' && media.length === 0 && polls.length === 0 && election === undefined)
+       || (copy.phase === 'implementation' && ['accepted', 'rejected'].includes(copy.negotiation.status) && copy.legislation.status === 'approved' && copy.implementation === 'pending' && media.length === 0 && polls.length === 0 && election === undefined)
+       || ((copy.phase === 'media' || copy.phase === 'election') && ['accepted', 'rejected'].includes(copy.negotiation.status) && copy.legislation.status === 'approved' && copy.implementation === 'complete' && election === undefined)
+       || (copy.phase === 'complete' && ['accepted', 'rejected'].includes(copy.negotiation.status) && copy.legislation.status === 'approved' && copy.implementation === 'complete' && election !== undefined);
+     if (!validPhase) throw new Error('invalid synthetic phase state');
+    return deepFreeze({ ...copy, fixture: SYNTHETIC_FIXTURE, media: copy.media.map((item) => ({ ...item })), polls: copy.polls.map((item) => ({ ...item })), ...(copy.election === undefined ? {} : { election: { ...copy.election, votes: [...copy.election.votes] as [number, number, number], seats: [...copy.election.seats] as [number, number, number] } }) });
+  } catch (error) {
+    throw new Error(`Cannot snapshot invalid synthetic state: ${error instanceof Error ? error.message : 'state could not be inspected safely'}`);
+  }
+}
+
+function textField(value: unknown): value is string { return typeof value === 'string' && value.length > 0 }
+function exactShape(value: Record<string, unknown>, keys: readonly string[]): boolean {
+  const own = Reflect.ownKeys(value)
+  return own.length === keys.length && own.every((key) => typeof key === 'string' && keys.includes(key))
+}
+function negotiationKeys(status: unknown): readonly string[] {
+  if (status === 'idle' || status === 'open') return ['status']
+  if (status === 'offered' || status === 'accepted') return ['status', 'offerId']
+  return ['status', 'offerId', 'outcomeReason']
+}
+function legislationKeys(status: unknown): readonly string[] {
+  if (status === 'idle') return ['status']
+  if (status === 'proposed') return ['status', 'proposalId', 'title']
+  return ['status', 'proposalId', 'title', 'approvedOn', 'effectiveOn']
+}
+
+function assertDataTree(value: unknown, seen = new WeakSet<object>()): void {
+  if (typeof value !== 'object' || value === null) return;
+  if (seen.has(value)) throw new Error('state contains a cycle');
+  seen.add(value);
+  const keys = Reflect.ownKeys(value);
+  const prototype = Object.getPrototypeOf(value);
+  if (Array.isArray(value)) {
+    if (prototype !== Array.prototype) throw new Error('state contains a non-plain array');
+    const length = Object.getOwnPropertyDescriptor(value, 'length');
+    if (length === undefined || !('value' in length) || !Number.isSafeInteger(length.value) || length.value < 0 || keys.length !== length.value + 1 || !keys.includes('length')) throw new Error('state contains an invalid array');
+    for (let index = 0; index < length.value; index += 1) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+      if (descriptor === undefined || !('value' in descriptor)) throw new Error('state contains a sparse array');
+    }
+  } else if (prototype !== Object.prototype && prototype !== null) {
+    throw new Error('state contains a non-plain object');
+  }
+  for (const key of keys) {
+    if (typeof key !== 'string') throw new Error('state contains a symbol key');
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (descriptor === undefined || !('value' in descriptor)) throw new Error('state contains an accessor');
+    assertDataTree(descriptor.value, seen);
+  }
+}
+
+const EMPTY_SYNTHETIC_EVENTS: readonly SyntheticEvent[] = Object.freeze([]);
+const syntheticKeys = (type: string): readonly string[] | undefined => ({
+  'synthetic-open-agenda': ['type'], 'synthetic-open-negotiation': ['type'], 'synthetic-make-offer': ['type', 'offerId', 'actorId', 'subject'],
+  'synthetic-respond-offer': ['type', 'outcome', 'reason'], 'synthetic-propose-legislation': ['type', 'proposalId', 'title'],
+  'synthetic-approve-legislation': ['type'], 'synthetic-advance-time': ['type', 'days'], 'synthetic-implement': ['type'],
+  'synthetic-publish-media': ['type', 'mediaId', 'headline'], 'synthetic-publish-poll': ['type', 'pollId', 'subjectId', 'share', 'marginOfError'],
+  'synthetic-start-election': ['type'], 'synthetic-resolve-election': ['type', 'votes'],
+}[type]);
+function normalizeSyntheticCommand(input: unknown): SyntheticCommand | undefined {
+  try {
+    if (typeof input !== 'object' || input === null || Array.isArray(input)) return undefined;
+    const record = input as Record<string, unknown>;
+    const proto = Object.getPrototypeOf(record);
+    if (proto !== Object.prototype && proto !== null) return undefined;
+    const keys = Reflect.ownKeys(record);
+    if (keys.some((key) => typeof key !== 'string')) return undefined;
+    const typeDescriptor = Object.getOwnPropertyDescriptor(record, 'type');
+    if (typeDescriptor === undefined || !('value' in typeDescriptor) || typeof typeDescriptor.value !== 'string') return undefined;
+    const expected = syntheticKeys(typeDescriptor.value);
+    const stringKeys = keys as string[];
+    if (expected === undefined || (typeDescriptor.value === 'synthetic-respond-offer' ? (keys.length < 2 || keys.length > 3) : keys.length !== expected.length) || expected.filter((key) => key !== 'reason').some((key) => !stringKeys.includes(key)) || stringKeys.some((key) => !expected.includes(key))) return undefined;
+    const normalized: Record<string, unknown> = {};
+    for (const key of expected) {
+      const descriptor = Object.getOwnPropertyDescriptor(record, key);
+      if (key === 'reason' && descriptor === undefined) continue;
+      if (descriptor === undefined || !('value' in descriptor)) return undefined;
+      normalized[key] = descriptor.value;
+    }
+    if (typeDescriptor.value === 'synthetic-resolve-election') {
+      const votes = normalized.votes;
+      if (!Array.isArray(votes) || Object.getPrototypeOf(votes) !== Array.prototype || votes.length !== 3 || Reflect.ownKeys(votes).length !== 4) return undefined;
+      normalized.votes = [0, 1, 2].map((index) => Object.getOwnPropertyDescriptor(votes, String(index))?.value) as [number, number, number];
+    }
+    if (typeDescriptor.value === 'synthetic-respond-offer' && !Object.prototype.hasOwnProperty.call(normalized, 'reason')) delete normalized.reason;
+    try { (globalThis as unknown as { structuredClone(value: unknown): unknown }).structuredClone(input); } catch { return undefined; }
+    return normalized as SyntheticCommand;
+  } catch { return undefined; }
+}
+
+export function applySyntheticCommand(state: SyntheticState, command: SyntheticCommand): SyntheticCommandApplication {
+  const reject = (message: string): SyntheticCommandApplication => ({ accepted: false, state, errors: Object.freeze([message]), events: EMPTY_SYNTHETIC_EVENTS });
+  const safeCommand = normalizeSyntheticCommand(command);
+  if (safeCommand === undefined) return reject('unsupported synthetic command');
+  const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
+  if (safeCommand.type === 'synthetic-make-offer' && ![safeCommand.offerId, safeCommand.actorId, safeCommand.subject].every(text)) return reject('synthetic offer fields must be non-empty');
+  if (safeCommand.type === 'synthetic-propose-legislation' && (!text(safeCommand.proposalId) || !text(safeCommand.title))) return reject('synthetic legislation fields must be non-empty');
+  if (safeCommand.type === 'synthetic-publish-media' && (!text(safeCommand.mediaId) || !text(safeCommand.headline))) return reject('synthetic media fields must be non-empty');
+  if (safeCommand.type === 'synthetic-publish-poll' && (!text(safeCommand.pollId) || !text(safeCommand.subjectId))) return reject('synthetic poll fields must be non-empty');
+  if (safeCommand.type === 'synthetic-respond-offer' && !['accepted', 'rejected', 'countered', 'deferred'].includes(safeCommand.outcome)) return reject('synthetic negotiation outcome is invalid');
+  const failPhase = (phase: SyntheticPhase): SyntheticCommandApplication => reject(`synthetic command is only valid in phase ${phase}`);
+  let next: SyntheticState;
+  try {
+    switch (safeCommand.type) {
+      case 'synthetic-open-agenda': if (state.phase !== 'briefing') return failPhase('briefing'); next = { ...state, phase: 'agenda' }; break;
+      case 'synthetic-open-negotiation': if (state.phase !== 'agenda') return failPhase('agenda'); next = { ...state, phase: 'negotiation', negotiation: { status: 'open' } }; break;
+      case 'synthetic-make-offer':
+        if (state.phase !== 'negotiation' || !['open', 'countered', 'deferred'].includes(state.negotiation.status)) return failPhase('negotiation');
+         if (![safeCommand.offerId, safeCommand.actorId, safeCommand.subject].every((value) => typeof value === 'string' && value.length > 0)) return reject('synthetic offer fields must be non-empty');
+         next = { ...state, negotiation: { status: 'offered', offerId: safeCommand.offerId } }; break;
+      case 'synthetic-respond-offer':
+        if (state.phase !== 'negotiation' || state.negotiation.status !== 'offered') return reject('synthetic offer is not open');
+         if (safeCommand.outcome !== 'accepted' && (!safeCommand.reason || safeCommand.reason.trim() === '')) return reject('synthetic rejection paths require a reason');
+          next = { ...state, phase: safeCommand.outcome === 'accepted' || safeCommand.outcome === 'rejected' ? 'legislation' : 'negotiation', negotiation: { ...state.negotiation, status: safeCommand.outcome, ...(safeCommand.reason === undefined ? {} : { outcomeReason: safeCommand.reason }) } }; break;
+      case 'synthetic-propose-legislation':
+        if (state.phase !== 'legislation' || !['accepted', 'rejected'].includes(state.negotiation.status)) return failPhase('legislation');
+         next = { ...state, legislation: { status: 'proposed', proposalId: safeCommand.proposalId, title: safeCommand.title } }; break;
+      case 'synthetic-approve-legislation':
+        if (state.phase !== 'legislation' || state.legislation.status !== 'proposed') return reject('synthetic legislation proposal is required');
+        next = { ...state, phase: 'implementation', legislation: { ...state.legislation, status: 'approved', approvedOn: state.date, effectiveOn: addDays(state.date, 7) } }; break;
+      case 'synthetic-advance-time':
+        if (state.phase !== 'implementation') return failPhase('implementation');
+         if (!Number.isSafeInteger(safeCommand.days) || safeCommand.days <= 0) return reject('synthetic advance days must be positive');
+         next = { ...state, date: addDays(state.date, safeCommand.days) }; break;
+      case 'synthetic-implement':
+        if (state.phase !== 'implementation' || state.legislation.effectiveOn === undefined) return failPhase('implementation');
+        if (state.date < state.legislation.effectiveOn) return reject(`synthetic implementation delayed until ${state.legislation.effectiveOn}`);
+        next = { ...state, phase: 'media', implementation: 'complete' }; break;
+      case 'synthetic-publish-media':
+        if (state.phase !== 'media') return failPhase('media');
+         next = { ...state, media: [...state.media, { id: safeCommand.mediaId, headline: safeCommand.headline, publishedOn: state.date, provenance: 'simulated' }] }; break;
+      case 'synthetic-publish-poll':
+        if (state.phase !== 'media') return failPhase('media');
+         if (!Number.isFinite(safeCommand.share) || safeCommand.share < 0 || safeCommand.share > 100 || !Number.isFinite(safeCommand.marginOfError) || safeCommand.marginOfError < 0) return reject('synthetic poll uncertainty is invalid');
+         next = { ...state, polls: [...state.polls, { id: safeCommand.pollId, subjectId: safeCommand.subjectId, share: safeCommand.share, marginOfError: safeCommand.marginOfError, publishedOn: state.date, uncertainty: 'uncertain', provenance: 'simulated' }] }; break;
+      case 'synthetic-start-election': if (state.phase !== 'media') return failPhase('media'); next = { ...state, phase: 'election' }; break;
+      case 'synthetic-resolve-election': {
+        if (state.phase !== 'election') return failPhase('election');
+         if (safeCommand.votes.length !== 3 || safeCommand.votes.some((vote) => !Number.isSafeInteger(vote) || vote < 0) || safeCommand.votes.reduce((a, b) => a + b, 0) !== 100) return reject('synthetic election votes must conserve 100 declared votes');
+         const seats = safeCommand.votes.map((vote) => Math.floor(vote)) as [number, number, number];
+        const player = seats[0] > seats[1] && seats[0] > seats[2];
+         next = { ...state, phase: 'complete', election: { votes: [...safeCommand.votes] as [number, number, number], seats, winner: player ? 'player' : 'defeat', reason: player ? 'player plurality' : 'another party received the plurality' } }; break;
+      }
+      default: return reject('unsupported synthetic command');
+    }
+  } catch { return reject('synthetic command could not be applied safely'); }
+  const nextState = deepFreeze({ ...next, sequence: state.sequence + 1 });
+  const event: SyntheticEvent = state.phase !== nextState.phase
+    ? Object.freeze({ type: 'synthetic-phase-transition', fromPhase: state.phase, toPhase: nextState.phase, date: state.date })
+    : Object.freeze({ type: 'synthetic-command', commandType: safeCommand.type, date: state.date });
+  const result = { accepted: true, state: nextState, errors: Object.freeze([]), events: Object.freeze([event]) };
+  return result;
+}
+
+export function replaySyntheticCommands(initial: SyntheticState, commands: readonly unknown[]): SyntheticReplayResult {
+  const initialSnapshot = createSyntheticSnapshot(initial);
+  // Work only from the detached normalized snapshot; never freeze caller input.
+  let state = initialSnapshot.state;
+  let previous = initialSnapshot;
+  const steps: SyntheticReplayStep[] = [];
+  for (let index = 0; index < commands.length; index += 1) {
+    const input = commands[index];
+    const result = applySyntheticCommand(state, input as SyntheticCommand);
+    if (result.accepted) { state = result.state; previous = createSyntheticSnapshot(state); }
+    const safeCommand = result.accepted ? cloneReplayCommand(input) : input === undefined ? undefined : null;
+    steps.push(deepFreeze({ command: safeCommand, accepted: result.accepted, snapshot: previous, hashInput: previous.hashInput, hash: previous.hash, events: deepFreeze([...result.events]), errors: deepFreeze([...result.errors]) }));
+  }
+  return deepFreeze({ initialSnapshot, steps: Object.freeze(steps), finalSnapshot: previous, finalState: previous.state });
 }

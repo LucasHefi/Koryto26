@@ -1,5 +1,6 @@
 import {
   createApplicationIntegration,
+  createTrustedAction,
   createEngineWorkerTransport,
   createUnavailableWorkerTransport,
   createProjectionCoalescer,
@@ -87,7 +88,7 @@ export function createWorkerBackedRuntime(options: WorkerBackedRuntimeOptions = 
       }
 
       publish({ status: 'dispatching' })
-      const result = await application.dispatchAction({ type: 'advance-requested', unit: 'day', amount: 1 })
+      const result = await application.dispatchAction(createTrustedAction('advance-requested', 'day', 1))
       if (result.ok === false) {
         publish({ status: 'error', code: result.error.code, message: result.error.message })
         return false
