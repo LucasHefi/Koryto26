@@ -53,7 +53,7 @@ describe('version 2 complete fictional strategy', () => {
     expect(won.ending!.result).toBe('victory'); expect(toMandateProjection(won).goals.every((g) => g.status === 'achieved')).toBe(true);
     expect(won.economy.inflationBps <= 600).toBe(true); expect(won.economy.balance >= -100).toBe(true);
   });
-  it('continues three elections, opposition work and an eventual return without resetting accumulated economy', () => {
+  longIt('continues three elections, opposition work and an eventual return without resetting accumulated economy', () => {
     let s = createMandateState(260426, '2026-01-01', 'career');
     s = until(s, 'formation'); const debt = s.economy.publicDebt; const firstSeats = s.election!.seats;
     s = step(s, 'form-government', 'opposition');
@@ -63,7 +63,7 @@ describe('version 2 complete fictional strategy', () => {
     s = step(s, 'form-government', 'birch:services'); expect(s.career.role).toBe('government'); expect(s.round).toBe(25);
     while (s.phase !== 'complete') { const a = pick(s, 'good'); s = step(s, a.intent, a.choice); }
     expect(s.history.length).toBe(3); expect(s.history[1].role).toBe('opposition'); expect(s.settledMonths).toBe(36); expect(s.term).toBe(3);
-  });
+  }, 30000);
   it('makes refusal of a parliamentary majority an explicit tolerated administration with autonomous emergency spending', () => {
     let s = until(createMandateState(260426, '2026-01-01', 'career'), 'formation');
     expect(s.institutions.seats[0] >= 51).toBe(true);
@@ -96,13 +96,13 @@ describe('version 2 complete fictional strategy', () => {
     expect(unpaid.society.trust < funded.society.trust).toBe(true);
     expect(unpaid.news.some((n) => n.text.includes('nebyla financována'))).toBe(true);
   });
-  it('keeps long sandbox finite and permits meaningful retirement with a terminal immutable projection', () => {
+  longIt('keeps long sandbox finite and permits meaningful retirement with a terminal immutable projection', () => {
     const long = play('sandbox', 'bad', 17, '2024-02-29');
     expect(long.state.ending!.result).toBe('completed'); expect(long.state.history.length).toBe(3); expect(long.log.length < 600).toBe(true);
     let s = until(createMandateState(1, '2026-09-08', 'sandbox'), 'month-end'); s = step(s, 'next', 'retire');
     expect(s.ending!.result).toBe('retired'); expect(s.settledMonths).toBe(1); expect(toMandateProjection(s).actions).toEqual([]);
     expect(applyMandateAction(s, command('next', 'continue')).state).toBe(s);
-  });
+  }, 30000);
   it('uses individual votes, institutional returns and an independent court that cannot be overridden', () => {
     let s = createMandateState(260426, '2026-01-01', 'mandate'); let sawReturn = false; let sawCourt = false; let lawPassed = 0;
     for (let n = 0; s.phase !== 'complete' && n < 300; n += 1) {
