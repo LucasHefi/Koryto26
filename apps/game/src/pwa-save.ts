@@ -1,3 +1,4 @@
+import { gameSaveIdentity } from './game-save.ts'
 import {
   createSaveEnvelope,
   parseSaveEnvelope,
@@ -26,6 +27,7 @@ export interface GameSaveSnapshot {
   readonly implementation: GameState['implementation']
   readonly election: GameState['election']
   readonly actions: readonly string[]
+  readonly campaign?: GameState['campaign']
 }
 
 function toSnapshot(state: GameState): GameSaveSnapshot {
@@ -39,14 +41,8 @@ function toSnapshot(state: GameState): GameSaveSnapshot {
     implementation: state.implementation,
     election: state.election,
     actions: [...state.actions],
+    ...(state.campaign === undefined ? {} : { campaign: { ...state.campaign } }),
   }
-}
-
-function browserStorage(): SaveStorage {
-  if (typeof window === 'undefined' || window.localStorage === undefined) {
-    throw new Error('Trvalé browserové úložiště není dostupné.')
-  }
-  return window.localStorage
 }
 
 export function createSaveForUpdate(
@@ -60,13 +56,16 @@ export function createSaveForUpdate(
       await runtime.save(state)
       return
     }
-    const targetStorage = storage ?? browserStorage()
+    if (storage === undefined) {
+      throw new Error('Explicit storage or runtime adapter is required.')
+    }
+    const targetStorage = storage
     const snapshot = toSnapshot(state) as unknown as JsonValue
     const envelope = createSaveEnvelope({
-      engineVersion: 'mvp-1',
-      scenarioPackHash: 'synthetic:mvp-1',
-      rulePackVersion: 'ordinary-default',
-      gameDate: state.implementation?.date ?? '2026-04-01',
+      engineVersion: gameSaveIdentity(state).engineVersion,
+      scenarioPackHash: gameSaveIdentity(state).scenarioPackHash,
+      rulePackVersion: gameSaveIdentity(state).rulePackVersion,
+      gameDate: state.campaign?.date ?? state.election?.date ?? state.implementation?.date ?? '1993-02-02',
       rootSeed: '260426',
       snapshot,
       commands: [...state.actions],

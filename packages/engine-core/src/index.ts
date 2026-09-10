@@ -1,4 +1,9 @@
 import type { ISODate } from '@koryto26/shared';
+import { applyCampaignAction, createGameCampaignState, normalizeCampaignAction, normalizeCampaignState } from './game-campaign.ts';
+import type { CampaignAction, CampaignEvent, CampaignState } from './game-campaign.ts';
+import { applyExpandedAction, createExpandedState, normalizeExpandedAction, normalizeExpandedState, toExpandedProjection, type ExpandedActionDTO, type ExpandedOperationId, type ExpandedState } from './expanded/index.ts';
+import { detachExpandedPublicData } from './expanded/public.ts';
+export * from './game-campaign.ts';
 
 export const ENGINE_SCHEMA_VERSION = 2 as const;
 
@@ -108,6 +113,16 @@ export interface CanonicalTimeline {
   readonly legacy: CanonicalState;
   readonly synthetic: SyntheticState;
   readonly sequence: number;
+  readonly campaign?: CampaignState;
+  readonly expanded?: ExpandedState;
+}
+
+export interface ExpandedCommandEvent {
+  readonly type: 'expanded-command';
+  readonly schemaVersion: 1;
+  readonly command: ExpandedActionDTO;
+  readonly operationId: ExpandedOperationId;
+  readonly date: string;
 }
 
 export interface CanonicalTimelineSnapshot {
@@ -368,6 +383,8 @@ function synchronizeTimeline(timeline: CanonicalTimeline, legacy: CanonicalState
 }
 
 export function applyCanonicalLegacyCommand(timeline: CanonicalTimeline, command: EngineCommand, sequence: number): CommandApplication & { readonly timeline: CanonicalTimeline } {
+  if (timeline.expanded !== undefined) return { ...rejected(timeline.legacy, ['An active expanded campaign owns the canonical timeline']), timeline };
+  if (timeline.campaign !== undefined) return { ...rejected(timeline.legacy, ['An active campaign owns the canonical timeline']), timeline };
   const result = applyCommand(timeline.legacy, command);
   return result.accepted
     ? { ...result, timeline: synchronizeTimeline(timeline, result.state, timeline.synthetic, sequence) }
@@ -375,6 +392,8 @@ export function applyCanonicalLegacyCommand(timeline: CanonicalTimeline, command
 }
 
 export function applyCanonicalSyntheticCommand(timeline: CanonicalTimeline, command: SyntheticCommand, sequence: number): SyntheticCommandApplication & { readonly timeline: CanonicalTimeline } {
+  if (timeline.expanded !== undefined) return { accepted: false, state: timeline.synthetic, errors: Object.freeze(['An active expanded campaign owns the canonical timeline']), events: Object.freeze([]), timeline };
+  if (timeline.campaign !== undefined) return { accepted: false, state: timeline.synthetic, errors: Object.freeze(['An active campaign owns the canonical timeline']), events: Object.freeze([]), timeline };
   const result = applySyntheticCommand(timeline.synthetic, command);
   if (!result.accepted) return { ...result, timeline };
   const legacy = timeline.legacy.date === result.state.date
@@ -383,9 +402,103 @@ export function applyCanonicalSyntheticCommand(timeline: CanonicalTimeline, comm
   return { ...result, timeline: synchronizeTimeline(timeline, legacy, result.state, sequence) };
 }
 
+/** Campaign decisions are the only mutation authority once a campaign starts. */
+export function applyCanonicalCampaignCommand(timeline: CanonicalTimeline, input: CampaignAction, sequence: number): { readonly accepted: boolean; readonly timeline: CanonicalTimeline; readonly errors: readonly string[]; readonly events: readonly CampaignEvent[] } {
+  const reject = (error: string) => ({ accepted: false, timeline, errors: Object.freeze([error]), events: Object.freeze([]) });
+  if (timeline.expanded !== undefined) return reject('An active expanded campaign owns the canonical timeline');
+  const command = normalizeCampaignAction(input);
+  if (command === undefined || !Number.isSafeInteger(sequence) || sequence <= timeline.sequence) return reject('Invalid campaign command or sequence');
+  let campaign: CampaignState;
+  let events: readonly CampaignEvent[];
+  if (timeline.campaign === undefined) {
+    if (command.intent !== 'start' || !['standard', 'mandate', 'crisis', 'career', 'sandbox'].includes(command.choice)) return reject('Start a campaign before making campaign decisions');
+    const initial = createInitialState(timeline.legacy.seed, timeline.legacy.date);
+    if (timeline.synthetic.sequence !== 0 || timeline.legacy.dayIndex !== 0 || timeline.synthetic.phase !== 'briefing' || JSON.stringify(timeline.legacy) !== JSON.stringify(initial)) return reject('A campaign requires a fresh timeline');
+    try { campaign = createGameCampaignState(timeline.legacy.seed, timeline.legacy.date, command.choice as 'standard' | 'mandate' | 'crisis' | 'career' | 'sandbox', timeline.legacy.dayIndex); } catch { return reject('Invalid campaign origin'); }
+    events = deepFreeze([{ type: 'campaign-command', intent: command.intent, choice: command.choice, date: campaign.date }]);
+  } else {
+    const result = applyCampaignAction(timeline.campaign, command);
+    if (!result.accepted) return { ...result, timeline };
+    campaign = result.state; events = result.events;
+  }
+  const legacy: CanonicalState = { ...timeline.legacy, date: campaign.date as DateString, dayIndex: campaign.dayIndex, treasury: campaign.economy.treasury, fiscalLedger: { unit: 'synthetic-million-currency-units', period: 'monthly', taxRevenue: campaign.economy.taxRevenue, spending: campaign.economy.spending, balance: campaign.economy.balance, debtChange: campaign.lastDebtChange, publicDebt: campaign.economy.publicDebt } };
+  const next = deepFreeze({ legacy, synthetic: { ...timeline.synthetic, date: legacy.date }, sequence, campaign });
+  return { accepted: true, timeline: next, errors: Object.freeze([]), events };
+}
+
+function validateCampaignTimeline(timeline: CanonicalTimeline): void {
+  const c = timeline.campaign!; const l = timeline.legacy;
+  if (c.seed !== l.seed || c.date !== l.date || c.dayIndex !== l.dayIndex || c.economy.treasury !== l.treasury || timeline.synthetic.date !== l.date || timeline.synthetic.seed !== l.seed || timeline.synthetic.sequence !== 0 || timeline.synthetic.phase !== 'briefing' || l.paused || l.fiscalLedger.taxRevenue !== c.economy.taxRevenue || l.fiscalLedger.spending !== c.economy.spending || l.fiscalLedger.balance !== c.economy.balance || l.fiscalLedger.publicDebt !== c.economy.publicDebt || l.fiscalLedger.debtChange !== c.lastDebtChange) throw new Error('Campaign and canonical timeline disagree');
+}
+
+/** Expanded commands share the existing timeline and its transport sequencing. */
+export function applyCanonicalExpandedCommand(timeline: CanonicalTimeline, input: unknown, sequence: number): {
+  readonly accepted: boolean; readonly timeline: CanonicalTimeline;
+  readonly errors: readonly string[]; readonly events: readonly ExpandedCommandEvent[];
+} {
+  const reject = (message: string) => ({ accepted: false, timeline, errors: Object.freeze([message]), events: Object.freeze([]) });
+  const command = normalizeExpandedAction(input);
+  if (command === undefined || !Number.isSafeInteger(sequence) || sequence <= timeline.sequence) return reject('Invalid expanded command or sequence');
+  if (timeline.campaign !== undefined) return reject('An active campaign owns the canonical timeline');
+  let expanded: ExpandedState;
+  if (timeline.expanded === undefined) {
+    if (command.action.kind !== 'start') return reject('Start an expanded campaign before making decisions');
+    const initial = createInitialState(timeline.legacy.seed, timeline.legacy.date);
+    if (timeline.synthetic.sequence !== 0 || timeline.synthetic.phase !== 'briefing' || timeline.legacy.dayIndex !== 0 || JSON.stringify(timeline.legacy) !== JSON.stringify(initial)) return reject('An expanded campaign requires a fresh timeline');
+    const created = createExpandedState({ seed: timeline.legacy.seed, initialDate: timeline.legacy.date, mode: command.action.mode }, command);
+    if (created === undefined) return reject('Invalid expanded origin');
+    expanded = created;
+  } else {
+    const result = applyExpandedAction(timeline.expanded, command);
+    if (!result.accepted) return reject(result.errorCode ?? 'Expanded command rejected');
+    expanded = result.state;
+  }
+  const projection = toExpandedProjection(expanded);
+  const simulation = projection.simulation;
+  const accounts = simulation.fiscal.accounts;
+  const legacy: CanonicalState = {
+    ...timeline.legacy, date: projection.date as DateString, dayIndex: projection.dayIndex,
+    treasury: simulation.economy.treasury,
+    fiscalLedger: { unit: 'synthetic-million-currency-units', period: 'monthly', taxRevenue: simulation.economy.taxRevenue,
+      spending: simulation.economy.spending, balance: simulation.economy.balance, publicDebt: simulation.economy.publicDebt,
+      debtChange: accounts === null ? 0 : accounts.borrowing - accounts.debtRepayment },
+  };
+  const next = deepFreeze({ legacy, synthetic: { ...timeline.synthetic, date: legacy.date }, sequence, expanded });
+  const event: ExpandedCommandEvent = deepFreeze({ type: 'expanded-command', schemaVersion: 1, command, operationId: projection.operationId, date: projection.date });
+  return { accepted: true, timeline: next, errors: Object.freeze([]), events: Object.freeze([event]) };
+}
+
+function requireExpandedState(input: unknown): ExpandedState {
+  const state = normalizeExpandedState(input);
+  if (state === undefined) throw new Error('Invalid expanded canonical state');
+  return state;
+}
+
+function validateExpandedTimeline(timeline: CanonicalTimeline): void {
+  if (timeline.campaign !== undefined) throw new Error('Campaign generations cannot share one timeline');
+  const state = timeline.expanded!;
+  const projection = toExpandedProjection(state);
+  const c = projection.simulation; const l = timeline.legacy; const accounts = c.fiscal.accounts;
+  if (!Number.isSafeInteger(timeline.sequence) || timeline.sequence < state.operationCount || state.origin.seed !== l.seed || c.date !== l.date || c.dayIndex !== l.dayIndex ||
+    c.economy.treasury !== l.treasury || timeline.synthetic.date !== l.date || timeline.synthetic.seed !== l.seed ||
+    timeline.synthetic.sequence !== 0 || timeline.synthetic.phase !== 'briefing' || l.paused ||
+    l.fiscalLedger.taxRevenue !== c.economy.taxRevenue || l.fiscalLedger.spending !== c.economy.spending ||
+    l.fiscalLedger.balance !== c.economy.balance || l.fiscalLedger.publicDebt !== c.economy.publicDebt ||
+    l.fiscalLedger.debtChange !== (accounts === null ? 0 : accounts.borrowing - accounts.debtRepayment)) throw new Error('Expanded campaign and canonical timeline disagree');
+}
+
 export function createCanonicalTimelineSnapshot(timeline: CanonicalTimeline): CanonicalTimelineSnapshot {
-  const safe = deepFreeze(timeline);
-  const hashInput = JSON.stringify({ legacy: safe.legacy, synthetic: safe.synthetic, sequence: safe.sequence });
+  if (Object.prototype.hasOwnProperty.call(timeline, 'expanded')) {
+    const normalized = normalizeCanonicalTimeline(timeline);
+    const safe = deepFreeze({ legacy: createSnapshot(normalized.legacy).state, synthetic: createSyntheticSnapshot(normalized.synthetic).state,
+      sequence: normalized.sequence, expanded: requireExpandedState(normalized.expanded) });
+    validateExpandedTimeline(safe);
+    const hashInput = JSON.stringify({ legacy: safe.legacy, synthetic: safe.synthetic, sequence: safe.sequence, expanded: safe.expanded });
+    return deepFreeze({ timeline: safe, hashInput, hash: `fnv1a64:${hash64(hashInput)}` });
+  }
+  const safe = timeline.campaign === undefined ? deepFreeze(timeline) : deepFreeze({ ...timeline, campaign: normalizeCampaignState(timeline.campaign) });
+  if (safe.campaign !== undefined) validateCampaignTimeline(safe);
+  const hashInput = JSON.stringify({ legacy: safe.legacy, synthetic: safe.synthetic, sequence: safe.sequence, ...(safe.campaign === undefined ? {} : { campaign: safe.campaign }) });
   return deepFreeze({ timeline: safe, hashInput, hash: `fnv1a64:${hash64(hashInput)}` });
 }
 
@@ -397,12 +510,14 @@ export function consumeCanonicalTimelineSlot(timeline: CanonicalTimeline, sequen
 
 export type CanonicalReplayCommand =
   | { readonly kind: 'legacy'; readonly command: unknown }
-  | { readonly kind: 'synthetic'; readonly command: unknown };
+  | { readonly kind: 'synthetic'; readonly command: unknown }
+  | { readonly kind: 'campaign'; readonly command: unknown }
+  | { readonly kind: 'expanded'; readonly command: unknown };
 export interface CanonicalReplayStep {
   readonly command: CanonicalReplayCommand | null;
   readonly accepted: boolean;
   readonly snapshot: CanonicalTimelineSnapshot;
-  readonly events: readonly (EngineEvent | SyntheticEvent)[];
+  readonly events: readonly (EngineEvent | SyntheticEvent | CampaignEvent | ExpandedCommandEvent)[];
   readonly errors: readonly string[];
 }
 export interface CanonicalReplayResult {
@@ -417,19 +532,21 @@ export function replayCanonicalTimeline(initial: CanonicalTimeline, commands: re
   const safeInitial = normalizeCanonicalTimeline(initial);
   const initialLegacy = createSnapshot(safeInitial.legacy);
   const initialSynthetic = createSyntheticSnapshot(safeInitial.synthetic);
-  let timeline = deepFreeze({ legacy: initialLegacy.state, synthetic: initialSynthetic.state, sequence: safeInitial.sequence });
+  let timeline: CanonicalTimeline = deepFreeze({ legacy: initialLegacy.state, synthetic: initialSynthetic.state, sequence: safeInitial.sequence, ...(safeInitial.campaign === undefined ? {} : { campaign: normalizeCampaignState(safeInitial.campaign) }), ...(safeInitial.expanded === undefined ? {} : { expanded: requireExpandedState(safeInitial.expanded) }) });
   const initialSnapshot = createCanonicalTimelineSnapshot(timeline);
   let previous = initialSnapshot;
   const steps: CanonicalReplayStep[] = [];
   for (const input of commands) {
     const entry = normalizeCanonicalReplayCommand(input);
     if (entry === undefined) {
-      steps.push(deepFreeze({ command: null, accepted: false, snapshot: previous, events: EMPTY_EVENTS, errors: Object.freeze(['replay command must identify a legacy or synthetic command']) }));
+      steps.push(deepFreeze({ command: null, accepted: false, snapshot: previous, events: EMPTY_EVENTS, errors: Object.freeze(['replay command must identify a legacy, synthetic or campaign command']) }));
       continue;
     }
     const result = entry.kind === 'legacy'
       ? applyCanonicalLegacyCommand(timeline, entry.command as EngineCommand, timeline.sequence + 1)
-      : applyCanonicalSyntheticCommand(timeline, entry.command as SyntheticCommand, timeline.sequence + 1);
+      : entry.kind === 'synthetic' ? applyCanonicalSyntheticCommand(timeline, entry.command as SyntheticCommand, timeline.sequence + 1)
+      : entry.kind === 'expanded' ? applyCanonicalExpandedCommand(timeline, entry.command, timeline.sequence + 1)
+      : applyCanonicalCampaignCommand(timeline, entry.command as CampaignAction, timeline.sequence + 1);
     if (result.accepted) {
       timeline = result.timeline;
       previous = createCanonicalTimelineSnapshot(timeline);
@@ -450,16 +567,30 @@ function normalizeCanonicalTimeline(input: unknown): CanonicalTimeline {
     const prototype = Object.getPrototypeOf(input);
     if (prototype !== Object.prototype && prototype !== null) throw new Error('timeline must be a plain object');
     const keys = Reflect.ownKeys(input);
-    if (keys.length !== 3 || keys.some((key) => typeof key !== 'string' || !['legacy', 'synthetic', 'sequence'].includes(key))) throw new Error('timeline shape is not exact');
+    if ((keys.length !== 3 && keys.length !== 4) || !['legacy', 'synthetic', 'sequence'].every((key) => keys.includes(key)) || keys.some((key) => typeof key !== 'string' || !['legacy', 'synthetic', 'sequence', 'campaign', 'expanded'].includes(key))) throw new Error('timeline shape is not exact');
     const descriptors = new Map(keys.map((key) => [key, Object.getOwnPropertyDescriptor(input, key)]));
     if ([...descriptors.values()].some((descriptor) => descriptor === undefined || !('value' in descriptor))) throw new Error('timeline contains an accessor');
+    if (descriptors.has('expanded')) {
+      // Validate each domain with its own bounds: the private simulation contains
+      // 1000 cohorts, while public explanations allow shared immutable causes.
+      if ([...descriptors.values()].some((descriptor) => !descriptor!.enumerable)) throw new Error('hidden timeline field');
+      const sequence = descriptors.get('sequence')!.value;
+      if (!Number.isSafeInteger(sequence) || sequence < 0) throw new Error('invalid expanded timeline sequence');
+      const expanded = requireExpandedState(descriptors.get('expanded')!.value);
+      const legacy = createSnapshot(detachExpandedPublicData(descriptors.get('legacy')!.value) as CanonicalState).state;
+      const synthetic = createSyntheticSnapshot(detachExpandedPublicData(descriptors.get('synthetic')!.value) as SyntheticState).state;
+      // Domain descriptor checks precede native cloning, which also rejects a
+      // transparent Proxy around the otherwise valid top-level wrapper.
+      (globalThis as unknown as { structuredClone(value: unknown): unknown }).structuredClone(input);
+      return { legacy, synthetic, sequence, expanded };
+    }
     assertDataTree(input);
     // Descriptor validation must precede cloning so accessors are never invoked;
     // structuredClone then rejects transparent proxies without Node-only APIs.
     try { (globalThis as unknown as { structuredClone(value: unknown): unknown }).structuredClone(input); } catch { throw new Error('timeline is not cloneable'); }
     const sequence = descriptors.get('sequence')!.value;
     if (!Number.isSafeInteger(sequence) || sequence < 0) throw new Error('timeline sequence is invalid');
-    return { legacy: descriptors.get('legacy')!.value as CanonicalState, synthetic: descriptors.get('synthetic')!.value as SyntheticState, sequence };
+    return { legacy: descriptors.get('legacy')!.value as CanonicalState, synthetic: descriptors.get('synthetic')!.value as SyntheticState, sequence, ...(descriptors.has('campaign') ? { campaign: normalizeCampaignState(descriptors.get('campaign')!.value) } : {}), ...(descriptors.has('expanded') ? { expanded: requireExpandedState(descriptors.get('expanded')!.value) } : {}) };
   } catch (error) {
     throw new Error(`Cannot replay invalid canonical timeline: ${error instanceof Error ? error.message : 'state could not be inspected safely'}`);
   }
@@ -476,7 +607,14 @@ function normalizeCanonicalReplayCommand(input: unknown): CanonicalReplayCommand
     if (keys.length !== 2 || keys.some((key) => key !== 'kind' && key !== 'command')) return undefined;
     const kind = Object.getOwnPropertyDescriptor(input, 'kind');
     const command = Object.getOwnPropertyDescriptor(input, 'command');
-    if (kind === undefined || !('value' in kind) || command === undefined || !('value' in command) || (kind.value !== 'legacy' && kind.value !== 'synthetic')) return undefined;
+    if (kind === undefined || !('value' in kind) || command === undefined || !('value' in command) || !['legacy', 'synthetic', 'campaign', 'expanded'].includes(kind.value)) return undefined;
+    if (kind.value === 'expanded') {
+      if (!kind.enumerable || !command.enumerable) return undefined;
+      const normalized = normalizeExpandedAction(command.value);
+      if (normalized === undefined) return undefined;
+      try { (globalThis as unknown as { structuredClone(value: unknown): unknown }).structuredClone(input); } catch { return undefined; }
+      return { kind: 'expanded', command: normalized };
+    }
     // Walk descriptors before cloning so nested accessors/cycles are rejected
     // without invoking them. The clone then rejects transparent proxies.
     assertDataTree(input);
@@ -927,7 +1065,7 @@ function normalizeSyntheticState(input: SyntheticState): SyntheticState {
      if (copy.legislation.status === 'approved' && (!isIsoDate(copy.legislation.approvedOn) || !isIsoDate(copy.legislation.effectiveOn))) throw new Error('invalid legislation dates');
      const media = copy.media as readonly Record<string, unknown>[];
      const polls = copy.polls as readonly Record<string, unknown>[];
-     if (!Array.isArray(media) || !Array.isArray(polls) || media.some((item) => !isRecord(item) || !exactShape(item, ['id', 'headline', 'publishedOn', 'provenance']) || !textField(item.id) || !textField(item.headline) || item.publishedOn !== copy.date || item.provenance !== 'simulated') || polls.some((item) => !isRecord(item) || !exactShape(item, ['id', 'subjectId', 'share', 'marginOfError', 'publishedOn', 'uncertainty', 'provenance']) || !textField(item.id) || !textField(item.subjectId) || !Number.isFinite(item.share as number) || (item.share as number) < 0 || (item.share as number) > 100 || !Number.isFinite(item.marginOfError as number) || (item.marginOfError as number) < 0 || item.publishedOn !== copy.date || item.uncertainty !== 'uncertain' || item.provenance !== 'simulated')) throw new Error('invalid media or poll state');
+     if (!Array.isArray(media) || !Array.isArray(polls) || media.some((item) => !isRecord(item) || !exactShape(item, ['id', 'headline', 'publishedOn', 'provenance']) || !textField(item.id) || !textField(item.headline) || (!isIsoDate(item.publishedOn) || String(item.publishedOn) > String(copy.date)) || item.provenance !== 'simulated') || polls.some((item) => !isRecord(item) || !exactShape(item, ['id', 'subjectId', 'share', 'marginOfError', 'publishedOn', 'uncertainty', 'provenance']) || !textField(item.id) || !textField(item.subjectId) || !Number.isFinite(item.share as number) || (item.share as number) < 0 || (item.share as number) > 100 || !Number.isFinite(item.marginOfError as number) || (item.marginOfError as number) < 0 || (!isIsoDate(item.publishedOn) || String(item.publishedOn) > String(copy.date)) || item.uncertainty !== 'uncertain' || item.provenance !== 'simulated')) throw new Error('invalid media or poll state');
      const election = copy.election;
      if (election !== undefined && (!isRecord(election) || !exactShape(election, ['votes', 'seats', 'winner', 'reason']) || !Array.isArray(election.votes) || !Array.isArray(election.seats) || election.votes.length !== 3 || election.seats.length !== 3 || election.votes.some((vote) => !Number.isSafeInteger(vote) || vote < 0) || election.votes.reduce((a, b) => a + b, 0) !== 100 || election.seats.some((seat, index) => seat !== election.votes[index]) || typeof election.reason !== 'string' || !['player', 'defeat'].includes(election.winner) || election.winner !== (election.votes[0] > election.votes[1] && election.votes[0] > election.votes[2] ? 'player' : 'defeat') || election.reason !== (election.winner === 'player' ? 'player plurality' : 'another party received the plurality'))) throw new Error('invalid election state');
      const validPhase = (copy.phase === 'briefing' && copy.negotiation.status === 'idle' && copy.legislation.status === 'idle' && copy.implementation === 'pending' && media.length === 0 && polls.length === 0 && election === undefined)
@@ -1105,3 +1243,6 @@ export function replaySyntheticCommands(initial: SyntheticState, commands: reado
   }
   return deepFreeze({ initialSnapshot, steps: Object.freeze(steps), finalSnapshot: previous, finalState: previous.state });
 }
+
+// Isolated foundation only; legacy routing and public projections remain unchanged.
+export * from './expanded/index.ts';

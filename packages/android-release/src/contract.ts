@@ -410,7 +410,20 @@ async function inspectSignature(kind: ArtifactKind, absolutePath: string, host: 
   const result = await run(tool.command, args, timeoutMs)
   const output = `${result.stdout}\n${result.stderr}`.trim()
   if (!result.ok) return { status: 'BLOCKED', tool: tool.command, verified: false, rawOutputSha256: output.length > 0 ? sha256(output) : null, reason: `${kind.toUpperCase()} signature verification failed: ${output || `exit ${result.exitCode ?? 'unknown'}`}` }
+  if (kind === 'aab' && !jarsignerOutputConfirmsSignature(output)) {
+    return {
+      status: 'BLOCKED',
+      tool: tool.command,
+      verified: false,
+      rawOutputSha256: output.length > 0 ? sha256(output) : null,
+      reason: `AAB signature verification did not confirm a signed bundle: ${output || 'jarsigner returned no verification output'}`,
+    }
+  }
   return { status: 'PASS', tool: tool.command, verified: true, rawOutputSha256: sha256(output), reason: `${kind.toUpperCase()} signature verification command completed successfully.` }
+}
+
+export function jarsignerOutputConfirmsSignature(output: string): boolean {
+  return /\bjar verified\.\s*$/im.test(output) && !/\bjar is unsigned\.\s*$/im.test(output)
 }
 
 async function inspectMetadata(kind: ArtifactKind, absolutePath: string, host: HostProbes, timeoutMs: number): Promise<{ metadata: ArtifactMetadata; reason?: string }> {
@@ -524,13 +537,22 @@ async function nativeInputGate(repositoryRoot: string, contract: AndroidReleaseC
   if (settings !== null) checks.push(settings)
   else checks.push({ path: `${contract.nativeProjectPath}/settings.gradle[.kts]`, exists: false, kind: 'file' })
   const appBuild = await firstExistingFile(repositoryRoot, contract.androidAppBuildCandidates)
-  if (appBuild !== null) checks.push(appBuild)
+  let appBuildDeclaresPackageId = false
+  if (appBuild !== null) {
+    checks.push(appBuild)
+    const source = String(await readFile(resolve(repositoryRoot, appBuild.path)))
+    const escapedPackageId = contract.packageId.replaceAll('.', '\\.')
+    appBuildDeclaresPackageId = new RegExp(`\\bapplicationId\\s*(?:=\\s*)?["']${escapedPackageId}["']`).test(source)
+  }
   else checks.push({ path: contract.androidAppBuildCandidates.join(' | '), exists: false, kind: 'file' })
   const manifest = await firstExistingFile(repositoryRoot, contract.androidManifestCandidates)
   if (manifest !== null) {
     checks.push(manifest)
     const source = String(await readFile(resolve(repositoryRoot, manifest.path)))
-    if (!new RegExp(`package=["']${contract.packageId.replaceAll('.', '\\.')}["']`).test(source)) checks.push({ path: `${manifest.path} (packageId)`, exists: false, kind: 'file' })
+    const manifestDeclaresPackageId = new RegExp(`package=["']${contract.packageId.replaceAll('.', '\\.')}["']`).test(source)
+    if (!manifestDeclaresPackageId && !appBuildDeclaresPackageId) {
+      checks.push({ path: `${manifest.path} or app build file (packageId)`, exists: false, kind: 'file' })
+    }
   } else checks.push({ path: contract.androidManifestCandidates.join(' | '), exists: false, kind: 'file' })
   const missing = checks.filter((check) => !check.exists).map((check) => check.path)
   return {

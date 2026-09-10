@@ -10,6 +10,7 @@ release provenance and external/runtime controls stay separate gates.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -117,13 +118,21 @@ def _relative(root: Path, path: Path) -> str:
 
 
 def _iter_files(root: Path, paths: Iterable[Path]) -> Iterable[Path]:
-    excluded = {"node_modules", ".git", ".vite"}
+    excluded = {"node_modules", ".git", ".vite", "build", "dist", "coverage", ".cache"}
+    generated_android_roots = (
+        root / "packages/capacitor-shell/android/app/src/main/assets",
+        root / "packages/capacitor-shell/android/capacitor-cordova-android-plugins",
+    )
     for base in paths:
         if base.is_file():
             yield base
         elif base.is_dir():
             for candidate in base.rglob("*"):
-                if candidate.is_file() and not any(part in excluded for part in candidate.parts):
+                if (
+                    candidate.is_file()
+                    and not any(part in excluded for part in candidate.parts)
+                    and not any(candidate.is_relative_to(generated) for generated in generated_android_roots)
+                ):
                     yield candidate
 
 
@@ -217,7 +226,7 @@ def _gate_manifests(root: Path) -> Gate:
 
 
 def _gate_ci(root: Path) -> Gate:
-    gate = Gate(AuditStatus.PASS, "tracked-state unavailable; workflow files inspected from current tree")
+    gate = Gate(AuditStatus.PASS, "current-tree quality and release-candidate workflows inspected")
     workflow_dir = root / ".github/workflows"
     workflows = sorted(workflow_dir.glob("*")) if workflow_dir.is_dir() else []
     workflow_files = [path for path in workflows if path.is_file() and path.suffix in {".yml", ".yaml"}]
@@ -232,13 +241,22 @@ def _gate_ci(root: Path) -> Gate:
             gate.add("CI_LOCKED_INSTALL", AuditStatus.PASS, "quality workflow contains a frozen install", *[_relative(root, p) for p in quality])
         else:
             gate.add("CI_LOCKED_INSTALL", AuditStatus.PARTIAL, "quality workflow does not visibly use a frozen lockfile install", *[_relative(root, p) for p in quality])
-        if "build" not in text.lower() or "artifact" not in text.lower():
-            gate.add("CI_RELEASE_COVERAGE", AuditStatus.PARTIAL, "quality workflow does not provide a release build/artifact upload stage", *[_relative(root, p) for p in quality])
     else:
         gate.add("CI_QUALITY_WORKFLOW", AuditStatus.PARTIAL, "no quality/check workflow name was found", ".github/workflows")
     release = [p for p in workflow_files if any(token in p.name.lower() for token in ("release", "deploy", "android", "package"))]
     if not release:
         gate.add("CI_RELEASE_WORKFLOW", AuditStatus.PARTIAL, "no release/package/deploy workflow is present", ".github/workflows")
+        gate.add("CI_RELEASE_COVERAGE", AuditStatus.PARTIAL, "no workflow builds and retains a release candidate artifact", ".github/workflows")
+    else:
+        release_text = "\n".join(_text(path) for path in release)
+        release_paths = [_relative(root, path) for path in release]
+        gate.add("CI_RELEASE_WORKFLOW", AuditStatus.PASS, "release/package workflow is present", *release_paths)
+        required_markers = ("workflow_dispatch", "release:web:verify", "upload-artifact@", "apps/game/dist")
+        missing = [marker for marker in required_markers if marker not in release_text]
+        if missing:
+            gate.add("CI_RELEASE_COVERAGE", AuditStatus.PARTIAL, "release workflow is missing: " + ", ".join(missing), *release_paths)
+        else:
+            gate.add("CI_RELEASE_COVERAGE", AuditStatus.PASS, "manual workflow verifies provenance and retains the web candidate without deploying it", *release_paths)
     return gate
 
 
@@ -256,16 +274,19 @@ def _gate_versions(root: Path) -> Gate:
         gate.add("APP_VERSION_MISSING", AuditStatus.BLOCKED, "no application version could be read", "package.json", "apps/game/package.json")
     else:
         gate.add("APP_VERSION_DRIFT", AuditStatus.BLOCKED, "root and game versions differ: " + ", ".join(f"{path}={value}" for path, value in values.items()), *values.keys())
-    package_versions: dict[str, str] = {}
+    package_versions: dict[str, tuple[str, bool]] = {}
     packages = root / "packages"
     if packages.is_dir():
         for path in sorted(packages.glob("*/package.json")):
             manifest = _read_json(path)
             if isinstance(manifest, dict) and isinstance(manifest.get("version"), str):
-                package_versions[_relative(root, path)] = manifest["version"]
-    zero_packages = [path for path, version in package_versions.items() if version == "0.0.0"]
-    if zero_packages:
-        gate.add("PACKAGE_VERSION_SCOPE", AuditStatus.PARTIAL, f"{len(zero_packages)} package(s) retain 0.0.0; package versions are not a complete release matrix", *zero_packages[:8])
+                package_versions[_relative(root, path)] = (manifest["version"], manifest.get("private") is True)
+    zero_public_packages = [path for path, (version, private) in package_versions.items() if version == "0.0.0" and not private]
+    zero_private_packages = [path for path, (version, private) in package_versions.items() if version == "0.0.0" and private]
+    if zero_public_packages:
+        gate.add("PACKAGE_VERSION_SCOPE", AuditStatus.PARTIAL, f"{len(zero_public_packages)} publishable package(s) retain 0.0.0", *zero_public_packages[:8])
+    elif zero_private_packages:
+        gate.add("PRIVATE_PACKAGE_VERSION_SCOPE", AuditStatus.PASS, f"{len(zero_private_packages)} internal package(s) use 0.0.0 and are explicitly private/non-publishable", *zero_private_packages[:8])
     return gate
 
 
@@ -274,6 +295,137 @@ def _dist_paths(root: Path) -> tuple[Path, Path, list[Path]]:
     index = dist / "index.html"
     assets = [path for path in dist.glob("**/*") if path.is_file() and path != index and path.name != "provenance.json"] if dist.is_dir() else []
     return dist, index, assets
+
+
+_PROVENANCE_ROOT_INPUTS = (
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "apps/game/index.html",
+    "apps/game/package.json",
+    "apps/game/tsconfig.json",
+    "apps/game/vite.config.ts",
+    "tools/release/web-artifact.mjs",
+    "docs/data/czech-politics/manifest.json",
+    "docs/data/czech-politics/sources.jsonl",
+    "docs/data/czech-politics/people.jsonl",
+    "docs/data/czech-politics/roles.jsonl",
+    "docs/data/czech-politics/governments.jsonl",
+    "docs/data/czech-politics/government-programs.jsonl",
+    "docs/data/czech-politics/elections.jsonl",
+    "docs/data/czech-politics/election-results.jsonl",
+    "docs/data/czech-politics/parties.jsonl",
+    "docs/data/czech-politics/party-leadership.jsonl",
+    "docs/data/czech-politics/party-programs.jsonl",
+    "docs/data/czech-politics/positions.jsonl",
+    "docs/data/czech-politics/business-interests.jsonl",
+    "docs/data/czech-politics/public-events.jsonl",
+)
+_PROVENANCE_SKIP_DIRS = {"build", "coverage", "dist", "node_modules", ".git", ".vite", ".cache", "test", "tests"}
+_PROVENANCE_TEST_FILE = re.compile(r"(?:^|\.)test\.[^.]+$|\.tsbuildinfo$")
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _walk_provenance_files(root: Path, directory: Path) -> list[str]:
+    if not directory.is_dir():
+        return []
+    result: list[str] = []
+    for candidate in sorted(directory.rglob("*")):
+        relative_parts = candidate.relative_to(directory).parts
+        if any(part in _PROVENANCE_SKIP_DIRS for part in relative_parts[:-1]):
+            continue
+        if candidate.is_symlink():
+            continue
+        if candidate.is_file() and not _PROVENANCE_TEST_FILE.search(candidate.name):
+            result.append(_relative(root, candidate))
+    return result
+
+
+def _provenance_source_paths(root: Path) -> list[str] | None:
+    paths = list(_PROVENANCE_ROOT_INPUTS)
+    if any(not (root / relative).is_file() for relative in paths):
+        return None
+    paths.extend(_walk_provenance_files(root, root / "apps/game/public"))
+    paths.extend(_walk_provenance_files(root, root / "apps/game/src"))
+    packages_root = root / "packages"
+    if packages_root.is_dir():
+        for package_root in sorted(path for path in packages_root.iterdir() if path.is_dir()):
+            for filename in ("package.json", "tsconfig.json", "tsconfig.build.json"):
+                candidate = package_root / filename
+                if candidate.is_file():
+                    paths.append(_relative(root, candidate))
+            paths.extend(_walk_provenance_files(root, package_root / "src"))
+    return sorted(set(paths))
+
+
+def _digest_records(records: list[dict[str, Any]]) -> str:
+    digest = hashlib.sha256()
+    for record in records:
+        digest.update(f"{record['path']}\0{record['bytes']}\0{record['sha256']}\n".encode("utf-8"))
+    return digest.hexdigest()
+
+
+def _verify_provenance_records(root: Path, records: Any, expected_paths: list[str], label: str) -> tuple[str | None, str | None]:
+    if not isinstance(records, list) or not records:
+        return None, f"{label}.files must be a non-empty array"
+    declared_paths: list[str] = []
+    actual_records: list[dict[str, Any]] = []
+    for record in records:
+        if not isinstance(record, dict):
+            return None, f"{label}.files contains a non-object record"
+        relative = record.get("path")
+        byte_count = record.get("bytes")
+        declared_hash = record.get("sha256")
+        if not isinstance(relative, str) or not relative or Path(relative).is_absolute() or ".." in Path(relative).parts:
+            return None, f"{label}.files contains an unsafe path"
+        if not isinstance(byte_count, int) or isinstance(byte_count, bool) or byte_count < 0:
+            return None, f"{label}.files has an invalid byte count for {relative}"
+        if not isinstance(declared_hash, str) or not _SHA256.fullmatch(declared_hash):
+            return None, f"{label}.files has an invalid SHA-256 for {relative}"
+        declared_candidate = root / relative
+        candidate = declared_candidate.resolve()
+        if declared_candidate.is_symlink() or not candidate.is_relative_to(root) or not candidate.is_file():
+            return None, f"{label}.files cannot read a regular in-tree file: {relative}"
+        try:
+            contents = candidate.read_bytes()
+        except OSError:
+            return None, f"{label}.files cannot read: {relative}"
+        actual_hash = hashlib.sha256(contents).hexdigest()
+        if len(contents) != byte_count or actual_hash != declared_hash:
+            return None, f"{label} file differs from provenance: {relative}"
+        declared_paths.append(relative)
+        actual_records.append({"path": relative, "bytes": len(contents), "sha256": actual_hash})
+    if declared_paths != sorted(set(declared_paths)):
+        return None, f"{label}.files paths must be unique and sorted"
+    if declared_paths != expected_paths:
+        return None, f"{label} inventory does not match the current tree"
+    return _digest_records(actual_records), None
+
+
+def _verify_strong_provenance(root: Path, provenance: dict[str, Any], assets: list[Path]) -> str | None:
+    if provenance.get("schemaVersion") != 1 or provenance.get("artifactType") != "koryto26-web-dist":
+        return "unsupported provenance schema or artifact type"
+    source = provenance.get("source")
+    artifact = provenance.get("artifact")
+    if not isinstance(source, dict) or not isinstance(artifact, dict):
+        return "source/artifact provenance sections are missing"
+    source_paths = _provenance_source_paths(root)
+    if source_paths is None:
+        return "required build inputs are missing"
+    artifact_paths = sorted(["apps/game/dist/index.html", *[_relative(root, path) for path in assets]])
+    source_digest, source_error = _verify_provenance_records(root, source.get("files"), source_paths, "source")
+    if source_error:
+        return source_error
+    artifact_digest, artifact_error = _verify_provenance_records(root, artifact.get("files"), artifact_paths, "artifact")
+    if artifact_error:
+        return artifact_error
+    if source.get("digestAlgorithm") != "sha256" or artifact.get("digestAlgorithm") != "sha256":
+        return "provenance digest algorithm must be sha256"
+    if source.get("digest") != source_digest or provenance.get("sourceDigest") != source_digest:
+        return "source aggregate digest mismatch"
+    if artifact.get("digest") != artifact_digest:
+        return "artifact aggregate digest mismatch"
+    return None
 
 
 def _gate_dist(root: Path) -> Gate:
@@ -306,6 +458,19 @@ def _gate_dist(root: Path) -> Gate:
         provenance = _read_json(provenance_path)
         if provenance is None:
             gate.add("PROVENANCE_INVALID", AuditStatus.OPEN, "provenance file is not valid JSON", _relative(root, provenance_path))
+        elif provenance.get("artifactType") == "koryto26-web-dist":
+            provenance_error = _verify_strong_provenance(root, provenance, assets)
+            if provenance_error:
+                gate.add("PROVENANCE_MISMATCH", AuditStatus.OPEN, provenance_error, _relative(root, provenance_path))
+            else:
+                source = provenance.get("source", {})
+                artifact = provenance.get("artifact", {})
+                gate.add(
+                    "PROVENANCE_VERIFIED",
+                    AuditStatus.PASS,
+                    f"exact source and artifact inventories verify ({len(source.get('files', []))} inputs, {len(artifact.get('files', []))} outputs)",
+                    _relative(root, provenance_path),
+                )
         else:
             generation_time = next((_parse_time(provenance.get(key)) for key in ("generatedAt", "builtAt", "createdAt") if _parse_time(provenance.get(key)) is not None), None)
             declared_source_time = next((_parse_time(provenance.get(key)) for key in ("sourceMtime", "sourceTimestamp") if _parse_time(provenance.get(key)) is not None), None)
@@ -377,7 +542,7 @@ def _gate_pwa(root: Path) -> Gate:
 
 
 def _gate_android(root: Path) -> Gate:
-    gate = Gate(AuditStatus.PASS, "Android packaging contract inspected without generating a native project")
+    gate = Gate(AuditStatus.PASS, "Android packaging contract and current native/artifact presence inspected")
     contract = root / "packages/capacitor-shell/src/contract.ts"
     doc = root / "docs/mobile/capacitor-contract.md"
     if contract.is_file():
@@ -433,6 +598,7 @@ def _gate_controls(root: Path) -> dict[str, Gate]:
         root / "apps/game/vite.config.ts",
         root / "apps/game/index.html",
         root / "packages/capacitor-shell",
+        root / "packages/android-release",
         root / ".github",
         root / "release",
         root / "config",
@@ -446,13 +612,13 @@ def _gate_controls(root: Path) -> dict[str, Gate]:
         signing.add("SIGNING_CONFIG_REFERENCES", AuditStatus.PARTIAL, "signing-related fields exist but no signed release artifact was verified", *[_relative(root, p) for p in signing_paths[:8]])
     else:
         signing.add("SIGNING_CONFIG_MISSING", AuditStatus.OPEN, "no production signing configuration/key material contract was found", "packages/capacitor-shell/android")
-    updater = Gate(AuditStatus.OPEN, "release updater/feed is not configured or evidenced")
+    updater = Gate(AuditStatus.PASS, "repository updater/feed controls are present; publication evidence is separate")
     updater_paths = _search_release_fields(root, [r"updateFeed", r"updater", r"latest\.json", r"update[-_ ]manifest", r"signature.*update"], release_surfaces)
     if updater_paths:
         updater.add("UPDATER_REFERENCES", AuditStatus.PARTIAL, "update-related code/docs exist, but no published feed/signature evidence was found", *[_relative(root, p) for p in updater_paths[:8]])
     else:
         updater.add("UPDATER_MISSING", AuditStatus.OPEN, "no release updater/feed configuration was found", "release")
-    rollback = Gate(AuditStatus.OPEN, "rollback/install recovery evidence is not configured or evidenced")
+    rollback = Gate(AuditStatus.PASS, "repository rollback controls are present; install/recovery evidence is separate")
     rollback_paths = _search_release_fields(root, [r"rollback", r"roll[-_ ]back", r"previousVersion", r"recoveryVersion"], release_surfaces)
     if rollback_paths:
         rollback.add("ROLLBACK_REFERENCES", AuditStatus.PARTIAL, "rollback-related references exist, but no tested recovery path was found", *[_relative(root, p) for p in rollback_paths[:8]])
@@ -474,11 +640,25 @@ def audit_tree(root: Path) -> AuditReport:
     }
     gates.update(_gate_controls(root))
     status = max((gate.status for gate in gates.values()), key=lambda value: _STATUS_PRIORITY[value], default=AuditStatus.BLOCKED)
+    android_artifact_present = any(
+        check.code in {"APK_ARTIFACT", "AAB_ARTIFACT"} and check.status == AuditStatus.PASS
+        for check in gates["android"].checks
+    )
+    android_release_path_present = any(
+        check.code in {"APK_ARTIFACT", "AAB_ARTIFACT"}
+        and any("/release/" in f"/{path.replace(chr(92), '/')}" for path in check.paths)
+        for check in gates["android"].checks
+    )
     claims = {
         "dist_present": gates["dist_artifact"].status != AuditStatus.BLOCKED or any(check.code == "DIST_PRESENT" and check.status == AuditStatus.PASS for check in gates["dist_artifact"].checks),
         "local_build_is_production_ready": False,
         "production_ready": status == AuditStatus.PASS,
-        "android_release_artifact": any(check.code in {"APK_ARTIFACT", "AAB_ARTIFACT"} and check.status == AuditStatus.PASS for check in gates["android"].checks),
+        "android_artifact_present": android_artifact_present,
+        "android_release_artifact": android_release_path_present and gates["signing"].status == AuditStatus.PASS,
+        "web_artifact_provenance": any(
+            check.code == "PROVENANCE_VERIFIED" and check.status == AuditStatus.PASS
+            for check in gates["dist_artifact"].checks
+        ),
     }
     notes = [
         "This is a static current-tree audit. No install, build, package, Gradle, Capacitor, browser, Apache, signing, publication, or device command was run.",

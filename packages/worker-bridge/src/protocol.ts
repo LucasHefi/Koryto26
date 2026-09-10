@@ -1,3 +1,6 @@
+import { preflightExpandedCommand, preflightExpandedRequest } from './expanded-budget.ts';
+import { preflightExpandedResponse } from './expanded-response-budget.ts';
+
 export const WORKER_BRIDGE_PROTOCOL_VERSION = 1 as const;
 
 export type JsonPrimitive = null | string | boolean | number;
@@ -252,6 +255,9 @@ function validateProtocolHeader(record: Record<string, unknown>, expectedKind: s
 
 export function parseEngineCommand(input: unknown): Result<EngineCommand, ProtocolValidationError> {
   try {
+    const expanded = preflightExpandedCommand(input);
+    if (expanded.status === 'invalid') return fail(validationError('Expanded command failed bounded data validation.', '$.command'));
+    if (expanded.status === 'valid') input = expanded.value;
     if (!isPlainObject(input)) return fail(validationError('EngineCommand must be a plain object.', '$.command'));
     const fields = rejectUnknownFields(input, ['schemaVersion', 'kind', 'commandId', 'idempotencyKey', 'issuedAt', 'expectedSequence', 'type', 'payload'], '$.command');
     if (fields.ok === false) return fields;
@@ -402,6 +408,9 @@ export function createErrorEnvelope(input: ErrorEnvelopeInput): ErrorEnvelope {
 
 export function parseWorkerBridgeRequest(input: unknown): Result<WorkerBridgeRequest, ProtocolValidationError> {
   try {
+    const expanded = preflightExpandedRequest(input);
+    if (expanded.status === 'invalid') return fail(validationError('Expanded request failed bounded data validation.'));
+    if (expanded.status === 'valid') input = expanded.value;
     if (!isPlainObject(input)) return fail(validationError('Worker bridge request must be a plain object.'));
     if (!hasSafeExternalShape(input) || !validateExternalEnvelope(input)) return fail(validationError('Worker bridge request is not cloneable.'));
     const parsed = parseRequestRecord(input);
@@ -416,6 +425,9 @@ export const parseEngineCommandTransportEnvelope = parseWorkerBridgeRequest;
 
 export function parseWorkerBridgeResponse(input: unknown): Result<WorkerBridgeResponse, ProtocolValidationError> {
   try {
+    const expanded = preflightExpandedResponse(input);
+    if (expanded.status === 'invalid') return fail(validationError('Expanded response failed bounded data validation.'));
+    if (expanded.status === 'valid') input = expanded.value;
     if (!isPlainObject(input)) return fail(validationError('Worker bridge response must be a plain object.'));
     if (!hasSafeExternalShape(input) || !validateExternalEnvelope(input)) return fail(validationError('Worker bridge response is not cloneable.'));
     const kind = ownData(input, 'kind')

@@ -6,4 +6,14 @@ export default defineConfig({
   // Relative URLs keep the same dist deployable at root and below a prefix.
   base: './',
   plugins: [react()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          react: ['react', 'react-dom'],
+          dexie: ['dexie'],
+        },
+      },
+    },
+  },
 })

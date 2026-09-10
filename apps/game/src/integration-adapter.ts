@@ -18,6 +18,8 @@ import {
   runLegislationPipeline,
   type LegislationPipelineEvent,
 } from '../../../packages/legislation/src/index.ts'
+import { CZECH_1993_EVENTS_SCENARIO_PACK, CZECH_1993_HAVEL_SCENARIO_PACK, CZECH_1993_MACRO_SCENARIO_PACK, createEmptyResearchCatalog, type ResearchCatalog } from '../../../packages/historical-data/src/index.ts'
+import { CZECH_1993_MEDIA_REGISTRY } from '../../../packages/media-ecosystem/src/czech-1993.ts'
 import {
   runElection,
   type ElectionCandidate,
@@ -25,10 +27,110 @@ import {
 } from '../../../packages/parliament-elections/src/index.ts'
 
 export const MVP_SEED = 260426 as const
-export const START_DATE = '2026-04-01' as const
-export const IMPLEMENTATION_DATE = '2026-05-15' as const
-export const MEDIA_DATE = '2026-05-16' as const
-export const ELECTION_DATE = '2026-06-15' as const
+
+const HISTORICAL_PACK = CZECH_1993_HAVEL_SCENARIO_PACK
+function historicalStringFact(factId: string): string {
+  const fact = HISTORICAL_PACK.facts.find((candidate) => candidate.factId === factId)
+  if (fact === undefined || typeof fact.value !== 'string') throw new Error("Historický fakt není dostupný jako text.")
+  return fact.value
+}
+
+const PRESIDENT_PERSON = HISTORICAL_PACK.people.find((person) => person.personId === 'person:vaclav-havel')
+if (PRESIDENT_PERSON === undefined) throw new Error('Historický balíček neobsahuje Václava Havla.')
+const PRESIDENT_NAME = PRESIDENT_PERSON.displayName
+
+function historicalMacroMetric(factId: string, label: string, detail: string): HistoricalMetricView {
+  const fact = CZECH_1993_MACRO_SCENARIO_PACK.facts.find((candidate) => candidate.factId === factId)
+  if (fact === undefined || typeof fact.value !== "object" || fact.value === null || Array.isArray(fact.value)) throw new Error("Historický makro fakt není dostupný.")
+  const rawValue = (fact.value as { readonly value?: unknown }).value
+  if (typeof rawValue !== "number") throw new Error("Historický makro fakt nemá číselnou hodnotu.")
+  const sourceId = fact.sourceIds[0]
+  if (sourceId === undefined) throw new Error("Historický makro fakt nemá zdroj.")
+  return { id: factId, label, value: String(rawValue).replace(".", ","), detail, sourceId }
+}
+
+const HISTORICAL_GOVERNMENT_MEMBERS: readonly HistoricalGovernmentMemberView[] = HISTORICAL_PACK.offices
+  .filter((office) => office.personId !== 'person:vaclav-havel')
+  .map((office) => {
+    const person = HISTORICAL_PACK.people.find((candidate) => candidate.personId === office.personId)
+    const sourceId = office.sourceIds[0]
+    if (person === undefined || sourceId === undefined) throw new Error('Historický roster vlády není úplný.')
+    return { id: office.tenureId, name: person.displayName, office: office.office, sourceId }
+  })
+
+const HISTORICAL_PARTIES: readonly HistoricalPartyView[] = (() => {
+  const fact = HISTORICAL_PACK.facts.find((candidate) => candidate.factId === 'fact:parliament-election-1992-results')
+  if (fact === undefined || typeof fact.value !== 'object' || fact.value === null || Array.isArray(fact.value)) throw new Error('Historické výsledky voleb nejsou dostupné.')
+  const parties = (fact.value as { readonly parties?: unknown }).parties
+  if (!Array.isArray(parties)) throw new Error('Historické strany nejsou dostupné.')
+  const sourceId = fact.sourceIds[0]
+  if (sourceId === undefined) throw new Error('Historické výsledky voleb nemají zdroj.')
+  return parties.map((party, index) => {
+    if (typeof party !== 'object' || party === null || Array.isArray(party)) throw new Error('Historický záznam strany je neplatný.')
+    const record = party as { readonly id?: unknown; readonly name?: unknown; readonly votes?: unknown; readonly share?: unknown; readonly seats?: unknown }
+    if (typeof record.id !== 'string' || typeof record.name !== 'string' || typeof record.votes !== 'number' || typeof record.share !== 'number' || typeof record.seats !== 'number') throw new Error('Historický záznam strany je neúplný.')
+    return { id: `historical-party-${index}-${record.id}`, name: record.name, votes: record.votes, share: record.share, seats: record.seats, sourceId }
+  })
+})()
+
+const HISTORICAL_ARCHIVE_TOPICS: readonly string[] = CZECH_1993_MACRO_SCENARIO_PACK.facts
+  .filter((fact) => fact.factId.startsWith('fact:media-archive:'))
+  .map((fact) => {
+    if (typeof fact.value !== 'object' || fact.value === null || Array.isArray(fact.value)) throw new Error('Archivní téma není platné.')
+    const topic = (fact.value as { readonly topic?: unknown }).topic
+    if (typeof topic !== 'string') throw new Error('Archivní téma nemá název.')
+    return topic
+  })
+
+const HISTORICAL_INTERNATIONAL_EVENTS: readonly HistoricalInternationalEventView[] = CZECH_1993_EVENTS_SCENARIO_PACK.facts.map((fact) => {
+  if (typeof fact.value !== 'object' || fact.value === null || Array.isArray(fact.value)) throw new Error('Mezinárodní historická událost není platná.')
+  const value = fact.value as { readonly organization?: unknown; readonly date?: unknown; readonly status?: unknown }
+  const sourceId = fact.sourceIds[0]
+  if (typeof value.organization !== 'string' || typeof value.date !== 'string' || typeof value.status !== 'string' || sourceId === undefined) throw new Error('Mezinárodní historická událost je neúplná.')
+  return { id: fact.factId, organization: value.organization, date: value.date, status: value.status, sourceId }
+})
+
+const HISTORICAL_MACRO_FACTS: readonly HistoricalMetricView[] = [
+  historicalMacroMetric("fact:macro:gdp-growth:1993", "Reálný růst HDP", "1993 · % meziročně"),
+  historicalMacroMetric("fact:macro:inflation:1993", "Průměrná inflace", "1993 · % meziročně"),
+  historicalMacroMetric("fact:macro:unemployment:1993", "Nezaměstnanost", "1993 · ILO/VŠPS"),
+  historicalMacroMetric("fact:macro:budget-balance:1993", "Saldo státního rozpočtu", "1993 · mil. Kč · přebytek kladně"),
+  historicalMacroMetric("fact:macro:dem-exchange-rate:1993-01", "Kurz CZK/DEM", "leden 1993 · měsíční průměr"),
+]
+
+function historicalExchangeRatesFor(predicate: 'monthly-average-exchange-rate' | 'quarterly-average-exchange-rate'): readonly HistoricalExchangeRateView[] {
+  return CZECH_1993_MACRO_SCENARIO_PACK.facts
+    .filter((fact) => fact.predicate === predicate)
+    .map((fact) => {
+      if (typeof fact.value !== 'object' || fact.value === null || Array.isArray(fact.value)) throw new Error('Historický kurzový fakt není platný.')
+      const value = fact.value as { readonly period?: unknown; readonly value?: unknown; readonly quote?: unknown }
+      const sourceId = fact.sourceIds[0]
+      if (typeof value.period !== 'string' || typeof value.value !== 'number' || value.quote !== 'CZK-per-DEM' || sourceId === undefined) throw new Error('Historický kurzový fakt je neúplný.')
+      return { id: fact.factId, period: value.period, value: value.value, observedAt: fact.observedAt, sourceId }
+    })
+}
+
+const HISTORICAL_EXCHANGE_RATES = historicalExchangeRatesFor('monthly-average-exchange-rate')
+const HISTORICAL_QUARTERLY_EXCHANGE_RATES = historicalExchangeRatesFor('quarterly-average-exchange-rate')
+
+const HISTORICAL_FINANCIAL_EVENTS: readonly HistoricalFinancialEventView[] = CZECH_1993_MACRO_SCENARIO_PACK.facts
+  .filter((fact) => fact.factId.startsWith('fact:public-event:'))
+  .map((fact) => {
+    if (typeof fact.value !== 'object' || fact.value === null || Array.isArray(fact.value)) throw new Error('Historická finanční událost není platná.')
+    const value = fact.value as { readonly eventType?: unknown; readonly status?: unknown; readonly date?: unknown; readonly year?: unknown; readonly note?: unknown }
+    const sourceId = fact.sourceIds[0]
+    if (typeof value.eventType !== 'string' || typeof value.status !== 'string' || typeof value.note !== 'string' || sourceId === undefined) throw new Error('Historická finanční událost je neúplná.')
+    const date = typeof value.date === 'string' ? value.date : undefined
+    const year = typeof value.year === 'string' ? value.year : undefined
+    if (date === undefined && year === undefined) throw new Error('Historická finanční událost nemá datum ani rok.')
+    return { id: fact.factId, eventType: value.eventType, date, year, status: value.status, note: value.note, sourceId }
+  })
+
+export const STATE_FOUNDING_DATE = historicalStringFact('fact:state-founded:1993-01-01')
+export const START_DATE = historicalStringFact('fact:havel-oath:1993-02-02')
+export const IMPLEMENTATION_DATE = '1993-03-18' as const
+export const MEDIA_DATE = '1993-03-19' as const
+export const ELECTION_DATE = '1993-04-18' as const
 
 export interface BriefingFactView {
   readonly id: string
@@ -86,6 +188,56 @@ export interface BudgetPreview {
   readonly revenue: number
 }
 
+export interface HistoricalMetricView {
+  readonly id: string
+  readonly label: string
+  readonly value: string
+  readonly detail: string
+  readonly sourceId: string
+}
+
+export interface HistoricalExchangeRateView {
+  readonly id: string
+  readonly period: string
+  readonly value: number
+  readonly observedAt: string
+  readonly sourceId: string
+}
+
+export interface HistoricalGovernmentMemberView {
+  readonly id: string
+  readonly name: string
+  readonly office: string
+  readonly sourceId: string
+}
+
+export interface HistoricalInternationalEventView {
+  readonly id: string
+  readonly organization: string
+  readonly date: string
+  readonly status: string
+  readonly sourceId: string
+}
+
+export interface HistoricalFinancialEventView {
+  readonly id: string
+  readonly eventType: string
+  readonly date?: string
+  readonly year?: string
+  readonly status: string
+  readonly note: string
+  readonly sourceId: string
+}
+
+export interface HistoricalPartyView {
+  readonly id: string
+  readonly name: string
+  readonly votes: number
+  readonly share: number
+  readonly seats: number
+  readonly sourceId: string
+}
+
 export interface TimelineEventView {
   readonly id: 'implementation' | 'media' | 'election'
   readonly date: string
@@ -120,7 +272,24 @@ export interface ElectionOutcome {
 }
 
 export interface VerticalSliceScenario {
+  readonly researchCatalog: ResearchCatalog
   readonly seed: number
+  readonly historicalPackId: string
+  readonly historicalDataCutoff: string
+  readonly historicalSourceCount: number
+  readonly historicalPacks: readonly { readonly packId: string; readonly dataCutoff: string; readonly status: "active" | "available-after-cutoff" }[]
+  readonly historicalMediaRegistryId: string
+  readonly historicalMacroFacts: readonly HistoricalMetricView[]
+  readonly historicalExchangeRates: readonly HistoricalExchangeRateView[]
+  readonly historicalQuarterlyExchangeRates: readonly HistoricalExchangeRateView[]
+  readonly historicalFinancialEvents: readonly HistoricalFinancialEventView[]
+  readonly historicalGovernmentMembers: readonly HistoricalGovernmentMemberView[]
+  readonly historicalElectionParties: readonly HistoricalPartyView[]
+  readonly historicalInternationalEvents: readonly HistoricalInternationalEventView[]
+  readonly historicalArchiveTopics: readonly string[]
+  readonly historicalVerifiedEventCount: number
+  readonly stateFoundedDate: string
+  readonly president: string
   readonly startDate: string
   readonly roleLabel: string
   readonly situation: string
@@ -225,7 +394,7 @@ function mapLegislationEvents(events: readonly LegislationPipelineEvent[]): Legi
 function createBudgetPreview(): BudgetPreview {
   const proposal = createStateBudgetProposal({
     budgetId: 'budget-2026-reform',
-    fiscalYear: 2026,
+    fiscalYear: 1993,
     proposedOn: START_DATE,
     annualSpending: 1_240_000_000,
     annualRevenue: 1_212_000_000,
@@ -240,7 +409,7 @@ function createBudgetPreview(): BudgetPreview {
 function createBudgetOutcome(): LegislationOutcome['budget'] {
   const proposal = createStateBudgetProposal({
     budgetId: 'budget-2026-reform',
-    fiscalYear: 2026,
+    fiscalYear: 1993,
     proposedOn: START_DATE,
     annualSpending: 1_240_000_000,
     annualRevenue: 1_212_000_000,
@@ -267,7 +436,7 @@ function createElectionOutcome(seed: number): ElectionOutcome {
     date: ELECTION_DATE,
     rule: {
       ruleId: 'simulation-dhondt-20',
-      validFrom: '2026-01-01',
+      validFrom: '1993-01-01',
       seatsToAllocate: 20,
       allocation: 'd-hondt',
       voteThreshold: 0.05,
@@ -295,11 +464,32 @@ function createElectionOutcome(seed: number): ElectionOutcome {
   }
 }
 
-export function createVerticalSliceAdapter(): VerticalSliceAdapter {
+export function createVerticalSliceAdapter(researchCatalog: ResearchCatalog = createEmptyResearchCatalog()): VerticalSliceAdapter {
   const scheduler = createTimelineScheduler()
   const scheduledEvents = timelineEvents(scheduler)
   const scenario: VerticalSliceScenario = {
     seed: MVP_SEED,
+    researchCatalog,
+    historicalPackId: HISTORICAL_PACK.manifest.packId,
+    historicalDataCutoff: HISTORICAL_PACK.manifest.dataCutoff,
+    historicalSourceCount: HISTORICAL_PACK.provenance.length,
+    historicalMediaRegistryId: CZECH_1993_MEDIA_REGISTRY.registryId,
+    historicalMacroFacts: HISTORICAL_MACRO_FACTS,
+    historicalExchangeRates: HISTORICAL_EXCHANGE_RATES,
+    historicalQuarterlyExchangeRates: HISTORICAL_QUARTERLY_EXCHANGE_RATES,
+    historicalFinancialEvents: HISTORICAL_FINANCIAL_EVENTS,
+    historicalGovernmentMembers: HISTORICAL_GOVERNMENT_MEMBERS,
+    historicalElectionParties: HISTORICAL_PARTIES,
+    historicalInternationalEvents: HISTORICAL_INTERNATIONAL_EVENTS,
+    historicalArchiveTopics: HISTORICAL_ARCHIVE_TOPICS,
+    historicalVerifiedEventCount: CZECH_1993_MACRO_SCENARIO_PACK.facts.filter((fact) => fact.factId.startsWith("fact:public-event:") || fact.factId.startsWith("fact:media-archive:")).length + CZECH_1993_EVENTS_SCENARIO_PACK.facts.length,
+    historicalPacks: [
+      { packId: HISTORICAL_PACK.manifest.packId, dataCutoff: HISTORICAL_PACK.manifest.dataCutoff, status: "active" },
+      { packId: CZECH_1993_MACRO_SCENARIO_PACK.manifest.packId, dataCutoff: CZECH_1993_MACRO_SCENARIO_PACK.manifest.dataCutoff, status: "available-after-cutoff" },
+      { packId: CZECH_1993_EVENTS_SCENARIO_PACK.manifest.packId, dataCutoff: CZECH_1993_EVENTS_SCENARIO_PACK.manifest.dataCutoff, status: "available-after-cutoff" },
+    ],
+    stateFoundedDate: STATE_FOUNDING_DATE,
+    president: PRESIDENT_NAME,
     startDate: START_DATE,
     roleLabel: 'Pověřená předsedkyně vlády',
     situation: 'Ráno po těsném hlasování. Máte 75 dní, než se země vrátí k volbám.',
@@ -340,7 +530,7 @@ export function createVerticalSliceAdapter(): VerticalSliceAdapter {
     ],
     poll: {
       pollster: 'Institut veřejného mínění',
-      fieldwork: '16.–18. 5. 2026 · n = 1 200',
+      fieldwork: '16.–18. 3. 1993 · n = 1 200',
       marginOfError: '± 2,8 p. b.',
       results: [
         { label: 'Občanská obnova', share: 38 },

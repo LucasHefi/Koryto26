@@ -4,12 +4,18 @@ import { createCommandEnvelope } from './engine-worker.ts'
 import type { AppAction, ApplicationDispatchResult, ApplicationError, ApplicationIntegration, ApplicationIntegrationOptions, ApplicationState, ApplicationViewModel } from './ports.ts'
 import { parseProjectionSnapshot, type ProjectionSnapshot } from './projection.ts'
 import { isTrustedAction } from './trusted-action.ts'
+import { isTrustedExpandedAction, matchesExpandedAction, matchesExpandedViewModel, matchesExpandedContinuity, type TrustedExpandedAction } from './expanded-action.ts'
+import type { ExpandedProjection } from '../../engine-core/src/expanded/public.ts'
+
+type DispatchAction = AppAction | TrustedExpandedAction
 
 const DEFAULT_ISSUED_AT = '2026-08-13T00:00:00.000Z'
 function freezeViewModel(value: ApplicationViewModel): ApplicationViewModel { return Object.freeze({ date: value.date, dayIndex: value.dayIndex, month: value.month, year: value.year, paused: value.paused, treasury: value.treasury }) }
 function invalid(message: string, commandId?: string): ApplicationError { return { code: 'INVALID_COMMAND', message, ...(commandId === undefined ? {} : { commandId }) } }
-function mapAction(action: AppAction, commandId: string, expectedSequence: number, issuedAt: string): EngineCommand {
+function mapAction(action: DispatchAction, commandId: string, expectedSequence: number, issuedAt: string): EngineCommand {
   switch (action.type) {
+    case 'expanded-action': return createCommandEnvelope({ commandId, idempotencyKey: commandId, issuedAt, expectedSequence, type: action.type, payload: { schemaVersion: action.schemaVersion, rulesId: action.rulesId, action: action.action } })
+    case 'campaign-action': return createCommandEnvelope({ commandId, idempotencyKey: commandId, issuedAt, expectedSequence, type: action.type, payload: { intent: action.intent, choice: action.choice } })
     case 'advance-requested':
       if ((action.unit !== 'day' && action.unit !== 'month') || !Number.isSafeInteger(action.amount) || action.amount <= 0) throw new Error('advance-requested requires a positive day or month amount.')
       return createCommandEnvelope({ commandId, idempotencyKey: commandId, issuedAt, expectedSequence, type: 'advance', payload: { unit: action.unit, amount: action.amount } })
@@ -59,8 +65,18 @@ function getAuthoritativeSequence(error: unknown, fallback: number): number {
   return error instanceof WorkerBridgeProtocolError && error.sequence !== undefined ? error.sequence : fallback
 }
 
-function assertProjectionActionCorrelation(projection: ProjectionSnapshot, action: AppAction): void {
+function assertProjectionActionCorrelation(projection: ProjectionSnapshot, action: DispatchAction): void {
   const event = projection.events?.[0]
+  if (action.type === 'expanded-action') {
+    if (projection.expanded === undefined || event?.type !== 'expanded-command' || !matchesExpandedAction(event.command, action)) throw new WorkerBridgeProtocolError('INVALID_MESSAGE', 'Expanded response does not match the complete dispatched command.')
+    return
+  }
+  if (projection.expanded !== undefined || event?.type === 'expanded-command') throw new WorkerBridgeProtocolError('INVALID_MESSAGE', 'Expanded response does not match the dispatched action.')
+  if (action.type === 'campaign-action') {
+    if (projection.campaign === undefined || event?.type !== 'campaign-command' || event.intent !== action.intent || event.choice !== action.choice) throw new WorkerBridgeProtocolError('INVALID_MESSAGE', 'Campaign response does not match the dispatched intent.')
+    return
+  }
+  if (projection.campaign !== undefined || event?.type === 'campaign-command') throw new WorkerBridgeProtocolError('INVALID_MESSAGE', 'Campaign response does not match the dispatched intent.')
   if (event === undefined) {
     if (action.type.startsWith('synthetic-')) throw new WorkerBridgeProtocolError('INVALID_MESSAGE', 'Synthetic worker response is missing its authoritative event.')
     return
@@ -91,6 +107,7 @@ export function createApplicationIntegration(options: ApplicationIntegrationOpti
   let expectedSequence = 0
   let nextIssuedSequence = 0
   let indeterminate: { readonly actionKey: string; readonly command: EngineCommand } | undefined
+  let lastAcceptedExpanded: ExpandedProjection | undefined
   let state: ApplicationState = Object.freeze({ status: 'idle' })
   let closed = false
   const publish = (next: ApplicationState): void => { state = Object.freeze(next); for (const listener of listeners) listener(state) }
@@ -100,8 +117,8 @@ export function createApplicationIntegration(options: ApplicationIntegrationOpti
       const next = Object.freeze({ status: 'error', error, sequence: expectedSequence }) as Extract<ApplicationState, { status: 'error' }>
       publish(next); return { ok: false, error, state: next }
     }
-    if (!isTrustedAction(action)) {
-      const applicationError = invalid('Only trusted actions created by createTrustedAction may be dispatched.')
+    if (!isTrustedAction(action) && !isTrustedExpandedAction(action)) {
+      const applicationError = invalid('Only actions created by a supported trusted factory may be dispatched.')
       const next = Object.freeze({ status: 'error', error: applicationError, sequence: expectedSequence }) as Extract<ApplicationState, { status: 'error' }>
       publish(next); return { ok: false, error: applicationError, state: next }
     }
@@ -138,11 +155,16 @@ export function createApplicationIntegration(options: ApplicationIntegrationOpti
           if (!parsedProjection.ok) throw new WorkerBridgeProtocolError('INVALID_MESSAGE', parsedProjection.error)
           projection = parsedProjection.value
           assertProjectionActionCorrelation(projection, action)
+          if (projection.expanded !== undefined && !matchesExpandedViewModel(response.viewModel, projection.expanded)) throw new WorkerBridgeProtocolError('INVALID_MESSAGE', 'Expanded response view model does not match its public projection.')
           if (projection.sequence !== response.sequence || projection.stateHash !== response.stateHash) throw new WorkerBridgeProtocolError('INVALID_MESSAGE', 'Worker response projection does not match its envelope.')
           if (viewModel.date !== projection.date || viewModel.dayIndex !== projection.dayIndex) throw new WorkerBridgeProtocolError('INVALID_MESSAGE', 'Worker response view model date does not match its projection.')
+          if (projection.expanded !== undefined) {
+            if (action.type !== 'expanded-action' || !matchesExpandedContinuity(lastAcceptedExpanded, projection.expanded, action)) throw new WorkerBridgeProtocolError('INVALID_MESSAGE', 'Expanded response does not continue the last accepted public state.')
+          } else if (lastAcceptedExpanded !== undefined) throw new WorkerBridgeProtocolError('INVALID_MESSAGE', 'An expanded runtime cannot publish another domain branch.')
        }
       const readyState = Object.freeze({ status: 'ready', sequence: response.sequence, stateHash: response.stateHash, viewModel }) as Extract<ApplicationState, { status: 'ready' }>
       indeterminate = undefined
+      if (projection.expanded !== undefined) lastAcceptedExpanded = projection.expanded
       publish(readyState)
         return { ok: true, value: { requestId: response.requestId, sequence: response.sequence, stateHash: response.stateHash, viewModel, projection, state: readyState } }
     } catch (error: unknown) {

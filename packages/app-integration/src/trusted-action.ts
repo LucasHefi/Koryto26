@@ -1,4 +1,5 @@
 import type { AppAction, AppActionType } from './ports.ts'
+import { isCampaignChoice, type CampaignIntent } from '../../engine-core/src/game-campaign.ts'
 
 // This capability never crosses the module boundary.  In particular, action
 // validation below only examines the scalar arguments supplied to the factory.
@@ -14,6 +15,7 @@ export function isTrustedAction(value: unknown): value is AppAction {
   return value !== null && typeof value === 'object' && trusted.has(value)
 }
 
+export function createTrustedAction(type: 'campaign-action', intent: CampaignIntent, choice: string): AppAction
 export function createTrustedAction(type: 'advance-requested', unit: 'day' | 'month', amount: number): AppAction
 export function createTrustedAction(type: 'treasury-adjustment-requested', delta: number): AppAction
 export function createTrustedAction(type: 'pause-requested', paused: boolean): AppAction
@@ -30,6 +32,9 @@ export function createTrustedAction(type: AppActionType, ...values: unknown[]): 
   if (expected === undefined || values.length !== expected) throw new TypeError('Invalid trusted action arity.')
 
   switch (type) {
+    case 'campaign-action':
+      if (!isCampaignChoice(values[0], values[1])) throw new TypeError('Invalid campaign intent or choice.')
+      return make({ type, intent: values[0] as CampaignIntent, choice: values[1] as string })
     case 'advance-requested':
       if ((values[0] !== 'day' && values[0] !== 'month') || !positiveSafeInteger(values[1])) throw new TypeError('Invalid trusted action fields.')
       return make({ type, unit: values[0], amount: values[1] as number })
@@ -68,6 +73,7 @@ export function createTrustedAction(type: AppActionType, ...values: unknown[]): 
 }
 
 function expectedArgumentCount(type: AppActionType, values: readonly unknown[]): number | undefined {
+  if (type === 'campaign-action') return 2
   if (type === 'synthetic-respond-offer') return values[0] === 'accepted' ? 1 : 2
   if (type === 'advance-requested' || type === 'synthetic-publish-poll' || type === 'synthetic-resolve-election') return type === 'advance-requested' ? 2 : type === 'synthetic-publish-poll' ? 4 : 3
   if (type === 'treasury-adjustment-requested' || type === 'pause-requested' || type === 'synthetic-advance-time') return 1
@@ -86,6 +92,7 @@ function validVotes(values: readonly unknown[]): values is readonly [number, num
 }
 
 const actionKeys: Readonly<Record<AppActionType, readonly string[]>> = {
+  'campaign-action': ['type', 'intent', 'choice'],
   'advance-requested': ['type', 'unit', 'amount'], 'treasury-adjustment-requested': ['type', 'delta'], 'pause-requested': ['type', 'paused'],
   'synthetic-open-agenda': ['type'], 'synthetic-open-negotiation': ['type'], 'synthetic-make-offer': ['type', 'offerId', 'actorId', 'subject'],
   'synthetic-respond-offer': ['type', 'outcome', 'reason'], 'synthetic-propose-legislation': ['type', 'proposalId', 'title'], 'synthetic-approve-legislation': ['type'],
@@ -114,6 +121,7 @@ export function deserializeTrustedAction(serialized: string): AppAction {
   if (!exactKeys(record, keys)) throw new TypeError('Invalid serialized action.')
   const actionType = type as AppActionType
   switch (actionType) {
+    case 'campaign-action': return createTrustedAction(actionType, record.intent as CampaignIntent, record.choice as string)
     case 'advance-requested': return createTrustedAction(actionType, record.unit as 'day' | 'month', record.amount as number)
     case 'treasury-adjustment-requested': return createTrustedAction(actionType, record.delta as number)
     case 'pause-requested': return createTrustedAction(actionType, record.paused as boolean)

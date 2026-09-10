@@ -4,8 +4,11 @@
   "version": "0.1.0",
   "packageManager": "pnpm@9.15.9",
   "scripts": {
-    "build": "corepack pnpm --filter @koryto26/game build",
-    "test": "corepack pnpm --filter @koryto26/game test",
+    "build": "node tools/release/web-artifact.mjs build",
+    "e2e:android": "node tests/e2e/android-runner.mjs",
+    "release:web": "node tools/release/web-artifact.mjs build",
+    "release:web:verify": "node tools/release/web-artifact.mjs verify",
+    "test": "corepack pnpm --filter @koryto26/game test && node tools/release/web-artifact.test.mjs",
     "typecheck": "corepack pnpm --filter @koryto26/game typecheck"
   }
 }

@@ -89,3 +89,30 @@ test('browser save adapter commits and validates a complete save envelope by rea
   assert.equal(envelope.kind, 'SaveEnvelope')
   assert.equal(typeof envelope.checksum, 'string')
 })
+
+test('save for update rejects without an explicit storage or runtime adapter', async () => {
+  let touched = false
+  const implicitStorage = {
+    getItem: () => {
+      touched = true
+      return null
+    },
+    setItem: () => {
+      touched = true
+    },
+  }
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { localStorage: implicitStorage },
+  })
+
+  try {
+    await assert.rejects(
+      createSaveForUpdate(() => createInitialGameState())(),
+      /explicit storage or runtime adapter/i,
+    )
+    assert.equal(touched, false)
+  } finally {
+    delete (globalThis as { window?: unknown }).window
+  }
+})

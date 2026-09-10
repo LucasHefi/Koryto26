@@ -11,6 +11,10 @@ const ROOT = path.resolve(SCRIPT_DIR, '../..');
 const AUTHORITATIVE_ROOTS = ['packages', 'apps'];
 const JSON_ROOTS = ['packages', 'apps', 'tests', 'tools'];
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', 'coverage', '.vite', '.cache']);
+const SKIP_TREES = new Set([
+  path.join(ROOT, 'packages/capacitor-shell/android/app/src/main/assets'),
+  path.join(ROOT, 'packages/capacitor-shell/android/capacitor-cordova-android-plugins'),
+]);
 const SOURCE_EXTENSIONS = new Set(['.cjs', '.js', '.jsx', '.mjs', '.ts', '.tsx']);
 const FORBIDDEN_PATTERNS = [
   { label: 'Math.random()', pattern: /\bMath\s*\.\s*random\s*\(/g },
@@ -63,8 +67,9 @@ async function walkFiles(directory, predicate, result = []) {
 
   for (const entry of entries) {
     if (entry.isDirectory()) {
-      if (!SKIP_DIRS.has(entry.name)) {
-        await walkFiles(path.join(directory, entry.name), predicate, result);
+      const childDirectory = path.join(directory, entry.name);
+      if (!SKIP_DIRS.has(entry.name) && !SKIP_TREES.has(childDirectory)) {
+        await walkFiles(childDirectory, predicate, result);
       }
       continue;
     }
@@ -243,7 +248,7 @@ async function validateJsonAndFixtures() {
   console.log(`Schema/fixture validation: ${files.length} JSON document(s), ${fixtureCount} replay fixture(s)`);
 }
 
-async function validateQualityWorkflowActionRefs() {
+async function validateWorkflowActionRefs() {
   let workflowBytes;
   try {
     workflowBytes = await readFile(QUALITY_WORKFLOW);
@@ -257,43 +262,54 @@ async function validateQualityWorkflowActionRefs() {
       `${relative(QUALITY_WORKFLOW)}:1: active workflow does not match the reviewed immutable contract (expected ${REVIEWED_QUALITY_WORKFLOW_SHA256}, actual ${actualWorkflowSha256})`,
     );
   }
-  const contents = workflowBytes.toString('utf8');
-
+  const workflowDirectory = path.join(ROOT, '.github/workflows');
+  const workflowFiles = (await readdir(workflowDirectory, { withFileTypes: true }))
+    .filter((entry) => entry.isFile() && ['.yml', '.yaml'].includes(path.extname(entry.name)))
+    .map((entry) => path.join(workflowDirectory, entry.name))
+    .sort();
+  if (workflowFiles.length === 0) {
+    failures.push('.github/workflows: no workflow files found');
+    return;
+  }
   let referenceCount = 0;
-  contents.split('\n').forEach((line, index) => {
-    if (/^\s*#/.test(line)) return;
-    const lineNumber = index + 1;
-    const usesCount = line.match(UNQUOTED_USES_KEY_PATTERN)?.length ?? 0;
-    const withoutExpressions = line.replace(GITHUB_EXPRESSION_PATTERN, '');
-    const hasUnsupportedSyntax =
-      /^\s*(?:-\s+)?["']/.test(line) ||
-      /^\s*\?/.test(line) ||
-      /[{}]/.test(withoutExpressions) ||
-      UNSUPPORTED_ANCHOR_ALIAS_PATTERN.test(line);
-    if (usesCount === 0 && !hasUnsupportedSyntax) return;
+  for (const workflowFile of workflowFiles) {
+    const contents = await readFile(workflowFile, 'utf8');
+    const label = relative(workflowFile);
+    contents.split('\n').forEach((line, index) => {
+      if (/^\s*#/.test(line)) return;
+      const lineNumber = index + 1;
+      const usesCount = line.match(UNQUOTED_USES_KEY_PATTERN)?.length ?? 0;
+      const withoutExpressions = line.replace(GITHUB_EXPRESSION_PATTERN, '');
+      const hasUnsupportedSyntax =
+        /^\s*(?:-\s+)?["']/.test(line) ||
+        /^\s*\?/.test(line) ||
+        /[{}]/.test(withoutExpressions) ||
+        UNSUPPORTED_ANCHOR_ALIAS_PATTERN.test(line);
+      if (usesCount === 0 && !hasUnsupportedSyntax) return;
 
-    const match = line.match(BLOCK_USES_DECLARATION_PATTERN);
-    if (!match || hasUnsupportedSyntax || usesCount !== 1) {
-      failures.push(`.github/workflows/quality.yml:${lineNumber}: invalid or unsupported uses declaration syntax`);
-      return;
-    }
+      const match = line.match(BLOCK_USES_DECLARATION_PATTERN);
+      if (!match || hasUnsupportedSyntax || usesCount !== 1) {
+        failures.push(`${label}:${lineNumber}: invalid or unsupported uses declaration syntax`);
+        return;
+      }
 
-    const ref = match[1];
-    if (ref.startsWith('./')) return;
-    referenceCount += 1;
-    const parsed = ref.match(ACTION_REF_PATTERN);
-    if (!parsed) {
-      failures.push(`.github/workflows/quality.yml:${lineNumber}: invalid third-party action ref ${ref}`);
-      return;
-    }
-    if (!FULL_COMMIT_PATTERN.test(parsed[1])) {
-      failures.push(`.github/workflows/quality.yml:${lineNumber}: third-party action ref ${ref} must be a lowercase 40-hex commit`);
-    }
-    if (!match[2] || !SEMANTIC_VERSION_COMMENT_PATTERN.test(match[2])) {
-      failures.push(`.github/workflows/quality.yml:${lineNumber}: third-party action ref ${ref} requires a semantic version comment`);
-    }
-  });
-  console.log(`Workflow reference scan: ${referenceCount} third-party action reference(s) checked`);
+      const ref = match[1];
+      if (ref.startsWith('./')) return;
+      referenceCount += 1;
+      const parsed = ref.match(ACTION_REF_PATTERN);
+      if (!parsed) {
+        failures.push(`${label}:${lineNumber}: invalid third-party action ref ${ref}`);
+        return;
+      }
+      if (!FULL_COMMIT_PATTERN.test(parsed[1])) {
+        failures.push(`${label}:${lineNumber}: third-party action ref ${ref} must be a lowercase 40-hex commit`);
+      }
+      if (!match[2] || !SEMANTIC_VERSION_COMMENT_PATTERN.test(match[2])) {
+        failures.push(`${label}:${lineNumber}: third-party action ref ${ref} requires a semantic version comment`);
+      }
+    });
+  }
+  console.log(`Workflow reference scan: ${workflowFiles.length} workflow(s), ${referenceCount} third-party action reference(s) checked`);
 }
 
 function commandText(command, args) {
@@ -319,6 +335,19 @@ function runGate(label, directory, scriptName) {
   return exitCode;
 }
 
+function runCommandGate(label, command, args, directory = ROOT) {
+  console.log(`${dryRun ? 'DRY-RUN' : 'RUN'} ${label}: ${commandText(command, args)} (cwd=${relative(directory)})`);
+  if (dryRun) return 0;
+  const result = spawnSync(command, args, { cwd: directory, env: process.env, stdio: 'inherit' });
+  if (result.error) {
+    console.error(`${label}: runner error: ${result.error.message}`);
+    return 1;
+  }
+  const exitCode = typeof result.status === 'number' ? result.status : 1;
+  if (exitCode !== 0) console.error(`${label}: exit ${exitCode}`);
+  return exitCode;
+}
+
 async function main() {
   console.log(`Koryto26 quality gates${dryRun ? ' (dry-run)' : ''}`);
   console.log(`Authoritative source roots: ${AUTHORITATIVE_ROOTS.join(', ')}`);
@@ -326,7 +355,7 @@ async function main() {
   const { packages } = await validatePackageManifests();
   await scanForbiddenApis();
   await validateJsonAndFixtures();
-  await validateQualityWorkflowActionRefs();
+  await validateWorkflowActionRefs();
 
   if (failures.length > 0) {
     console.error(`Static quality gates FAILED (${failures.length} finding(s))`);
@@ -341,6 +370,12 @@ async function main() {
       if (exitCode !== 0) typecheckAndTestFailures.push(`${packageInfo.name} ${scriptName} (exit ${exitCode})`);
     }
   }
+  const releaseTestExit = runCommandGate(
+    'release artifact contract tests',
+    process.execPath,
+    ['tools/release/web-artifact.test.mjs'],
+  );
+  if (releaseTestExit !== 0) typecheckAndTestFailures.push(`release artifact contract tests (exit ${releaseTestExit})`);
 
   const rootManifestPath = path.join(ROOT, 'package.json');
   const rootManifest = await readJson(rootManifestPath);

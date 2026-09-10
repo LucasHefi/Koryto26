@@ -1,13 +1,22 @@
-import { StrictMode, useEffect, useReducer, useRef, useState, type RefObject } from 'react'
+import { StrictMode, useEffect, useReducer, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createVerticalSliceAdapter, MVP_SEED, type ElectionOutcome, type VerticalSliceAdapter } from './integration-adapter'
-import { createInitialGameState, gameReducer, replayMarker, type GameState } from './game-model'
+import { createInitialGameState, createRestartPlan, createSyntheticElectionRows, gameReducer, persistedActionSequence, preflightImportedSave, replayMarker, shouldShowScenarioFacts, type GameState } from './game-model'
 import { createSaveForUpdate } from './pwa-save'
 import { createPwaUpdateController, registerPwaServiceWorker, type PwaUpdateController, type PwaUpdateState } from './pwa-update'
 import { createWorkerBackedRuntime, type WorkerBackedRuntime, type WorkerRuntimeState } from './worker-runtime'
+import { createTrustedAction, serializeTrustedAction, type AppAction } from '../../../packages/app-integration/src/index.ts'
 import { GameSaveRuntime } from './game-save'
 import { SAVE_RESOURCE_LIMITS } from '../../../packages/save-io/src/index.ts'
-import type { ProjectionMetric, ProjectionSnapshot } from '../../../packages/app-integration/src/projection.ts'
+import type { ProjectionMetric, ProjectionSnapshot, SyntheticProjection } from '../../../packages/app-integration/src/projection.ts'
+import { ResearchEconomyPanel, ResearchMediaPanel, ResearchPoliticsPanel } from './ResearchRegistryPanels.tsx'
+import { HISTORICAL_RESEARCH_CATALOG } from './historical-catalog.ts'
+import { CampaignPanel } from './CampaignPanel.tsx'
+import { MandatePanel } from './MandatePanel.tsx'
+import { NewGamePanel } from './NewGamePanel.tsx'
+import type { GameMode } from '../../../packages/engine-core/src/game-campaign.ts'
+import { replaySavedGame } from './game-replay.ts'
+import { CommandIcon, GameProgress, TacticalMap } from './CommandCenter'
 import './styles.css'
 
 const CZK = new Intl.NumberFormat('cs-CZ', { style: 'currency', currency: 'CZK', maximumFractionDigits: 0 })
@@ -37,7 +46,7 @@ function LoadingState() {
     <section className="state-card" role="status" aria-live="polite" aria-busy="true">
       <span className="state-kicker">PŘÍPRAVA SCÉNÁŘE</span>
       <h2>Načítám jednací sál…</h2>
-      <p>Ověřuji deterministický plán událostí a připravuji podklady pro rozhodnutí.</p>
+      <p>Připravuji republiku, vaše první rozhodnutí a uložený postup.</p>
       <div className="skeleton-line" aria-hidden="true" />
       <div className="skeleton-line short" aria-hidden="true" />
     </section>
@@ -47,7 +56,7 @@ function LoadingState() {
 function ErrorState({ message, onRetry }: { readonly message: string; readonly onRetry: () => void }) {
   return (
     <section className="state-card state-card-error" role="alert">
-      <span className="state-kicker">INTEGRACE NEDOSTUPNÁ</span>
+      <span className="state-kicker">HRA NENÍ PŘIPRAVENA</span>
       <h2>Scénář se nepodařilo připravit.</h2>
       <p>{message}</p>
       <button type="button" className="button button-secondary" onClick={onRetry}>Zkusit znovu</button>
@@ -108,18 +117,19 @@ function OverviewMetric({ definition, metric, snapshot, runtimeStatus }: { reado
   const detailId = `overview-detail-${definition.id.replaceAll('.', '-')}`
   return (
     <article className={`overview-kpi overview-kpi-${overviewStatus}`}>
-      <div className="overview-kpi-head"><span className="kpi-label">{definition.label}</span><span className="kpi-status">{overviewStatus}</span></div>
-      <strong className="kpi-value">{unavailable || metric?.value === undefined ? 'Nedostupné' : `${new Intl.NumberFormat('cs-CZ').format(metric.value)} ${presentationUnit}`}</strong>
-      <p className="kpi-meta">Jednotka: {presentationUnit} · období: {period} · platnost: {validity} · {direction}</p>
-      <p className="kpi-provenance">Původ metriky: {metricProvenance} · původ projekce: {snapshot?.provenance ?? 'unavailable'} · nejistota: {snapshot?.uncertainty ?? 'unavailable'}</p>
+      <div className="overview-kpi-head"><span className="kpi-label">{definition.label}</span><span className="kpi-status">{({ current: 'Potvrzeno', pending: 'Přepočet', stale: 'Starší stav', error: 'Chyba', unavailable: 'Nedostupné' })[overviewStatus]}</span></div>
+      <strong className="kpi-value">{unavailable || metric?.value === undefined ? '—' : `${new Intl.NumberFormat('cs-CZ').format(metric.value)} ${presentationUnit}`}</strong>
+      <p className="kpi-caption">{unavailable ? `Čeká na data · ${presentationUnit}` : `${delta !== undefined && delta !== 0 ? (delta > 0 ? '↑ ' : '↓ ') : ''}${direction} · simulace`}</p>
       <details id={detailId} className="overview-kpi-detail">
         <summary>Vysvětlit indikátor</summary>
+        <p className="kpi-meta">Jednotka: {presentationUnit} · období: {period} · platnost: {validity} · {direction}</p>
+        <p className="kpi-provenance">Původ metriky: {metricProvenance} · původ projekce: {snapshot?.provenance ?? 'unavailable'} · nejistota: {snapshot?.uncertainty ?? 'unavailable'}</p>
         <dl>
           <div><dt>Co se změnilo?</dt><dd>{unavailable ? 'Ověřená hodnota není k dispozici.' : `${direction}.`}</dd></div>
           <div><dt>Proč se to změnilo?</dt><dd>{cause}</dd></div>
           <div><dt>Kdy se projeví další dopad?</dt><dd>Další dopad není poskytnut projekcí.</dd></div>
           <div><dt>Jak jistý je výpočet?</dt><dd>{snapshot?.uncertainty ?? 'Nejistota není k dispozici.'}</dd></div>
-          <div><dt>Co může hráč udělat?</dt><dd>{unavailable ? 'Počkat na typed projekci; UI hodnotu nedopočítává. stale snapshot se nevydává za aktuální.' : 'Rozhodnutí v Agendě může ovlivnit další worker tick.'}</dd></div>
+          <div><dt>Co může hráč udělat?</dt><dd>{unavailable ? 'Pokračovat v agendě. Tento údaj zatím není součástí dostupných herních dat.' : 'Otevřít agendu a rozhodnout o dalším postupu.'}</dd></div>
         </dl>
         {snapshot && <small>tick {snapshot.tick} · sekvence {snapshot.sequence} · marker {snapshot.stateHash.slice(0, 18)}</small>}
       </details>
@@ -132,10 +142,11 @@ function Overview({ snapshot, runtimeStatus, workerError }: { readonly snapshot:
   const status = getOverviewStatus(snapshot, runtimeStatus)
   return (
     <section className="overview-section" aria-labelledby="projection-overview-heading">
-      <div className="section-heading"><span className="section-index">01</span><div><p className="eyebrow">PŘEHLED / STAV REPUBLIKY</p><h1 id="projection-overview-heading">Česká republika na první pohled.</h1><p className="section-copy">Živá projekce z workeru. Hodnoty nejsou dopočítávané ve frontendu.</p></div></div>
+      <div className="telemetry-heading"><h2 id="projection-overview-heading">Stav republiky</h2><span>HERNÍ UKAZATELE / SIMULACE</span></div>
       <div className={`overview-status overview-status-${status}`} role="status" aria-live="polite">{status === 'pending' ? (snapshot ? `Čekám na novou projekci · zachován snapshot ${snapshot.date}` : 'Čekám na worker projekci…') : status === 'stale' ? `Zobrazuji poslední platný snapshot · ${snapshot?.date}` : snapshot ? `Nová projekce · ${snapshot.date} · sekvence ${snapshot.sequence}` : runtimeStatus === 'error' ? 'Projekce je v chybě.' : 'Projekce zatím není k dispozici.'}</div>
       {status === 'stale' && workerError !== undefined && <p className="overview-worker-error" role="alert">Worker: {workerError}</p>}
-      <div className="overview-grid">{OVERVIEW_KPIS.map((definition) => <OverviewMetric key={definition.id} definition={definition} metric={metrics?.find((metric) => metric.id === definition.id)} snapshot={snapshot} runtimeStatus={runtimeStatus} />)}</div>
+      <div className="overview-grid">{OVERVIEW_KPIS.slice(0, 5).map((definition) => <OverviewMetric key={definition.id} definition={definition} metric={metrics?.find((metric) => metric.id === definition.id)} snapshot={snapshot} runtimeStatus={runtimeStatus} />)}</div>
+      <details className="telemetry-extra"><summary>Další ukazatele · společnost, instituce a volební riziko</summary><div className="overview-grid">{OVERVIEW_KPIS.slice(5).map((definition) => <OverviewMetric key={definition.id} definition={definition} metric={metrics?.find((metric) => metric.id === definition.id)} snapshot={snapshot} runtimeStatus={runtimeStatus} />)}</div></details>
     </section>
   )
 }
@@ -144,7 +155,7 @@ function WorkerStatus({ state }: { readonly state: WorkerRuntimeState }) {
   if (state.status === 'idle') return <span className="worker-status" role="status">Worker čeká na první akci</span>
   if (state.status === 'dispatching') return <span className="worker-status is-busy" role="status" aria-live="polite">Worker ověřuje agendu…</span>
   if (state.status === 'error') return <span className="worker-status is-error" role="alert">Worker: {state.message}</span>
-  return <span className="worker-status is-ready" role="status" title={`State hash: ${state.stateHash}`}>Worker ready · {state.date}</span>
+  return <span className="worker-status is-ready" role="status" title={`Otisk stavu: ${state.stateHash}`}>Výpočetní modul připraven · {state.date}</span>
 }
 
 function WorkerErrorNotice({ state }: { readonly state: WorkerRuntimeState }) {
@@ -152,7 +163,7 @@ function WorkerErrorNotice({ state }: { readonly state: WorkerRuntimeState }) {
   return <div className="inline-error" role="alert">Workerová akce se nepodařila: {state.message}</div>
 }
 
-function PwaUpdateBanner({ state, onActivate }: { readonly state: PwaUpdateState; readonly onActivate: () => void }) {
+function PwaUpdateBanner({ state, onActivate, blocked }: { readonly state: PwaUpdateState; readonly onActivate: () => void; readonly blocked: boolean }) {
   if (state.status === 'ready' || state.status === 'activated') return null
   return (
     <section className="pwa-update-banner" role={state.status === 'error' ? 'alert' : 'status'} aria-live="polite">
@@ -163,7 +174,7 @@ function PwaUpdateBanner({ state, onActivate }: { readonly state: PwaUpdateState
         {state.status === 'activating' && <p>Uloženo. Aktivuje se nová verze…</p>}
         {state.status === 'error' && <p>{state.message}</p>}
       </div>
-      {state.status === 'available' && <button type="button" className="button button-secondary" onClick={onActivate}>Uložit a aktualizovat</button>}
+      {state.status === 'available' && <button type="button" className="button button-secondary" onClick={onActivate} disabled={blocked}>Uložit a aktualizovat</button>}
     </section>
   )
 }
@@ -183,14 +194,18 @@ function getCurrentViewLabel(navigation: NavigationId, phase: GameState['phase']
   return NAV_ITEMS.find((item) => item.id === navigation)?.label ?? NAV_ITEMS[0].label
 }
 
-function ShellNavigation({ active, open, onNavigate, onClose, navRef }: { readonly active: NavigationId; readonly open: boolean; readonly onNavigate: (id: NavigationId) => void; readonly onClose: () => void; readonly navRef: RefObject<HTMLElement | null> }) {
+function campaignName(campaign: ProjectionSnapshot['campaign']): string {
+  if (campaign === undefined) return 'Nová hra'
+  if (campaign.schemaVersion === 1) return 'Krátký úvod'
+  return ({ mandate: 'Vládní mandát', crisis: 'Země v krizi', career: 'Politická kariéra', sandbox: 'Volná hra' })[campaign.mode]
+}
+
+function ShellNavigation({ active, open, onNavigate, onClose, navRef, campaign }: { readonly active: NavigationId; readonly open: boolean; readonly onNavigate: (id: NavigationId) => void; readonly onClose: () => void; readonly navRef: RefObject<HTMLElement | null>; readonly campaign: ProjectionSnapshot['campaign'] }) {
   return (
     <>
       <nav id="main-navigation" ref={navRef} className={open ? 'shell-nav is-open' : 'shell-nav'} aria-label="Hlavní navigace" role={open ? 'dialog' : undefined} aria-modal={open ? true : undefined}>
-      <div className="shell-nav-heading">
-        <span className="eyebrow">COMMAND CENTRUM</span>
-        <span className="shell-nav-status">Lokální MVP</span>
-      </div>
+      <div className="shell-nav-brand"><span className="brand-mark" aria-hidden="true">K<span>26</span></span><div><p className="brand-name">KORYTO<span>26</span></p><span className="shell-nav-status">POLITICKÁ STRATEGIE</span></div></div>
+      <div className="shell-nav-heading"><span className="eyebrow">VELITELSTVÍ</span><span className="shell-nav-status">Váš tah. Vaše důsledky.</span></div>
       {open && <button type="button" className="button button-secondary shell-nav-close" aria-label="Zavřít menu" onClick={onClose} autoFocus={open}>Zavřít</button>}
       <ul className="shell-nav-list">
             {NAV_ITEMS.map((item) => (
@@ -202,20 +217,21 @@ function ShellNavigation({ active, open, onNavigate, onClose, navRef }: { readon
               aria-current={active === item.id ? 'page' : undefined}
                   onClick={() => onNavigate(item.id)}
                 >
-                  <span>{item.label}</span>
+                  <CommandIcon name={item.id} /><span className="nav-label">{item.label}</span><span className="nav-shortcut" aria-hidden="true">{String(NAV_ITEMS.indexOf(item) + 1).padStart(2, '0')}</span>
                 </button>
               </li>
         ))}
       </ul>
-      <p className="shell-nav-note">Sekce zobrazují pouze ověřené podklady aktuální simulace.</p>
+      <div className="shell-nav-campaign"><span className="eyebrow">{campaign?.schemaVersion === 2 ? `OBDOBÍ / ${String(campaign.term).padStart(2, '0')}` : 'VAŠE KAMPAŇ'}</span><h3>{campaignName(campaign)}</h3><p>{campaign === undefined ? 'Vyberte příběh a začněte rozhodovat.' : <>Měsíc {campaign.round} / {campaign.totalRounds}<br />{campaign.phase === 'complete' ? 'Příběh dokončen' : campaign.schemaVersion === 2 && campaign.career.role === 'opposition' ? 'Působíte v opozici' : 'Vedete vládu'}</>}</p><span className="status-pill">HERNÍ SIMULACE</span></div>
+      <div className="sidebar-footer"><span className="shell-nav-status">FIKTIVNÍ REPUBLIKA</span><p className="shell-nav-note">Politická simulace<br />Rozhodnutí mají důsledky</p></div>
       </nav>
       {open && <div className="shell-nav-backdrop" aria-hidden="true" tabIndex={-1} onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 9, border: 0, background: 'transparent' }} />}
     </>
   )
 }
 
-function TopBar({ state, seed, workerState, saveState, pwaState, onMenuToggle, menuOpen, menuButtonRef }: { readonly state: GameState; readonly seed: number; readonly workerState: WorkerRuntimeState; readonly saveState: GameSaveUiState; readonly pwaState: PwaUpdateState; readonly onMenuToggle: () => void; readonly menuOpen: boolean; readonly menuButtonRef: RefObject<HTMLButtonElement | null> }) {
-  const workerDate = workerState.status === 'ready' ? workerState.date : null
+function TopBar({ state, seed, scenarioDate, snapshot, workerState, saveState, pwaState, onMenuToggle, menuOpen, menuButtonRef }: { readonly state: GameState; readonly seed: number; readonly scenarioDate: string; readonly snapshot: ProjectionSnapshot | undefined; readonly workerState: WorkerRuntimeState; readonly saveState: GameSaveUiState; readonly pwaState: PwaUpdateState; readonly onMenuToggle: () => void; readonly menuOpen: boolean; readonly menuButtonRef: RefObject<HTMLButtonElement | null> }) {
+  const workerDate = snapshot?.date ?? (workerState.status === 'ready' ? workerState.date : null)
   const saveLabel = saveState.status === 'loading' ? 'Save se načítá' : saveState.status === 'saving' ? 'Save se ukládá' : saveState.status === 'error' ? 'Save chyba' : 'Save připraven'
   const updateLabel = pwaState.status === 'available' ? 'Nová verze' : pwaState.status === 'error' ? 'Update chyba' : 'Aktuální verze'
   return (
@@ -224,21 +240,16 @@ function TopBar({ state, seed, workerState, saveState, pwaState, onMenuToggle, m
         <span aria-hidden="true">☰</span> Menu
       </button>
       <div className="brand-lockup">
-        <span className="brand-mark" aria-hidden="true">K</span>
+        <span className="czech-flag" aria-hidden="true" />
         <div>
-          <p className="eyebrow">KORYTO26 / PRVNÍ MANDÁT</p>
-          <p className="brand-name">Kormidlo republiky</p>
+          <p className="eyebrow">KORYTO26 / {campaignName(snapshot?.campaign)}</p>
+          <p className="brand-name">{state.campaign !== undefined || state.actions.length === 0 ? 'Fiktivní republika' : 'Česká republika'}</p>
         </div>
       </div>
       <div className="topbar-meta">
-        <span className="utility-date">{workerDate === null ? 'Datum se načítá' : formatDate(workerDate)}</span>
+        <span className="utility-date">{workerDate === null ? `Scénář: ${formatDate(scenarioDate)}` : formatDate(workerDate)}</span>
         <PhaseLabel phase={state.phase} />
-        <WorkerStatus state={workerState} />
-        <span className="utility-status" role="status">{saveLabel}</span>
-        <span className="utility-status">{updateLabel}</span>
-        <span className="replay-badge" title="Deterministický marker pro opakování stejné sekvence">
-          <span aria-hidden="true">↻</span> {replayMarker(seed, state.actions)}
-        </span>
+        <details className="system-details"><summary>Stav systému</summary><div className="system-details-body"><WorkerStatus state={workerState} /><span className="utility-status" role="status">{saveLabel}</span><span className="utility-status">{updateLabel}</span><span className="replay-badge" title="Deterministický marker pro opakování stejné sekvence"><span aria-hidden="true">↻</span> {replayMarker(seed, state.actions)}</span></div></details>
       </div>
     </header>
   )
@@ -248,6 +259,15 @@ type GameSaveUiState =
   | { readonly status: 'loading' | 'ready' | 'saving' }
   | { readonly status: 'error'; readonly message: string }
 
+type RecoveryStatus = 'loading' | 'replaying' | 'ready' | 'error'
+
+const replayPersistedSyntheticActions = replaySavedGame
+
+async function validateImportedState(saved: GameState): Promise<void> {
+  const verifier = createWorkerBackedRuntime({ seed: MVP_SEED, initialDate: '1993-02-02' })
+  try { await replaySavedGame(verifier, saved) } finally { verifier.close() }
+}
+
 function SaveControls({
   state,
   saveRuntime,
@@ -255,6 +275,7 @@ function SaveControls({
   onSave,
   onExport,
   onImport,
+  blocked,
 }: {
   readonly state: GameState
   readonly saveRuntime: GameSaveRuntime | null
@@ -262,8 +283,9 @@ function SaveControls({
   readonly onSave: () => void
   readonly onExport: () => void
   readonly onImport: (file: File) => void
+  readonly blocked: boolean
 }) {
-  const busy = saveState.status === 'loading' || saveState.status === 'saving' || saveRuntime === null
+  const busy = blocked || saveState.status === 'loading' || saveState.status === 'saving' || saveRuntime === null
   const statusLabel = saveState.status === 'loading'
     ? 'Načítám save…'
     : saveState.status === 'saving'
@@ -274,7 +296,7 @@ function SaveControls({
   return (
     <section className="save-controls" aria-label="Uložení hry">
       <div className="save-controls-copy">
-        <span className="eyebrow">SAVE / INDEXEDDB</span>
+        <span className="eyebrow">VAŠE HERNÍ POZICE</span>
         <span className={saveState.status === 'error' ? 'save-status is-error' : 'save-status'} role="status" aria-live="polite">{statusLabel}</span>
       </div>
       <div className="save-controls-actions">
@@ -332,49 +354,86 @@ function UnavailableCard({ title, detail, followUp }: { readonly title: string; 
   return <article className="unavailable-card"><span className="status-pill">NEDOSTUPNÉ</span><h3>{title}</h3><p>{detail}</p><small>{followUp ?? 'Čeká na další typovanou projekci.'}</small></article>
 }
 
-function OverviewView({ adapter, state, onContinue, opening }: { readonly adapter: VerticalSliceAdapter; readonly state: GameState; readonly onContinue: () => void; readonly opening: boolean }) {
-  const nextAction = state.phase === 'briefing' ? 'Otevřít agendu' : state.phase === 'agenda' ? 'Vybrat variantu rozhodnutí' : `Pokračovat: ${PHASE_LABELS[state.phase]}`
-  return <section className="content-section command-view" aria-labelledby="overview-heading">
-    <div className="section-heading"><span className="section-index">01</span><div><p className="eyebrow">PŘEHLED / COMMAND CENTRUM</p><h1 id="overview-heading">Stav republiky na jednom místě.</h1><p className="section-copy">{formatDate(adapter.scenario.startDate)} · {PHASE_LABELS[state.phase]} · provenance: synthetic-test</p></div></div>
-    <div className="overview-grid"><article className="overview-next"><span className="eyebrow">DALŠÍ KROK</span><h2>{nextAction}</h2><p>{adapter.scenario.situation}</p>{state.phase === 'briefing' && <button type="button" className="button button-primary" aria-label="Otevřít agendu" onClick={onContinue} disabled={opening} aria-busy={opening}>{opening ? 'Ověřuji agendu…' : 'Otevřít agendu'} {!opening && <span aria-hidden="true">→</span>}</button>}<span className="status-pill">simulace</span></article><div className="fact-stack">{adapter.scenario.facts.map((fact) => <article className="fact-card" key={fact.id}><span className="fact-label">{fact.label}</span><strong>{fact.value}</strong><p>{fact.detail}</p></article>)}</div></div>
-     <div className="unavailable-grid" aria-label="Nedostupné persistentní ukazatele"><UnavailableCard title="Veřejný dluh" detail="Absolutní dluh ani dluh/HDP nejsou v aktuální projekci." followUp="Čeká na typovanou projekci K26-008." /><UnavailableCard title="HDP a inflace" detail="HDP, růst a inflace se v Reactu nedopočítávají." followUp="Čeká na typovanou projekci K26-008." /><UnavailableCard title="Instituce a služby" detail="Důvěra institucí a stav veřejných služeb zatím nemají zdroj." followUp="Čeká na typovanou projekci K26-008." /></div>
+function OverviewView({ adapter, state, onContinue, onNavigate, opening, blocked, projectionAvailable, snapshot, stale, children }: {
+  readonly adapter: VerticalSliceAdapter; readonly state: GameState; readonly onContinue: () => void
+  readonly onNavigate: (id: NavigationId) => void; readonly opening: boolean; readonly blocked: boolean
+  readonly projectionAvailable: boolean; readonly snapshot: ProjectionSnapshot | undefined; readonly stale: boolean; readonly children: ReactNode
+}) {
+  const mission = {
+    briefing: { title: 'Váš první tah.', objective: 'Seznamte se s rozpočtovým balíčkem a otevřete první rozhodnutí.', action: 'Otevřít agendu' },
+    agenda: { title: 'Zvolte svůj směr.', objective: 'Vyberte variantu rozpočtového rozhodnutí. Každá cesta má své důsledky.', action: 'Vybrat rozhodnutí' },
+    coalition: { title: 'Najděte spojence.', objective: 'Přizvěte partnery k jednání a uzavřete koaliční dohodu.', action: 'Pokračovat v jednání' },
+    legislation: { title: 'Získejte většinu.', objective: 'Dotáhněte návrh k hlasování a naplánujte jeho zavedení.', action: 'Přejít k hlasování' },
+    implementation: { title: 'Od slov k činům.', objective: 'Potvrďte zavedení opatření a sledujte jeho první dopady.', action: 'Zavést rozhodnutí' },
+    media: { title: 'Přesvědčte veřejnost.', objective: 'Představte výsledky své práce a otevřete volební kampaň.', action: 'Otevřít kampaň' },
+    election: { title: 'Rozhodnou voliči.', objective: 'Uzavřete volby a zjistěte, jak dopadl váš mandát.', action: 'Přejít k volbám' },
+    complete: { title: 'Mandát uzavřen.', objective: 'Prohlédněte si volební výsledek nebo začněte nový průchod.', action: 'Zobrazit výsledek' },
+  }[state.phase]
+  return <section className="content-section command-view command-center" aria-labelledby="overview-heading">
+    <header className="command-heading"><div><p className="eyebrow">SITUAČNÍ CENTRUM / PRVNÍ MANDÁT</p><h1 id="overview-heading">Stav republiky na jednom místě.</h1><p className="command-subtitle">Republika je na tahu. A vy držíte kormidlo.</p></div><span className="status-pill">TAHOVÁ STRATEGIE · SIMULACE</span></header>
+    {children}
+    <div className="command-grid">
+      <TacticalMap snapshot={snapshot} pending={opening} stale={stale} onNavigate={onNavigate} />
+      <aside className="mission-panel" aria-labelledby="mission-heading">
+        <div className="mission-topline"><span className="eyebrow">AKTIVNÍ ÚKOL</span><span className="status-pill">{state.phase === 'complete' ? 'DOKONČENO' : 'ČEKÁ NA VÁS'}</span></div>
+        <div className="mission-symbol"><CommandIcon name="agenda" /></div>
+        <p className="mission-kicker">OPERACE: PRVNÍ MANDÁT</p><h2 id="mission-heading">{mission.title}</h2>
+        <p className="mission-objective">{mission.objective}</p>
+        <dl className="mission-meta"><div><dt>Aktuální fáze</dt><dd>{PHASE_LABELS[state.phase]}</dd></div><div><dt>Váš úkol</dt><dd>Rozpočet a politická podpora</dd></div><div><dt>Herní režim</dt><dd>Syntetický scénář</dd></div></dl>
+        <button type="button" className="button button-primary full-width" aria-label={mission.action} onClick={state.phase === 'briefing' ? onContinue : () => onNavigate('agenda')} disabled={opening || blocked} aria-busy={opening}>{opening ? 'Ověřuji agendu…' : mission.action}<span aria-hidden="true">→</span></button>
+        <p className="mission-footnote">{blocked && !opening ? 'Připravuji uloženou pozici a herní stav…' : 'Čas postupuje vašimi rozhodnutími.'}</p>
+      </aside>
+    </div>
+    <div className="command-bottom">
+      <section className="intel-feed" aria-labelledby="intel-heading"><header className="panel-heading"><div><CommandIcon name="media" /><h2 id="intel-heading">Zpravodajský přehled</h2></div><span>BRIEFING</span></header>
+        <article className="intel-entry"><span className="intel-entry-number">01</span><div><span className="eyebrow">SITUACE / SCÉNÁŘ</span><h3>Republika potřebuje směr.</h3><p>{adapter.scenario.situation}</p></div></article>
+        <article className="intel-entry"><span className="intel-entry-number">02</span><div><span className="eyebrow">VAŠE ROZHODNUTÍ</span><h3>{adapter.scenario.decision.title}</h3><p>{adapter.scenario.decision.question}</p></div></article>
+        <div className="command-quicklinks"><button className="button button-secondary" type="button" onClick={() => onNavigate('politics')}>Koaliční partneři <span aria-hidden="true">↗</span></button><button className="button button-secondary" type="button" onClick={() => onNavigate('media')}>Média a průzkumy <span aria-hidden="true">↗</span></button></div>
+      </section>
+      <section className="campaign-panel" aria-labelledby="campaign-heading"><header className="panel-heading"><div><CommandIcon name="politics" /><h2 id="campaign-heading">Cesta mandátem</h2></div><span>KAMPAŇ 01</span></header><GameProgress phase={state.phase} compact /></section>
+    </div>
+    <details className="scenario-dossier"><summary>Spis scénáře · historické podklady a původ dat</summary>
+      <p className="section-copy">Vznik ČR: {formatDate(adapter.scenario.stateFoundedDate)} · prezident: {adapter.scenario.president} · začátek scénáře: {formatDate(adapter.scenario.startDate)}. Historický rámec je oddělený od syntetických herních rozhodnutí.</p>
+      <p className="kpi-provenance">Historický základ: {adapter.scenario.historicalPackId} (cutoff {formatDate(adapter.scenario.historicalDataCutoff)}) · mediální registr: {adapter.scenario.historicalMediaRegistryId} · makro pack: {adapter.scenario.historicalPacks[1]?.packId ?? 'nedostupný'} · event pack: {adapter.scenario.historicalPacks[2]?.packId ?? 'nedostupný'} · ověřené události a archivní témata: {adapter.scenario.historicalVerifiedEventCount}</p>
+      {shouldShowScenarioFacts(projectionAvailable) && <div className="fact-stack" aria-label="Vstupní syntetické podklady"><p className="eyebrow">VSTUPNÍ SYNTETICKÉ PODKLADY</p>{adapter.scenario.facts.map((fact) => <article className="fact-card" key={fact.id}><span className="fact-label">{fact.label}</span><strong>{fact.value}</strong><p>{fact.detail}</p></article>)}</div>}
+    </details>
   </section>
 }
 
 function StateView({ adapter }: { readonly adapter: VerticalSliceAdapter }) {
   const budget = adapter.scenario.budgetPreview
-  return <section className="content-section command-view" aria-labelledby="state-heading"><div className="section-heading"><span className="section-index">02</span><div><p className="eyebrow">STÁT / FINANCE A ROZPOČET</p><h1 id="state-heading">Co je nyní ve státní kase.</h1><p className="section-copy">Dostupná rozpočtová data jsou převzatá ze scénáře. Ostatní ekonomické řady zůstávají přiznaně nedostupné.</p></div></div><div className="finance-card"><span className="eyebrow">ROZPOČTOVÝ NÁHLED · simulace</span><strong>{CZK.format(budget.revenue)}</strong><p>příjmy · výdaje {CZK.format(budget.spending)} · saldo {CZK.format(budget.deficit)}</p></div><div className="unavailable-grid"><UnavailableCard title="Dluh a dluh/HDP" detail="Není součástí aktuální typed projection." /><UnavailableCard title="HDP a inflace" detail="Není součástí aktuální typed projection." /><UnavailableCard title="Instituce a veřejné služby" detail="Není součástí aktuální typed projection." /></div></section>
+  return <section className="content-section command-view" aria-labelledby="state-heading"><div className="section-heading"><span className="section-index">02</span><div><p className="eyebrow">STÁT / FINANCE A ROZPOČET</p><h1 id="state-heading">Co je nyní ve státní kase.</h1><p className="section-copy">Rozpočtový náhled je syntetická herní projekce; historické makro hodnoty níže jsou načtené z ověřeného packu s cutoffem 31. 12. 1993.</p></div></div><div className="finance-card"><span className="eyebrow">ROZPOČTOVÝ NÁHLED · simulace</span><strong>{CZK.format(budget.revenue)}</strong><p>příjmy · výdaje {CZK.format(budget.spending)} · saldo {CZK.format(budget.deficit)}</p></div><div className="fact-stack" aria-label="Ověřené historické makro ukazatele"><p className="eyebrow">HISTORICKÁ DATA · 1993 · ověřený pack</p>{adapter.scenario.historicalMacroFacts.map((fact) => <article className="fact-card" key={fact.id}><span className="fact-label">{fact.label}</span><strong>{fact.value}</strong><p>{fact.detail} · zdroj {fact.sourceId}</p></article>)}</div><article className="campaign-card" aria-label="Měsíční průměr kurzu koruny k německé marce v roce 1993"><span className="eyebrow">KURZOVÁ ŘADA · ČNB · 1993</span><p>Ověřené měsíční průměry CZK za 1 DEM; datum pozorování odpovídá konci měsíce.</p><ul className="poll-list">{adapter.scenario.historicalExchangeRates.map((rate) => <li key={rate.id}><span>{rate.period}</span><b>{rate.value.toFixed(3).replace('.', ',')}</b><small>{rate.sourceId}</small></li>)}</ul></article><article className="campaign-card" aria-label="Kvartální průměr kurzu koruny k německé marce v roce 1993"><span className="eyebrow">KVARTÁLNÍ ŘADA · ČNB · 1993</span><p>Ověřené kvartální průměry CZK za 1 DEM.</p><ul className="poll-list">{adapter.scenario.historicalQuarterlyExchangeRates.map((rate) => <li key={rate.id}><span>{rate.period}</span><b>{rate.value.toFixed(3).replace('.', ',')}</b><small>{rate.sourceId}</small></li>)}</ul></article><article className="campaign-card" aria-label="Ověřené finanční události roku 1993"><span className="eyebrow">FINANČNÍ UDÁLOSTI · ČNB · 1993</span><p>Historické milníky jsou zobrazené jako ověřená metadata bez automatického herního dopadu.</p><ul className="poll-list">{adapter.scenario.historicalFinancialEvents.map((event) => <li key={event.id}><span>{event.date ? formatDate(event.date) : event.year ?? 'Rok neuveden'}</span><b>{event.eventType}</b><small>{event.note} · zdroj {event.sourceId}</small></li>)}</ul></article><div className="unavailable-grid"><UnavailableCard title="Dluh a dluh/HDP" detail="Dluhové řady nejsou součástí aktuální typované projekce." /><UnavailableCard title="Čtvrtletní HDP, ceny a sektorové účty" detail="Detailní HDP, ceny, obchod a sektorové účty zůstávají OPEN." /><UnavailableCard title="Instituce a veřejné služby" detail="Důvěra institucí a stav služeb zatím nemají zdroj." /></div><ResearchEconomyPanel catalog={adapter.scenario.researchCatalog} /></section>
 }
 
 function PoliticsView({ adapter, state }: { readonly adapter: VerticalSliceAdapter; readonly state: GameState }) {
-  return <section className="content-section command-view" aria-labelledby="politics-heading"><div className="section-heading"><span className="section-index">03</span><div><p className="eyebrow">POLITIKA / STRANY A KOALICE</p><h1 id="politics-heading">Kdo drží mandát.</h1><p className="section-copy">Strany a jejich postoje jsou scénářová data. Koaliční výsledek se objeví až po typované interakci v průchodu hry.</p></div></div><div className="party-list">{adapter.scenario.parties.map((party) => <article className="party-card" key={party.id}><span className="party-check" aria-hidden="true">{state.selectedPartyIds.includes(party.id) ? '✓' : ''}</span><span className="party-main"><strong>{party.name}</strong><small>{party.position} · priorita: {party.priority}</small></span><span className="party-seats"><b>{party.seats}</b><small>mandátů</small></span></article>)}</div>{state.coalition ? <div className="success-strip" role="status"><strong>{state.coalition.name}</strong> · {state.coalition.supportSeats} mandátů · stav koalice potvrzen</div> : <UnavailableCard title="Kabinet a politické přežití" detail="Podpora a personální rozhodnutí nejsou samostatnou projekcí." followUp="Čeká na samostatnou typovanou politickou projekci." />}</section>
+  return <section className="content-section command-view" aria-labelledby="politics-heading"><div className="section-heading"><span className="section-index">03</span><div><p className="eyebrow">POLITIKA / STRANY A KOALICE</p><h1 id="politics-heading">Kdo drží mandát.</h1><p className="section-copy">Strany a jejich postoje jsou scénářová data. Koaliční výsledek se objeví až po typované interakci v průchodu hry.</p></div></div><div className="party-list">{adapter.scenario.parties.map((party) => <article className="party-card" key={party.id}><span className="party-check" aria-hidden="true">{state.selectedPartyIds.includes(party.id) ? '✓' : ''}</span><span className="party-main"><strong>{party.name}</strong><small>{party.position} · priorita: {party.priority}</small></span><span className="party-seats"><b>{party.seats}</b><small>mandátů</small></span></article>)}</div><div className="fact-stack" aria-label="Ověřená vláda České republiky 1993"><p className="eyebrow">HISTORICKÝ ROSTER VLÁDY · 1993 · ověřený zdroj</p>{adapter.scenario.historicalGovernmentMembers.map((member) => <article className="fact-card" key={member.id}><span className="fact-label">{member.name}</span><strong>{member.office}</strong><p>zdroj {member.sourceId}</p></article>)}</div><div className="fact-stack" aria-label="Ověřené výsledky voleb ČNR 1992"><p className="eyebrow">HISTORICKÉ STRANY · VOLBY ČNR 1992 · ověřený zdroj</p>{adapter.scenario.historicalElectionParties.map((party) => <article className="fact-card" key={party.id}><span className="fact-label">{party.name}</span><strong>{party.seats} mandátů · {party.share}%</strong><p>{party.votes.toLocaleString("cs-CZ")} hlasů · zdroj {party.sourceId}</p></article>)}</div>{state.coalition ? <div className="success-strip" role="status"><strong>{state.coalition.name}</strong> · {state.coalition.supportSeats} mandátů · stav koalice potvrzen</div> : <UnavailableCard title="Kabinet a politické přežití" detail="Podpora a personální rozhodnutí nejsou samostatnou projekcí." followUp="Čeká na samostatnou typovanou politickou projekci." />}<ResearchPoliticsPanel catalog={adapter.scenario.researchCatalog} /></section>
 }
 
 function PublicView({ adapter, state }: { readonly adapter: VerticalSliceAdapter; readonly state: GameState }) {
   const media = adapter.scenario.media[0]
   const implementationEvent = adapter.scenario.timeline.find((event) => event.id === 'implementation')
   const electionEvent = adapter.scenario.timeline.find((event) => event.id === 'election')
-  return <section className="content-section command-view" aria-labelledby="public-heading"><div className="section-heading"><span className="section-index">04</span><div><p className="eyebrow">MÉDIA A VEŘEJNOST / SIMULACE</p><h1 id="public-heading">Signály, které přicházejí zvenku.</h1><p className="section-copy">Veškeré zobrazené titulky a průzkumy jsou synthetic-test/simulace, nikoli živý feed.</p></div></div><div className="media-grid"><article className="media-card"><span className="media-tag">{media?.verification ?? 'unavailable'}</span><p className="media-outlet">{media?.outlet ?? 'Média'}</p><h3>{media?.headline ?? 'Mediální záznam není k dispozici'}</h3><p>{media?.summary ?? 'Prázdný mediální stav.'}</p></article><article className="poll-card"><div className="poll-head"><div><p className="eyebrow">PRŮZKUM · simulace</p><h3>{adapter.scenario.poll.pollster}</h3></div><span>{adapter.scenario.poll.marginOfError}</span></div><p className="poll-meta">{adapter.scenario.poll.fieldwork}</p><ul className="poll-list">{adapter.scenario.poll.results.map((result) => <li key={result.label}><span>{result.label}</span><b>{result.share}%</b><span className="poll-bar"><i style={{ width: `${result.share}%` }} /></span></li>)}</ul></article></div><article className="campaign-card" aria-label="Kontext kampaně a voleb"><span className="eyebrow">KONTEXT KAMPANĚ A VOLEB</span><h3>{electionEvent?.label ?? 'Volební kontext není k dispozici'}</h3><p>{electionEvent ? `Typovaný termín: ${formatDate(electionEvent.date)}.` : 'Typovaná volební projekce není k dispozici.'}</p><small>Provenance: adapter.scenario.timeline · {state.election ? 'výsledek je k dispozici' : 'výsledek voleb zatím není k dispozici'}</small></article><div className="implementation-callout"><span className="callout-icon" aria-hidden="true">!</span><p><strong>{implementationEvent ? formatDate(implementationEvent.date) : 'Termín není k dispozici'}</strong><br />{state.implementation?.label ?? implementationEvent?.label ?? 'Dopad čeká na zavedení.'}</p></div></section>
+  return <section className="content-section command-view" aria-labelledby="public-heading"><div className="section-heading"><span className="section-index">04</span><div><p className="eyebrow">MÉDIA A VEŘEJNOST / SIMULACE</p><h1 id="public-heading">Signály, které přicházejí zvenku.</h1><p className="section-copy">Veškeré zobrazené titulky a průzkumy jsou syntetická testovací simulace, nikoli živý informační kanál.</p></div></div><div className="media-grid"><article className="media-card"><span className="media-tag">{media?.verification === 'simulace' ? 'syntetická testovací data' : 'nedostupné'}</span><p className="media-outlet">{media?.outlet ?? 'Média'}</p><h3>{media?.headline ?? 'Mediální záznam není k dispozici'}</h3><p>{media?.summary ?? 'Prázdný mediální stav.'}</p></article><article className="poll-card"><div className="poll-head"><div><p className="eyebrow">PRŮZKUM · simulace</p><h3>{adapter.scenario.poll.pollster}</h3></div><span>{adapter.scenario.poll.marginOfError}</span></div><p className="poll-meta">{adapter.scenario.poll.fieldwork}</p><ul className="poll-list">{adapter.scenario.poll.results.map((result) => <li key={result.label}><span>{result.label}</span><b>{result.share}%</b><span className="poll-bar"><i style={{ width: `${result.share}%` }} /></span></li>)}</ul></article></div><article className="campaign-card" aria-label="Archivní témata roku 1993"><span className="eyebrow">ARCHIVNÍ TÉMATA · ČT24 · 1993</span><p>Ověřené tematické záznamy bez domýšlení přesných titulků nebo dat:</p><ul>{adapter.scenario.historicalArchiveTopics.map((topic) => <li key={topic}>{topic}</li>)}</ul><article className="campaign-card" aria-label="Ověřené mezinárodní události roku 1993"><span className="eyebrow">MEZINÁRODNÍ KONTEXT · OVĚŘENO</span><p>Události jsou zobrazovány jako historická metadata; herní dopady zůstávají syntetické.</p><ul>{adapter.scenario.historicalInternationalEvents.map((event) => <li key={event.id}><strong>{event.organization}</strong> · {formatDate(event.date)} · {event.status}<small> Zdroj: <code>{event.sourceId}</code></small></li>)}</ul></article></article><article className="campaign-card" aria-label="Kontext kampaně a voleb"><span className="eyebrow">KONTEXT KAMPANĚ A VOLEB</span><h3>{electionEvent?.label ?? 'Volební kontext není k dispozici'}</h3><p>{electionEvent ? `Typovaný termín: ${formatDate(electionEvent.date)}.` : 'Typovaná volební projekce není k dispozici.'}</p><small>Původ dat: <code>adapter.scenario.timeline</code> · {state.election ? 'výsledek je k dispozici' : 'výsledek voleb zatím není k dispozici'}</small></article><div className="implementation-callout"><span className="callout-icon" aria-hidden="true">!</span><p><strong>{implementationEvent ? formatDate(implementationEvent.date) : 'Termín není k dispozici'}</strong><br />{state.implementation?.label ?? implementationEvent?.label ?? 'Dopad čeká na zavedení.'}</p></div><ResearchMediaPanel catalog={adapter.scenario.researchCatalog} /></section>
 }
 
 function MoreView({ adapter, state }: { readonly adapter: VerticalSliceAdapter; readonly state: GameState }) {
-  return <section className="content-section command-view" aria-labelledby="more-heading"><div className="section-heading"><span className="section-index">05</span><div><p className="eyebrow">VÍCE / HISTORIE A NÁPOVĚDA</p><h1 id="more-heading">Nástroje mimo hlavní tah.</h1><p className="section-copy">Časová osa pracuje se stejným stavem hry. Save nástroje zůstávají dostupné v globální liště.</p></div></div><Timeline adapter={adapter} state={state} /><UnavailableCard title="Nastavení simulace" detail="Konfigurovatelná rychlost a systémová nastavení přijdou v pozdějším kroku." /></section>
+  return <section className="content-section command-view" aria-labelledby="more-heading"><div className="section-heading"><span className="section-index">05</span><div><p className="eyebrow">VÍCE / HISTORIE A NÁPOVĚDA</p><h1 id="more-heading">Nástroje mimo hlavní tah.</h1><p className="section-copy">Časová osa pracuje se stejným stavem hry. Nástroje uložení jsou dostupné v globální liště.</p></div></div><div className="transparency-grid" aria-label="Soukromí, uložená data a licence"><article className="transparency-card"><span className="eyebrow">SOUKROMÍ A DATA</span><h2>Lokálně a bez účtu.</h2><ul><li>Bez účtu, polohy, kontaktů a uživatelského politického profilu.</li><li>Bez telemetrie a analytiky; uložená hra se nikam neodesílá.</li><li>Stav hry je uložený v tomto zařízení. Export vznikne pouze po výslovné akci uživatele.</li></ul></article><article className="transparency-card"><span className="eyebrow">OBSAH EXPORTU</span><h2>Přenositelný herní stav.</h2><p>Exportovaný soubor obsahuje identitu verze enginu, scénáře a pravidel, datum hry, kořenový seed, průběh rozhodnutí a kontrolní součet. Při sdílení proto může odhalit vaše herní volby.</p></article><article className="transparency-card"><span className="eyebrow">OBSAH A LICENCE</span><h2>Historický základ, syntetická simulace.</h2><p>Ústavní kotvy, Václav Havel a výsledky voleb 1992 jsou načtené z ověřeného ScenarioPacku. Rozpočtové volby, média a herní dopady zůstávají explicitně syntetickou simulací.</p><small>Produkční právní a licenční schválení není deklarováno.</small></article><article className="transparency-card"><span className="eyebrow">SPRÁVA DAT</span><h2>Uživatel má kontrolu.</h2><p>Export a import jsou ruční. Místní data lze odstranit vymazáním dat webu v prohlížeči nebo dat aplikace v systému Android.</p></article></div><Timeline adapter={adapter} state={state} /><UnavailableCard title="Nastavení simulace" detail="Konfigurovatelná rychlost a systémová nastavení přijdou v pozdějším kroku." /></section>
 }
 
-function ImplementationView({ adapter, state, onImplement }: { readonly adapter: VerticalSliceAdapter; readonly state: GameState; readonly onImplement: () => void }) {
+function ImplementationView({ adapter, state, onImplement, blocked }: { readonly adapter: VerticalSliceAdapter; readonly state: GameState; readonly onImplement: () => void; readonly blocked: boolean }) {
   const implementationEvent = adapter.scenario.timeline.find((event) => event.id === 'implementation')
   const implementation = state.implementation
-  return <section className="content-section command-view" aria-labelledby="implementation-heading"><div className="section-heading"><span className="section-index">06</span><div><p className="eyebrow">ZAVEDENÍ / ODLOŽENÝ DOPAD</p><h1 id="implementation-heading">Rozhodnutí má svůj termín.</h1><p className="section-copy">Zavedení je samostatný krok: účinnost nastává až po potvrzení typované implementační transition.</p></div></div><article className="implementation-panel"><span className="status-pill">{implementation ? 'NAPLÁNOVÁNO' : 'ČEKÁ NA POTVRZENÍ'}</span><h2>{implementationEvent ? formatDate(implementationEvent.date) : 'Účinné datum zatím není dostupné'}</h2><p>{implementation?.label ?? implementationEvent?.label ?? 'Dopad je zpožděný; před potvrzením se nemění canonical state ani mediální výsledek.'}</p><button type="button" className="button button-primary" aria-label="Potvrdit nebo zobrazit zavedení" onClick={onImplement} disabled={implementation !== null}>{implementation ? 'Zavedeno' : 'Potvrdit zavedení'}</button></article></section>
+  return <section className="content-section command-view" aria-labelledby="implementation-heading"><div className="section-heading"><span className="section-index">06</span><div><p className="eyebrow">ZAVEDENÍ / ODLOŽENÝ DOPAD</p><h1 id="implementation-heading">Rozhodnutí má svůj termín.</h1><p className="section-copy">Zavedení je samostatný krok: účinnost nastává až po potvrzení typovaného přechodu implementace.</p></div></div><article className="implementation-panel"><span className="status-pill">{implementation ? 'NAPLÁNOVÁNO' : 'ČEKÁ NA POTVRZENÍ'}</span><h2>{implementationEvent ? formatDate(implementationEvent.date) : 'Účinné datum zatím není dostupné'}</h2><p>{implementation?.label ?? implementationEvent?.label ?? 'Dopad je zpožděný; před potvrzením se nemění kanonický stav ani mediální výsledek.'}</p><button type="button" className="button button-primary" aria-label="Potvrdit nebo zobrazit zavedení" onClick={onImplement} disabled={implementation !== null || blocked}>{implementation ? 'Zavedeno' : 'Potvrdit zavedení'}</button></article></section>
 }
 
-function Briefing({ adapter, onContinue, opening }: { readonly adapter: VerticalSliceAdapter; readonly onContinue: () => void; readonly opening: boolean }) {
+function Briefing({ adapter, onContinue, opening, blocked }: { readonly adapter: VerticalSliceAdapter; readonly onContinue: () => void; readonly opening: boolean; readonly blocked: boolean }) {
   return (
     <section className="briefing-grid" aria-labelledby="briefing-heading">
       <div className="briefing-lead">
-        <p className="eyebrow">{formatDate(adapter.scenario.startDate)} / {adapter.scenario.roleLabel}</p>
+        <p className="eyebrow">{formatDate(adapter.scenario.startDate)} / {adapter.scenario.roleLabel}</p><p className="section-copy">Česká republika vznikla {formatDate(adapter.scenario.stateFoundedDate)} · prezident: {adapter.scenario.president} · historický zdroj {adapter.scenario.historicalPackId}</p>
         <h1 id="briefing-heading">Ráno, kdy se rozhoduje o létě.</h1>
         <p className="lead-copy">{adapter.scenario.situation}</p>
-        <button type="button" className="button button-primary" aria-label="Otevřít agendu" onClick={onContinue} disabled={opening} aria-busy={opening}>
+        <button type="button" className="button button-primary" aria-label="Otevřít agendu" onClick={onContinue} disabled={opening || blocked} aria-busy={opening}>
           {opening ? 'Ověřuji agendu…' : 'Otevřít agendu'} {!opening && <span aria-hidden="true">→</span>}
         </button>
       </div>
@@ -391,14 +450,14 @@ function Briefing({ adapter, onContinue, opening }: { readonly adapter: Vertical
   )
 }
 
-function Agenda({ adapter, onSelect }: { readonly adapter: VerticalSliceAdapter; readonly onSelect: (id: string) => void }) {
+function Agenda({ adapter, onSelect, blocked }: { readonly adapter: VerticalSliceAdapter; readonly onSelect: (id: string) => void; readonly blocked: boolean }) {
   const decision = adapter.scenario.decision
   return (
     <section className="content-section" aria-labelledby="agenda-heading">
       <div className="section-heading">
         <span className="section-index">03</span>
         <div>
-          <p className="eyebrow">AGENDA / DECISION SHEET</p>
+          <p className="eyebrow">AGENDA / ROZHODOVACÍ LIST</p>
           <h2 id="agenda-heading">{decision.title}</h2>
           <p className="section-copy">{decision.question} Vyberte jednu cestu. Důsledky se objeví až po zavedení.</p>
         </div>
@@ -410,7 +469,7 @@ function Agenda({ adapter, onSelect }: { readonly adapter: VerticalSliceAdapter;
             <h3>{option.title}</h3>
             <p>{option.summary}</p>
             <div className="card-detail"><span>Důsledek</span>{option.consequence}</div>
-            <button type="button" className="button button-secondary full-width" aria-label={`Zvolit variantu ${option.title}`} onClick={() => onSelect(option.id)}>
+            <button type="button" className="button button-secondary full-width" aria-label={`Zvolit variantu ${option.title}`} onClick={() => onSelect(option.id)} disabled={blocked}>
               Zvolit tuto variantu <span aria-hidden="true">↗</span>
             </button>
           </article>
@@ -420,8 +479,8 @@ function Agenda({ adapter, onSelect }: { readonly adapter: VerticalSliceAdapter;
   )
 }
 
-function Coalition({ adapter, state, onToggle, onNegotiate }: { readonly adapter: VerticalSliceAdapter; readonly state: GameState; readonly onToggle: (id: string) => void; readonly onNegotiate: () => void }) {
-  const selectedSeats = adapter.scenario.parties.filter((party) => state.selectedPartyIds.includes(party.id)).reduce((sum, party) => sum + party.seats, 0)
+function Coalition({ adapter, state, onToggle, onNegotiate, blocked }: { readonly adapter: VerticalSliceAdapter; readonly state: GameState; readonly onToggle: (id: string) => void; readonly onNegotiate: () => void; readonly blocked: boolean }) {
+  // Coalition support is a worker-owned projection, not a frontend aggregation.
   return (
     <section className="content-section" aria-labelledby="coalition-heading">
       <div className="section-heading">
@@ -438,7 +497,7 @@ function Coalition({ adapter, state, onToggle, onNegotiate }: { readonly adapter
           const checked = state.selectedPartyIds.includes(party.id)
           return (
             <label key={party.id} className={checked ? 'party-card is-selected' : 'party-card'}>
-              <input type="checkbox" checked={checked} onChange={() => onToggle(party.id)} aria-label={`Přizvat stranu ${party.name}`} />
+              <input type="checkbox" checked={checked} onChange={() => onToggle(party.id)} aria-label={`Přizvat stranu ${party.name}`} disabled={blocked} />
               <span className="party-check" aria-hidden="true">{checked ? '✓' : ''}</span>
               <span className="party-main"><strong>{party.name}</strong><small>{party.position} · priorita: {party.priority}</small></span>
               <span className="party-seats"><b>{party.seats}</b><small>mandátů</small></span>
@@ -447,15 +506,15 @@ function Coalition({ adapter, state, onToggle, onNegotiate }: { readonly adapter
         })}
       </fieldset>
       <div className="coalition-toolbar">
-        <p><strong>{selectedSeats} / 150</strong> mandátů u stolu</p>
-        <button type="button" className="button button-primary" onClick={onNegotiate}>Uzavřít dohodu <span aria-hidden="true">→</span></button>
+        <p><strong aria-label="Počet mandátů není k dispozici">Nedostupné</strong> mandátů u stolu</p>
+        <button type="button" className="button button-primary" onClick={onNegotiate} disabled={blocked}>Uzavřít dohodu <span aria-hidden="true">→</span></button>
       </div>
       {state.coalition && <div className="success-strip" role="status"><strong>{state.coalition.name}</strong> · {state.coalition.supportSeats} mandátů · {state.coalition.supportPercent}% sněmovny · kabinet {state.coalition.cabinetSeats} míst</div>}
     </section>
   )
 }
 
-function Legislation({ adapter, state, onEnact }: { readonly adapter: VerticalSliceAdapter; readonly state: GameState; readonly onEnact: () => void }) {
+function Legislation({ adapter, state, onEnact, blocked }: { readonly adapter: VerticalSliceAdapter; readonly state: GameState; readonly onEnact: () => void; readonly blocked: boolean }) {
   const budget = state.legislation?.budget ?? adapter.scenario.budgetPreview
   const events = state.legislation?.events ?? []
   return (
@@ -488,13 +547,14 @@ function Legislation({ adapter, state, onEnact }: { readonly adapter: VerticalSl
           </dl>
         </article>
       </div>
-      <button type="button" className="button button-primary" onClick={onEnact}>Vyhlásit a naplánovat zavedení <span aria-hidden="true">→</span></button>
+      <button type="button" className="button button-primary" onClick={onEnact} disabled={blocked}>Vyhlásit a naplánovat zavedení <span aria-hidden="true">→</span></button>
     </section>
   )
 }
 
-function Media({ adapter, state, onPublish }: { readonly adapter: VerticalSliceAdapter; readonly state: GameState; readonly onPublish: () => void }) {
+function Media({ adapter, state, onPublish, blocked }: { readonly adapter: VerticalSliceAdapter; readonly state: GameState; readonly onPublish: () => void; readonly blocked: boolean }) {
   const implementationEvent = adapter.scenario.timeline.find((event) => event.id === 'implementation')
+  const primaryActionLabel = state.phase === 'election' ? 'Vyhlásit volební výsledek' : 'Odeslat zprávu do voleb'
   return (
     <section className="content-section" aria-labelledby="media-heading">
       <div className="section-heading">
@@ -525,12 +585,18 @@ function Media({ adapter, state, onPublish }: { readonly adapter: VerticalSliceA
         <span className="callout-icon" aria-hidden="true">!</span>
             <p><strong>{implementationEvent ? formatDate(implementationEvent.date) : 'Termín není k dispozici'}</strong><br />{state.implementation?.label ?? implementationEvent?.label ?? 'Čeká se na zavedení rozhodnutí.'}</p>
       </div>
-      <button type="button" className="button button-primary" onClick={onPublish}>Odeslat zprávu do voleb <span aria-hidden="true">→</span></button>
+      <button type="button" className="button button-primary" onClick={onPublish} disabled={blocked}>{primaryActionLabel} <span aria-hidden="true">→</span></button>
     </section>
   )
 }
 
-function Election({ outcome, onRestart }: { readonly outcome: ElectionOutcome | null; readonly onRestart: () => void }) {
+function Election({ outcome, synthetic, onRestart }: { readonly outcome: ElectionOutcome | null; readonly synthetic?: SyntheticProjection | null; readonly onRestart: () => void }) {
+  const election = synthetic?.election
+  if (outcome === null && (election === undefined || election === null)) return <EmptyState onReset={onRestart} />
+  if (outcome === null && election !== undefined && election !== null) {
+    const rows = createSyntheticElectionRows(election)
+    return <section className="content-section result-section" aria-labelledby="election-heading"><div className="section-heading"><span className="section-index">07</span><div><p className="eyebrow">VOLBY / VÝSLEDEK</p><h2 id="election-heading">Mandát se vrací voličům.</h2><p className="section-copy">Výsledek z neměnné projekce výpočetního modulu · syntetická testovací data · vítěz: {election.winner === 'player' ? 'Občanská obnova' : 'jiná strana'}.</p></div></div><div className="results-table" role="table" aria-label="Výsledky syntetických voleb"><div className="results-row results-header" role="row"><span>Strana</span><span>Podíl</span><span>Mandáty</span></div>{rows.map((row) => <div className="results-row" role="row" key={row.party}><span><strong>{row.party}</strong></span><span>{row.voteShare}%</span><b>{row.seats}</b></div>)}</div><div className="result-footer"><p><strong>Původ dat</strong><br /><code>synthetic-test</code> · projekce výpočetního modulu</p><button type="button" className="button button-secondary" onClick={onRestart}>Spustit znovu</button></div></section>
+  }
   if (outcome === null) return <EmptyState onReset={onRestart} />
   return (
     <section className="content-section result-section" aria-labelledby="election-heading">
@@ -559,6 +625,8 @@ export function GameApp() {
   const [projection, setProjection] = useState<ProjectionSnapshot | undefined>(undefined)
   const [pwaUpdateState, setPwaUpdateState] = useState<PwaUpdateState>({ status: 'ready' })
   const [saveState, setSaveState] = useState<GameSaveUiState>({ status: 'loading' })
+  const [recoveryStatus, setRecoveryStatus] = useState<RecoveryStatus>('loading')
+  const [recoveryError, setRecoveryError] = useState<string | null>(null)
   const [runtimeGeneration, setRuntimeGeneration] = useState(0)
   const [activeNavigation, setActiveNavigation] = useState<NavigationId>('overview')
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
@@ -567,15 +635,26 @@ export function GameApp() {
   const pwaUpdateControllerRef = useRef<PwaUpdateController | null>(null)
   const saveRuntimeRef = useRef<GameSaveRuntime | null>(null)
   const saveLoadedRef = useRef(false)
+  const hydratedStateRef = useRef<GameState | null>(null)
+  const resetGenerationRef = useRef<number | null>(null)
+  const recoveryGenerationRef = useRef(-1)
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve())
   const menuButtonRef = useRef<HTMLButtonElement | null>(null)
   const navRef = useRef<HTMLElement | null>(null)
   const shellMainRef = useRef<HTMLDivElement | null>(null)
+  const gameplayBusyRef = useRef(false)
+  const updateBusyRef = useRef(false)
+  const recoveryReadyRef = useRef(false)
+  recoveryReadyRef.current = recoveryStatus === 'ready'
   gameStateRef.current = state
 
   useEffect(() => {
     setActiveNavigation(state.phase === 'briefing' ? 'overview' : 'agenda')
   }, [state.phase])
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+  }, [activeNavigation])
 
   useEffect(() => {
     const shellMain = shellMainRef.current
@@ -643,26 +722,58 @@ export function GameApp() {
 
   useEffect(() => {
     let mounted = true
-    const runtime = new GameSaveRuntime()
+    const runtime = new GameSaveRuntime({ validateImportedState })
     saveRuntimeRef.current = runtime
     saveLoadedRef.current = false
+    hydratedStateRef.current = null
+    setRecoveryStatus('loading')
+    setRecoveryError(null)
     setSaveState({ status: 'loading' })
-    void runtime.load().then((saved) => {
+    void runtime.load().then(async (saved) => {
       if (!mounted) return
-      if (saved !== null) dispatch({ type: 'hydrate', state: saved })
+      const resetRequested = resetGenerationRef.current === runtimeGeneration
+      hydratedStateRef.current = resetRequested ? null : saved
+      if (resetRequested) {
+        dispatch({ type: 'reset' })
+        await runtime.save(createInitialGameState())
+      } else if (saved !== null) {
+        dispatch({ type: 'hydrate', state: saved })
+      }
+      if (!mounted) return
       saveLoadedRef.current = true
       setSaveState({ status: 'ready' })
     }).catch((error: unknown) => {
       if (!mounted) return
       setSaveState({ status: 'error', message: error instanceof Error ? error.message : 'Save se nepodařilo načíst.' })
+      setRecoveryStatus('error')
+      setRecoveryError(error instanceof Error ? error.message : 'Save se nepodařilo načíst.')
     })
     return () => {
       mounted = false
       if (saveRuntimeRef.current === runtime) saveRuntimeRef.current = null
       saveLoadedRef.current = false
+      hydratedStateRef.current = null
       runtime.close()
     }
   }, [runtimeGeneration])
+
+  useEffect(() => {
+    if (!saveLoadedRef.current || workerRuntime === null || recoveryGenerationRef.current === runtimeGeneration) return
+    recoveryGenerationRef.current = runtimeGeneration
+    const saved = hydratedStateRef.current
+    if (saved === null) {
+      setRecoveryStatus('ready')
+      return
+    }
+    setRecoveryStatus('replaying')
+    // Controls are blocked while replay is in progress; a replay error is explicit.
+    void replayPersistedSyntheticActions(workerRuntime, saved).then(() => {
+      setRecoveryStatus('ready')
+    }).catch((error: unknown) => {
+      setRecoveryStatus('error')
+      setRecoveryError(error instanceof Error ? error.message : 'Obnova save se nepodařila.')
+    })
+  }, [workerRuntime, runtimeGeneration, saveState])
 
   const persistState = (nextState: GameState): void => {
     const runtime = saveRuntimeRef.current
@@ -681,7 +792,7 @@ export function GameApp() {
   }
 
   useEffect(() => {
-    if (!saveLoadedRef.current) return
+    if (!saveLoadedRef.current || recoveryStatus !== 'ready') return
     persistState(state)
   }, [state, runtimeGeneration])
 
@@ -689,20 +800,22 @@ export function GameApp() {
     let mounted = true
     const runtime = createWorkerBackedRuntime({
       seed: MVP_SEED,
-      initialDate: '2026-04-01',
+      initialDate: '1993-02-02',
       issuedAt: '2026-08-13T00:00:00.000Z',
     })
     const unsubscribe = runtime.subscribe((next) => {
       if (mounted) setWorkerState(next)
     })
     const unsubscribeProjection = runtime.subscribeProjection((next) => {
-      if (mounted) setProjection(next)
+      if (mounted) {
+        setProjection(next)
+      }
     })
     setWorkerRuntime(runtime)
     setWorkerState(runtime.getState())
     setProjection(runtime.getProjection())
     try {
-      setAdapter(createVerticalSliceAdapter())
+      setAdapter(createVerticalSliceAdapter(HISTORICAL_RESEARCH_CATALOG))
       setLoadError(null)
     } catch (error) {
       if (mounted) setLoadError(error instanceof Error ? error.message : 'Neznámá chyba integrace.')
@@ -729,6 +842,7 @@ export function GameApp() {
         serviceWorker: navigator.serviceWorker,
         saveForUpdate: createSaveForUpdate(() => gameStateRef.current, undefined, {
           save: async (currentState) => {
+            if (!recoveryReadyRef.current || gameplayBusyRef.current) throw new Error('Nejdřív dokončete probíhající herní akci nebo import.')
             const runtime = saveRuntimeRef.current
             if (runtime === null) throw new Error('Save runtime není připravený.')
             await runtime.save(currentState)
@@ -738,7 +852,10 @@ export function GameApp() {
       controller = createdController
       pwaUpdateControllerRef.current = createdController
       unsubscribe = createdController.subscribe((next) => {
-        if (mounted) setPwaUpdateState(next)
+        if (mounted) {
+          updateBusyRef.current = next.status === 'saving' || next.status === 'activating'
+          setPwaUpdateState(next)
+        }
       })
     }).catch(() => {
       if (mounted) setPwaUpdateState({ status: 'error', message: 'PWA se nepodařilo aktivovat.' })
@@ -757,29 +874,70 @@ export function GameApp() {
     setWorkerRuntime(null)
     setWorkerState({ status: 'idle' })
     setProjection(undefined)
+    recoveryGenerationRef.current = -1
+    setRecoveryStatus('loading')
+    setRecoveryError(null)
     dispatch({ type: 'retry' })
     setRuntimeGeneration((generation) => generation + 1)
   }
 
-  const reset = () => dispatch({ type: 'reset' })
-  const openAgenda = () => {
-    if (workerRuntime === null || workerState.status === 'dispatching') return
-    void workerRuntime.openAgenda().then((opened) => {
-      if (!opened) return
-      dispatch({ type: 'start-briefing' })
-      setActiveNavigation('agenda')
+  const reset = () => {
+    if (gameplayBusyRef.current || updateBusyRef.current) return
+    recoveryReadyRef.current = false
+    const plan = createRestartPlan(runtimeGeneration)
+    resetGenerationRef.current = plan.runtimeGeneration
+    hydratedStateRef.current = null
+    setWorkerRuntime(null)
+    setWorkerState({ status: 'idle' })
+    setProjection(undefined)
+    setRecoveryStatus('loading')
+    setRecoveryError(null)
+    dispatch({ type: 'reset' })
+    setRuntimeGeneration(plan.runtimeGeneration)
+  }
+  const dispatchSynthetic = async (actions: readonly AppAction[]): Promise<boolean> => {
+    const runtime = workerRuntime
+    if (recoveryStatus !== 'ready' || runtime === null || workerState.status === 'dispatching' || gameplayBusyRef.current || updateBusyRef.current || pwaUpdateState.status === 'saving' || pwaUpdateState.status === 'activating') return false
+    gameplayBusyRef.current = true
+    try {
+      for (const action of actions) {
+        const accepted = await runtime.dispatchAction(action)
+        if (!accepted) return false
+        const committed = runtime.getProjection()
+        if (committed?.campaign !== undefined) {
+          const update = { type: 'campaign-commit' as const, projection: committed.campaign, action }
+          gameStateRef.current = gameReducer(gameStateRef.current, update)
+          dispatch(update)
+        } else if (committed?.synthetic !== undefined) {
+          const update = { type: 'worker-commit' as const, projection: committed.synthetic, action: `action-v1:${serializeTrustedAction(action)}` }
+          gameStateRef.current = gameReducer(gameStateRef.current, update)
+          dispatch(update)
+        }
+      }
+      return true
+    } finally {
+      gameplayBusyRef.current = false
+    }
+  }
+  const openAgenda = (mode: GameMode = 'mandate') => {
+    const action = state.actions.length === 0 ? createTrustedAction('campaign-action', 'start', mode) : createTrustedAction('synthetic-open-agenda')
+    void dispatchSynthetic([action]).then((opened) => {
+      if (opened) setActiveNavigation('agenda')
     })
   }
-  const startBriefing = openAgenda
+  const startBriefing = () => openAgenda()
 
   const workerError = workerState.status === 'error' ? workerState.message : undefined
-  const integrationError = loadError ?? (workerError !== undefined && projection === undefined ? workerError : null)
+  const integrationError = loadError ?? recoveryError ?? (workerError !== undefined && projection === undefined ? workerError : null)
+  const gameplayBlocked = recoveryStatus !== 'ready' || workerState.status === 'dispatching' || pwaUpdateState.status === 'saving' || pwaUpdateState.status === 'activating'
   const confirmPwaUpdate = () => {
+    if (gameplayBlocked || gameplayBusyRef.current || saveState.status === 'loading' || saveState.status === 'saving') return
     const controller = pwaUpdateControllerRef.current
     if (controller === null) {
       setPwaUpdateState({ status: 'error', message: 'Aktualizace není v tomto browseru dostupná.' })
       return
     }
+    updateBusyRef.current = true
     void controller.confirmAndActivate()
   }
 
@@ -814,13 +972,28 @@ export function GameApp() {
       setSaveState({ status: 'error', message: 'Importovaný save překročil bezpečnostní limit zdrojů.' })
       return
     }
+    if (gameplayBusyRef.current || updateBusyRef.current || recoveryStatus !== 'ready') return
+    gameplayBusyRef.current = true
+    setRecoveryStatus('replaying')
     setSaveState({ status: 'saving' })
-    void file.arrayBuffer().then((buffer) => runtime.import(new Uint8Array(buffer))).then((imported) => {
+    void file.arrayBuffer().then((buffer) => {
+      const bytes = new Uint8Array(buffer)
+      preflightImportedSave(bytes)
+      return runtime.import(bytes)
+    }).then((imported) => {
+      gameStateRef.current = imported
       dispatch({ type: 'hydrate', state: imported })
+      setWorkerRuntime(null)
+      setWorkerState({ status: 'idle' })
+      setProjection(undefined)
+      recoveryGenerationRef.current = -1
+      setRecoveryStatus('loading')
+      setRuntimeGeneration((generation) => generation + 1)
       setSaveState({ status: 'ready' })
     }).catch((error: unknown) => {
       setSaveState({ status: 'error', message: error instanceof Error ? error.message : 'Import se nepodařil.' })
-    })
+      setRecoveryStatus('ready')
+    }).finally(() => { gameplayBusyRef.current = false })
   }
 
   const closeMobileNav = () => {
@@ -844,33 +1017,50 @@ export function GameApp() {
   return (
     <div className="app-shell">
       <div className="shell-layout">
-            <ShellNavigation active={activeNavigation} open={mobileNavOpen} onNavigate={navigate} onClose={closeMobileNav} navRef={navRef} />
+            <ShellNavigation active={activeNavigation} open={mobileNavOpen} onNavigate={navigate} onClose={closeMobileNav} navRef={navRef} campaign={projection?.campaign} />
         <div ref={shellMainRef} className="shell-main">
-          <PwaUpdateBanner state={pwaUpdateState} onActivate={confirmPwaUpdate} />
-          {adapter ? <TopBar state={state} seed={adapter.scenario.seed} workerState={workerState} saveState={saveState} pwaState={pwaUpdateState} onMenuToggle={() => setMobileNavOpen((open) => !open)} menuOpen={mobileNavOpen} menuButtonRef={menuButtonRef} /> : <header className="topbar"><button ref={menuButtonRef} type="button" className="menu-toggle button button-secondary" aria-expanded={mobileNavOpen} aria-controls="main-navigation" onClick={() => setMobileNavOpen((open) => !open)}>Menu</button><div className="brand-lockup"><span className="brand-mark" aria-hidden="true">K</span><div><p className="eyebrow">KORYTO26 / PRVNÍ MANDÁT</p><p className="brand-name">Kormidlo republiky</p></div></div></header>}
+          <PwaUpdateBanner state={pwaUpdateState} onActivate={confirmPwaUpdate} blocked={gameplayBlocked || saveState.status === 'loading' || saveState.status === 'saving'} />
+          {adapter ? <TopBar state={state} seed={adapter.scenario.seed} scenarioDate={adapter.scenario.startDate} snapshot={projection} workerState={workerState} saveState={saveState} pwaState={pwaUpdateState} onMenuToggle={() => setMobileNavOpen((open) => !open)} menuOpen={mobileNavOpen} menuButtonRef={menuButtonRef} /> : <header className="topbar"><button ref={menuButtonRef} type="button" className="menu-toggle button button-secondary" aria-expanded={mobileNavOpen} aria-controls="main-navigation" onClick={() => setMobileNavOpen((open) => !open)}>Menu</button><div className="brand-lockup"><span className="brand-mark" aria-hidden="true">K</span><div><p className="eyebrow">KORYTO26 / PRVNÍ MANDÁT</p><p className="brand-name">Kormidlo republiky</p></div></div></header>}
           <main className="app-content" id="main-content" aria-labelledby="current-view-heading">
             <p className="sr-only" id="current-view-heading">{getCurrentViewLabel(activeNavigation, state.phase)}</p>
-             <SaveControls state={state} saveRuntime={saveRuntimeRef.current} saveState={saveState} onSave={saveNow} onExport={exportSave} onImport={importSave} />
              <WorkerErrorNotice state={workerState} />
             {integrationError ? <ErrorState message={integrationError} onRetry={retry} /> : adapter === null ? <LoadingState /> : <>
-              {(state.phase === 'briefing' || projection !== undefined) && <Overview snapshot={projection} runtimeStatus={workerState.status} workerError={workerError} />}
-              {activeNavigation === 'overview' && <OverviewView adapter={adapter} state={state} onContinue={startBriefing} opening={workerState.status === 'dispatching'} />}
+              {projection?.campaign !== undefined ? <>{projection.campaign.schemaVersion === 2 ? <MandatePanel campaign={projection.campaign} snapshot={projection} onNavigate={navigate} view={activeNavigation === 'media' ? 'public' : activeNavigation} busy={gameplayBlocked} error={workerError} onAction={(intent, choice) => { void dispatchSynthetic([createTrustedAction('campaign-action', intent, choice)]) }} onRestart={reset} /> : <CampaignPanel campaign={projection.campaign} snapshot={projection} onNavigate={navigate} view={activeNavigation === 'media' ? 'public' : activeNavigation} busy={gameplayBlocked} error={workerError} onAction={(intent, choice) => { void dispatchSynthetic([createTrustedAction('campaign-action', intent, choice)]) }} onRestart={reset} />}{activeNavigation === 'more' && <details className="campaign-detail"><summary>Historické podklady · oddělené od fiktivní kampaně</summary><p>Tento katalog uchovává zdrojované české historické údaje. Neurčuje pravidla ani výsledky právě hrané fiktivní kampaně.</p><ResearchPoliticsPanel catalog={adapter.scenario.researchCatalog} /><ResearchEconomyPanel catalog={adapter.scenario.researchCatalog} /><ResearchMediaPanel catalog={adapter.scenario.researchCatalog} /></details>}</> : state.actions.length === 0 ? <section className="content-section campaign-intro" aria-labelledby="campaign-intro-heading">
+                <div className="intro-briefing"><p className="eyebrow">OPERAČNÍ CENTRUM / NOVÁ KAMPAŇ</p><div className="intro-wordmark" aria-hidden="true">KORYTO<span>26</span></div>
+                  <p className="intro-tagline">Moc je jen začátek.</p>
+                  <h1 id="campaign-intro-heading">Váš mandát. Vaše rozhodnutí.</h1>
+                  <p>Vyberte si krátký úvod, roční mandát, krizový scénář nebo několik volebních období. Získejte spojence, prosazujte své priority a ustůjte následky.</p>
+                  <a className="button button-primary intro-play" href="#new-game-selection">Vybrat hru <span aria-hidden="true">→</span></a>
+                  {recoveryStatus !== 'ready' && <p role="status">Obnovuji ověřenou herní pozici…</p>}
+                  <p className="intro-disclaimer">Fiktivní republika · tahová strategie · ukládání do zařízení</p>
+                </div>
+                <div className="intro-map"><TacticalMap snapshot={undefined} fictional pending={false} stale={false} /><div className="intro-objectives"><div><CommandIcon name="politics" /><span>01 / SPOJENCI</span><strong>Sestavte většinu</strong></div><div><CommandIcon name="state" /><span>02 / ROZHODNUTÍ</span><strong>Veďte republiku</strong></div><div><CommandIcon name="media" /><span>03 / VOLBY</span><strong>Obhajte mandát</strong></div></div><p className="intro-map-note">Strany i ekonomika jsou fiktivní. Vaše rozhodnutí ovlivňují průběh kampaně; výhra není předem daná.</p></div>
+                <div className="intro-mode-selection" id="new-game-selection"><NewGamePanel busy={gameplayBlocked} onStart={openAgenda} embedded /></div>
+              </section> : <>
+              <aside className="state-card"><p>Tato pozice pochází ze starší ukázky. Nová kampaň propojuje vaše rozhodnutí s financemi, podporou obyvatel a volbami. Původní pozici si můžete exportovat.</p><button type="button" className="button button-secondary" onClick={reset} disabled={gameplayBlocked}>Nová propojená kampaň</button></aside>
+              {activeNavigation === 'overview' && <OverviewView adapter={adapter} state={state} onContinue={startBriefing} onNavigate={navigate} opening={workerState.status === 'dispatching'} blocked={gameplayBlocked} projectionAvailable={projection !== undefined} snapshot={projection} stale={workerState.status === 'error'}>
+                {activeNavigation === 'overview' && (state.phase === 'briefing' || projection !== undefined) && <Overview snapshot={projection} runtimeStatus={workerState.status} workerError={workerError} />}
+              </OverviewView>}
+              {activeNavigation === 'agenda' && <GameProgress phase={state.phase} />}
               {activeNavigation === 'state' && <StateView adapter={adapter} />}
               {activeNavigation === 'politics' && <PoliticsView adapter={adapter} state={state} />}
               {activeNavigation === 'media' && <PublicView adapter={adapter} state={state} />}
               {activeNavigation === 'more' && <MoreView adapter={adapter} state={state} />}
-              {activeNavigation === 'agenda' && state.phase === 'briefing' && <Briefing adapter={adapter} onContinue={startBriefing} opening={workerState.status === 'dispatching'} />}
-              {activeNavigation === 'agenda' && state.phase === 'agenda' && <Agenda adapter={adapter} onSelect={(decisionId) => dispatch({ type: 'select-decision', decisionId })} />}
-              {activeNavigation === 'agenda' && state.phase === 'coalition' && <Coalition adapter={adapter} state={state} onToggle={(partyId) => dispatch({ type: 'toggle-party', partyId })} onNegotiate={() => dispatch({ type: 'negotiate', adapter })} />}
-              {activeNavigation === 'agenda' && state.phase === 'legislation' && <Legislation adapter={adapter} state={state} onEnact={() => dispatch({ type: 'enact', adapter })} />}
-               {activeNavigation === 'agenda' && state.phase === 'implementation' && <ImplementationView adapter={adapter} state={state} onImplement={() => dispatch({ type: 'implement', adapter })} />}
-              {activeNavigation === 'agenda' && state.phase === 'media' && <Media adapter={adapter} state={state} onPublish={() => dispatch({ type: 'publish-media' })} />}
-              {activeNavigation === 'agenda' && (state.phase === 'election' || state.phase === 'complete') && (state.phase === 'election' ? <Media adapter={adapter} state={state} onPublish={() => dispatch({ type: 'run-election', adapter })} /> : <Election outcome={state.election} onRestart={reset} />)}
+                  {activeNavigation === 'agenda' && state.phase === 'briefing' && <Briefing adapter={adapter} onContinue={startBriefing} opening={workerState.status === 'dispatching'} blocked={gameplayBlocked} />}
+                  {activeNavigation === 'agenda' && state.phase === 'agenda' && <Agenda adapter={adapter} blocked={gameplayBlocked} onSelect={(decisionId) => { dispatch({ type: 'select-decision-pending', decisionId }); void dispatchSynthetic([createTrustedAction('synthetic-open-negotiation')]) }} />}
+                  {activeNavigation === 'agenda' && state.phase === 'coalition' && <Coalition adapter={adapter} state={state} blocked={gameplayBlocked} onToggle={(partyId) => dispatch({ type: 'toggle-party', partyId })} onNegotiate={() => void dispatchSynthetic([createTrustedAction('synthetic-make-offer', 'offer-budget', 'government', 'budget stability'), createTrustedAction('synthetic-respond-offer', 'accepted')])} />}
+                  {activeNavigation === 'agenda' && state.phase === 'legislation' && <Legislation adapter={adapter} state={state} blocked={gameplayBlocked} onEnact={() => void dispatchSynthetic([createTrustedAction('synthetic-propose-legislation', 'legislation-2026-stability', 'Balíček rozpočtové stability'), createTrustedAction('synthetic-approve-legislation')])} />}
+                  {activeNavigation === 'agenda' && state.phase === 'implementation' && <ImplementationView adapter={adapter} state={state} blocked={gameplayBlocked} onImplement={() => void dispatchSynthetic([createTrustedAction('synthetic-advance-time', 7), createTrustedAction('synthetic-implement')])} />}
+                    {activeNavigation === 'agenda' && state.phase === 'media' && <Media adapter={adapter} state={state} blocked={gameplayBlocked} onPublish={() => void dispatchSynthetic([createTrustedAction('synthetic-publish-media', 'media-2026-stability', 'Vláda získala podporu pro stabilizační balíček'), createTrustedAction('synthetic-publish-poll', 'poll-2026-may', 'reform', 38, 2.8), createTrustedAction('synthetic-start-election')])} />}
+                    {activeNavigation === 'agenda' && (state.phase === 'election' || state.phase === 'complete') && (state.phase === 'election' ? <Media adapter={adapter} state={state} blocked={gameplayBlocked} onPublish={() => void dispatchSynthetic([createTrustedAction('synthetic-resolve-election', 42, 35, 23)])} /> : <Election outcome={state.election} synthetic={projection?.synthetic} onRestart={reset} />)}
               {activeNavigation === 'agenda' && state.phase !== 'complete' && <Timeline adapter={adapter} state={state} />}
+              </>}
           {state.error && <div className="inline-error" role="alert">{state.error}<button type="button" aria-label="Skrýt chybové hlášení" onClick={() => dispatch({ type: 'retry' })}>Skrýt chybu</button></div>}
             </>}
+            <SaveControls state={state} saveRuntime={saveRuntimeRef.current} saveState={saveState} onSave={saveNow} onExport={exportSave} onImport={importSave} blocked={gameplayBlocked} />
           </main>
-          <footer className="app-footer"><span>Lokální MVP · seed {adapter?.scenario.seed ?? '—'}</span><span>Bez tichého fallbacku · data označena jako simulace</span></footer>
+          <footer className="app-footer"><span>KORYTO26 · Politická strategie</span><span>Fiktivní kampaň · herní simulace</span></footer>
+          <nav className="game-mobile-nav" aria-label="Rychlá herní navigace">{NAV_ITEMS.filter((item) => item.id !== 'state').map((item) => <button type="button" key={item.id} aria-label={`Rychle otevřít: ${item.label}`} aria-current={activeNavigation === item.id ? 'page' : undefined} onClick={() => navigate(item.id)}><CommandIcon name={item.id} /><span>{item.id === 'media' ? 'Média' : item.label}</span></button>)}</nav>
         </div>
       </div>
     </div>

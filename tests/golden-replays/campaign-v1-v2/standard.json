@@ -1,0 +1,863 @@
+{
+  "schemaVersion": 1,
+  "provenance": "simulated",
+  "mode": "standard",
+  "origin": {
+    "seed": 260426,
+    "initialDate": "1993-02-02"
+  },
+  "plan": {
+    "schemaVersion": 1,
+    "seed": 260426,
+    "initialDate": "1993-02-02",
+    "actions": [
+      {
+        "intent": "start",
+        "choice": "standard"
+      },
+      {
+        "intent": "policy",
+        "choice": "investment"
+      },
+      {
+        "intent": "negotiate",
+        "choice": "birch:services"
+      },
+      {
+        "intent": "vote",
+        "choice": "submit"
+      },
+      {
+        "intent": "respond-event",
+        "choice": "transparent"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "policy",
+        "choice": "investment"
+      },
+      {
+        "intent": "negotiate",
+        "choice": "birch:services"
+      },
+      {
+        "intent": "vote",
+        "choice": "submit"
+      },
+      {
+        "intent": "respond-event",
+        "choice": "transparent"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "policy",
+        "choice": "investment"
+      },
+      {
+        "intent": "negotiate",
+        "choice": "birch:services"
+      },
+      {
+        "intent": "vote",
+        "choice": "submit"
+      },
+      {
+        "intent": "respond-event",
+        "choice": "transparent"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "policy",
+        "choice": "investment"
+      },
+      {
+        "intent": "negotiate",
+        "choice": "birch:services"
+      },
+      {
+        "intent": "vote",
+        "choice": "submit"
+      },
+      {
+        "intent": "respond-event",
+        "choice": "transparent"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "election",
+        "choice": "run"
+      }
+    ]
+  },
+  "trace": [
+    {
+      "index": 0,
+      "intent": "start",
+      "choice": "standard",
+      "stateHash": "fnv1a64:0f19b68bd9ec9ed2",
+      "date": "1993-02-02"
+    },
+    {
+      "index": 1,
+      "intent": "policy",
+      "choice": "investment",
+      "stateHash": "fnv1a64:2dae217f6a5aa172",
+      "date": "1993-02-02"
+    },
+    {
+      "index": 2,
+      "intent": "negotiate",
+      "choice": "birch:services",
+      "stateHash": "fnv1a64:e63825fa5fb186a1",
+      "date": "1993-02-02"
+    },
+    {
+      "index": 3,
+      "intent": "vote",
+      "choice": "submit",
+      "stateHash": "fnv1a64:d4a70fb5d30594e4",
+      "date": "1993-02-02"
+    },
+    {
+      "index": 4,
+      "intent": "respond-event",
+      "choice": "transparent",
+      "stateHash": "fnv1a64:a3df987a6607115b",
+      "date": "1993-02-02"
+    },
+    {
+      "index": 5,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:9acea3cbf44f4e35",
+      "date": "1993-03-02"
+    },
+    {
+      "index": 6,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:515bf8179e9de6a5",
+      "date": "1993-03-02"
+    },
+    {
+      "index": 7,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:d2006159d417e550",
+      "date": "1993-03-02"
+    },
+    {
+      "index": 8,
+      "intent": "policy",
+      "choice": "investment",
+      "stateHash": "fnv1a64:4c4ad97dfdd34f3f",
+      "date": "1993-03-02"
+    },
+    {
+      "index": 9,
+      "intent": "negotiate",
+      "choice": "birch:services",
+      "stateHash": "fnv1a64:a59438e383d309bc",
+      "date": "1993-03-02"
+    },
+    {
+      "index": 10,
+      "intent": "vote",
+      "choice": "submit",
+      "stateHash": "fnv1a64:b9c45bc8d288b02b",
+      "date": "1993-03-02"
+    },
+    {
+      "index": 11,
+      "intent": "respond-event",
+      "choice": "transparent",
+      "stateHash": "fnv1a64:dedf834c1a5d7076",
+      "date": "1993-03-02"
+    },
+    {
+      "index": 12,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:839518ac007be63d",
+      "date": "1993-04-02"
+    },
+    {
+      "index": 13,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:c09575cd78a4944d",
+      "date": "1993-04-02"
+    },
+    {
+      "index": 14,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:b789f4a9c1a3c23f",
+      "date": "1993-04-02"
+    },
+    {
+      "index": 15,
+      "intent": "policy",
+      "choice": "investment",
+      "stateHash": "fnv1a64:8d3babca203022f3",
+      "date": "1993-04-02"
+    },
+    {
+      "index": 16,
+      "intent": "negotiate",
+      "choice": "birch:services",
+      "stateHash": "fnv1a64:1e2f5a471aaec762",
+      "date": "1993-04-02"
+    },
+    {
+      "index": 17,
+      "intent": "vote",
+      "choice": "submit",
+      "stateHash": "fnv1a64:03518b207e741837",
+      "date": "1993-04-02"
+    },
+    {
+      "index": 18,
+      "intent": "respond-event",
+      "choice": "transparent",
+      "stateHash": "fnv1a64:68e25b64632bad91",
+      "date": "1993-04-02"
+    },
+    {
+      "index": 19,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:f60c2fc61b67ef40",
+      "date": "1993-05-02"
+    },
+    {
+      "index": 20,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:94825d5f8ef1a01b",
+      "date": "1993-05-02"
+    },
+    {
+      "index": 21,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:aecfbf646846478e",
+      "date": "1993-05-02"
+    },
+    {
+      "index": 22,
+      "intent": "policy",
+      "choice": "investment",
+      "stateHash": "fnv1a64:1a0bb2f2604112cd",
+      "date": "1993-05-02"
+    },
+    {
+      "index": 23,
+      "intent": "negotiate",
+      "choice": "birch:services",
+      "stateHash": "fnv1a64:521d64cb488547c9",
+      "date": "1993-05-02"
+    },
+    {
+      "index": 24,
+      "intent": "vote",
+      "choice": "submit",
+      "stateHash": "fnv1a64:44a9632499133587",
+      "date": "1993-05-02"
+    },
+    {
+      "index": 25,
+      "intent": "respond-event",
+      "choice": "transparent",
+      "stateHash": "fnv1a64:2d3354202f77ede0",
+      "date": "1993-05-02"
+    },
+    {
+      "index": 26,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:f25fe3d2c0596da9",
+      "date": "1993-06-02"
+    },
+    {
+      "index": 27,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:983f9a75589ebbfb",
+      "date": "1993-06-02"
+    },
+    {
+      "index": 28,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:00f3e48bceba17fd",
+      "date": "1993-06-02"
+    },
+    {
+      "index": 29,
+      "intent": "election",
+      "choice": "run",
+      "stateHash": "fnv1a64:6ba74be11d39806f",
+      "date": "1993-06-02"
+    }
+  ],
+  "positions": {
+    "midgame": {
+      "actionCount": 13,
+      "description": "After settlement in round 2, before communication.",
+      "stateHash": "fnv1a64:839518ac007be63d",
+      "projection": {
+        "schemaVersion": 1,
+        "provenance": "simulated",
+        "date": "1993-04-02",
+        "dayIndex": 59,
+        "phase": "media",
+        "round": 2,
+        "totalRounds": 4,
+        "policy": {
+          "id": "investment",
+          "title": "Investice do veřejných služeb",
+          "description": "Od účinnosti zvyšuje služby a potenciál HDP. Každý další měsíc stojí 30 mil. a může zvýšit inflaci."
+        },
+        "coalition": {
+          "partner": "Bříza",
+          "status": "dohoda",
+          "supportSeats": 75,
+          "reason": "Bříza podpoří návrh za garanci služeb (+12 mil. výdajů měsíčně). Hlasy jednotlivců zůstávají samostatné."
+        },
+        "legislation": {
+          "status": "passed",
+          "yes": 70,
+          "no": 26,
+          "abstain": 4,
+          "effectiveOn": "1993-03-09"
+        },
+        "economy": {
+          "treasury": 120,
+          "publicDebt": 684,
+          "gdp": 25075,
+          "debtToGdpBps": 273,
+          "inflationBps": 341,
+          "unemploymentBps": 446,
+          "rateBps": 412,
+          "taxRevenue": 460,
+          "spending": 522,
+          "balance": -62
+        },
+        "society": {
+          "trust": 65,
+          "services": 69,
+          "approval": 59
+        },
+        "poll": {
+          "publishedOn": "1993-03-02",
+          "shares": [
+            4734,
+            2649,
+            2617
+          ],
+          "marginBps": 300
+        },
+        "election": null,
+        "news": [
+          {
+            "text": "Fiktivní čtyřměsíční mandát začíná. 100 poslanců, 1000 vážených syntetických skupin obyvatel. Částky jsou modelové miliony; HDP je roční. Průzkum je šumové měření, nikoli skutečná preference.",
+            "date": "1993-02-02",
+            "kind": "briefing"
+          },
+          {
+            "text": "Připraven návrh: Investice do veřejných služeb. Účinky začnou až po schválení a sedmidenní lhůtě.",
+            "date": "1993-02-02",
+            "kind": "decision"
+          },
+          {
+            "text": "Bříza podpoří návrh za garanci služeb (+12 mil. výdajů měsíčně). Hlasy jednotlivců zůstávají samostatné.",
+            "date": "1993-02-02",
+            "kind": "coalition"
+          },
+          {
+            "text": "Sněmovna: 70 pro, 24 proti, 6 se zdrželo. Zákon prošel; účinnost 1993-02-09.",
+            "date": "1993-02-02",
+            "kind": "legislation"
+          },
+          {
+            "text": "Dodavatel nabízí přednostní plnění za neveřejnou výjimku. Přijmete kontrolu zakázky, nebo výjimku utajíte?",
+            "date": "1993-02-02",
+            "kind": "event"
+          },
+          {
+            "text": "Událost řešena veřejně. Náklady 8 mil. se zaúčtují při měsíční uzávěrce.",
+            "date": "1993-02-02",
+            "kind": "event"
+          },
+          {
+            "text": "Účinný zákon: Investice do veřejných služeb. Služby a trvalé rozpočtové závazky se změnily; peněžní tok se zaúčtuje při uzávěrce.",
+            "date": "1993-03-02",
+            "kind": "implementation"
+          },
+          {
+            "text": "Měsíční uzávěrka: příjmy 450, výdaje 472, saldo -22, změna dluhu 22 mil. Nezávislá banka stanovila sazbu 3.55 % podle inflace.",
+            "date": "1993-03-02",
+            "kind": "economy"
+          },
+          {
+            "text": "Veřejné vysvětlení skutečných výsledků: saldo -22 mil., služby 60 %, inflace 3.03 %. Nezávislý modelový průzkum má nejistotu ±3 procentní body.",
+            "date": "1993-03-02",
+            "kind": "media"
+          },
+          {
+            "text": "Připraven návrh: Investice do veřejných služeb. Účinky začnou až po schválení a sedmidenní lhůtě.",
+            "date": "1993-03-02",
+            "kind": "decision"
+          },
+          {
+            "text": "Bříza podpoří návrh za garanci služeb (+12 mil. výdajů měsíčně). Hlasy jednotlivců zůstávají samostatné.",
+            "date": "1993-03-02",
+            "kind": "coalition"
+          },
+          {
+            "text": "Sněmovna: 70 pro, 26 proti, 4 se zdrželo. Zákon prošel; účinnost 1993-03-09.",
+            "date": "1993-03-02",
+            "kind": "legislation"
+          },
+          {
+            "text": "Energetický šok zdražuje provoz. Zveřejníte náklady a cíleně pomůžete, nebo problém odložíte?",
+            "date": "1993-03-02",
+            "kind": "event"
+          },
+          {
+            "text": "Událost řešena veřejně. Náklady 16 mil. se zaúčtují při měsíční uzávěrce.",
+            "date": "1993-03-02",
+            "kind": "event"
+          },
+          {
+            "text": "Účinný zákon: Investice do veřejných služeb. Služby a trvalé rozpočtové závazky se změnily; peněžní tok se zaúčtuje při uzávěrce.",
+            "date": "1993-04-02",
+            "kind": "implementation"
+          },
+          {
+            "text": "Měsíční uzávěrka: příjmy 460, výdaje 522, saldo -62, změna dluhu 62 mil. Nezávislá banka stanovila sazbu 4.12 % podle inflace.",
+            "date": "1993-04-02",
+            "kind": "economy"
+          }
+        ],
+        "actions": [
+          {
+            "intent": "communicate",
+            "choice": "facts",
+            "label": "Zveřejnit ověřitelné výsledky",
+            "description": "Vysvětlíte rozpočet i problémy. Důvěra roste podle skutečných výsledků."
+          },
+          {
+            "intent": "communicate",
+            "choice": "campaign",
+            "label": "Spustit reklamní kampaň",
+            "description": "Krátce získáte popularitu; rozdíl mezi sliby a výsledky oslabuje důvěru."
+          }
+        ]
+      },
+      "state": {
+        "phase": "media",
+        "status": "ready",
+        "error": null,
+        "selectedDecisionId": "investment",
+        "selectedPartyIds": [],
+        "coalition": null,
+        "legislation": null,
+        "implementation": null,
+        "election": null,
+        "actions": [
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"start\",\"choice\":\"standard\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"investment\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"negotiate\",\"choice\":\"birch:services\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"vote\",\"choice\":\"submit\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"respond-event\",\"choice\":\"transparent\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"investment\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"negotiate\",\"choice\":\"birch:services\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"vote\",\"choice\":\"submit\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"respond-event\",\"choice\":\"transparent\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}"
+        ],
+        "campaign": {
+          "schemaVersion": 1,
+          "date": "1993-04-02",
+          "checkpoint": "MVP-DB216D01"
+        }
+      },
+      "identity": {
+        "format": "koryto-save",
+        "formatVersion": 1,
+        "schemaVersion": 2,
+        "scenarioPackId": "synthetic-campaign-1",
+        "scenarioPackHash": "synthetic:campaign-1",
+        "rulePackVersion": "fictional-campaign-1",
+        "rootSeed": "260426",
+        "kind": "GameState",
+        "gameDate": "1993-04-02",
+        "engineVersion": "campaign-1"
+      },
+      "save": {
+        "path": "standard.midgame.koryto",
+        "bytes": 1886,
+        "sha256": "f199eb949106f1f42d29c1fb629562dec2a1897328a7a1d6966d4f6a70143919"
+      }
+    },
+    "terminal": {
+      "actionCount": 30,
+      "description": "Complete game after the final election.",
+      "stateHash": "fnv1a64:6ba74be11d39806f",
+      "projection": {
+        "schemaVersion": 1,
+        "provenance": "simulated",
+        "date": "1993-06-02",
+        "dayIndex": 120,
+        "phase": "complete",
+        "round": 4,
+        "totalRounds": 4,
+        "policy": {
+          "id": "investment",
+          "title": "Investice do veřejných služeb",
+          "description": "Od účinnosti zvyšuje služby a potenciál HDP. Každý další měsíc stojí 30 mil. a může zvýšit inflaci."
+        },
+        "coalition": {
+          "partner": "Bříza",
+          "status": "dohoda",
+          "supportSeats": 75,
+          "reason": "Bříza podpoří návrh za garanci služeb (+12 mil. výdajů měsíčně). Hlasy jednotlivců zůstávají samostatné."
+        },
+        "legislation": {
+          "status": "passed",
+          "yes": 70,
+          "no": 23,
+          "abstain": 7,
+          "effectiveOn": "1993-05-09"
+        },
+        "economy": {
+          "treasury": 120,
+          "publicDebt": 907,
+          "gdp": 25986,
+          "debtToGdpBps": 349,
+          "inflationBps": 329,
+          "unemploymentBps": 321,
+          "rateBps": 394,
+          "taxRevenue": 476,
+          "spending": 597,
+          "balance": -121
+        },
+        "society": {
+          "trust": 82,
+          "services": 86,
+          "approval": 70
+        },
+        "poll": {
+          "publishedOn": "1993-06-02",
+          "shares": [
+            7144,
+            1389,
+            1467
+          ],
+          "marginBps": 300
+        },
+        "election": {
+          "votes": [
+            7078,
+            1455,
+            1467
+          ],
+          "seats": [
+            71,
+            14,
+            15
+          ],
+          "winner": "player",
+          "reason": "Aurora získala nejvíce mandátů díky výsledkům mandátu a důvěře obyvatel."
+        },
+        "news": [
+          {
+            "text": "Fiktivní čtyřměsíční mandát začíná. 100 poslanců, 1000 vážených syntetických skupin obyvatel. Částky jsou modelové miliony; HDP je roční. Průzkum je šumové měření, nikoli skutečná preference.",
+            "date": "1993-02-02",
+            "kind": "briefing"
+          },
+          {
+            "text": "Připraven návrh: Investice do veřejných služeb. Účinky začnou až po schválení a sedmidenní lhůtě.",
+            "date": "1993-02-02",
+            "kind": "decision"
+          },
+          {
+            "text": "Bříza podpoří návrh za garanci služeb (+12 mil. výdajů měsíčně). Hlasy jednotlivců zůstávají samostatné.",
+            "date": "1993-02-02",
+            "kind": "coalition"
+          },
+          {
+            "text": "Sněmovna: 70 pro, 24 proti, 6 se zdrželo. Zákon prošel; účinnost 1993-02-09.",
+            "date": "1993-02-02",
+            "kind": "legislation"
+          },
+          {
+            "text": "Dodavatel nabízí přednostní plnění za neveřejnou výjimku. Přijmete kontrolu zakázky, nebo výjimku utajíte?",
+            "date": "1993-02-02",
+            "kind": "event"
+          },
+          {
+            "text": "Událost řešena veřejně. Náklady 8 mil. se zaúčtují při měsíční uzávěrce.",
+            "date": "1993-02-02",
+            "kind": "event"
+          },
+          {
+            "text": "Účinný zákon: Investice do veřejných služeb. Služby a trvalé rozpočtové závazky se změnily; peněžní tok se zaúčtuje při uzávěrce.",
+            "date": "1993-03-02",
+            "kind": "implementation"
+          },
+          {
+            "text": "Měsíční uzávěrka: příjmy 450, výdaje 472, saldo -22, změna dluhu 22 mil. Nezávislá banka stanovila sazbu 3.55 % podle inflace.",
+            "date": "1993-03-02",
+            "kind": "economy"
+          },
+          {
+            "text": "Veřejné vysvětlení skutečných výsledků: saldo -22 mil., služby 60 %, inflace 3.03 %. Nezávislý modelový průzkum má nejistotu ±3 procentní body.",
+            "date": "1993-03-02",
+            "kind": "media"
+          },
+          {
+            "text": "Připraven návrh: Investice do veřejných služeb. Účinky začnou až po schválení a sedmidenní lhůtě.",
+            "date": "1993-03-02",
+            "kind": "decision"
+          },
+          {
+            "text": "Bříza podpoří návrh za garanci služeb (+12 mil. výdajů měsíčně). Hlasy jednotlivců zůstávají samostatné.",
+            "date": "1993-03-02",
+            "kind": "coalition"
+          },
+          {
+            "text": "Sněmovna: 70 pro, 26 proti, 4 se zdrželo. Zákon prošel; účinnost 1993-03-09.",
+            "date": "1993-03-02",
+            "kind": "legislation"
+          },
+          {
+            "text": "Energetický šok zdražuje provoz. Zveřejníte náklady a cíleně pomůžete, nebo problém odložíte?",
+            "date": "1993-03-02",
+            "kind": "event"
+          },
+          {
+            "text": "Událost řešena veřejně. Náklady 16 mil. se zaúčtují při měsíční uzávěrce.",
+            "date": "1993-03-02",
+            "kind": "event"
+          },
+          {
+            "text": "Účinný zákon: Investice do veřejných služeb. Služby a trvalé rozpočtové závazky se změnily; peněžní tok se zaúčtuje při uzávěrce.",
+            "date": "1993-04-02",
+            "kind": "implementation"
+          },
+          {
+            "text": "Měsíční uzávěrka: příjmy 460, výdaje 522, saldo -62, změna dluhu 62 mil. Nezávislá banka stanovila sazbu 4.12 % podle inflace.",
+            "date": "1993-04-02",
+            "kind": "economy"
+          },
+          {
+            "text": "Veřejné vysvětlení skutečných výsledků: saldo -62 mil., služby 69 %, inflace 3.41 %. Nezávislý modelový průzkum má nejistotu ±3 procentní body.",
+            "date": "1993-04-02",
+            "kind": "media"
+          },
+          {
+            "text": "Připraven návrh: Investice do veřejných služeb. Účinky začnou až po schválení a sedmidenní lhůtě.",
+            "date": "1993-04-02",
+            "kind": "decision"
+          },
+          {
+            "text": "Bříza podpoří návrh za garanci služeb (+12 mil. výdajů měsíčně). Hlasy jednotlivců zůstávají samostatné.",
+            "date": "1993-04-02",
+            "kind": "coalition"
+          },
+          {
+            "text": "Sněmovna: 74 pro, 21 proti, 5 se zdrželo. Zákon prošel; účinnost 1993-04-09.",
+            "date": "1993-04-02",
+            "kind": "legislation"
+          },
+          {
+            "text": "Povodně poškodily místní infrastrukturu. Objednáte veřejně kontrolovanou obnovu, nebo omezíte pomoc a publicitu?",
+            "date": "1993-04-02",
+            "kind": "event"
+          },
+          {
+            "text": "Událost řešena veřejně. Náklady 24 mil. se zaúčtují při měsíční uzávěrce.",
+            "date": "1993-04-02",
+            "kind": "event"
+          },
+          {
+            "text": "Účinný zákon: Investice do veřejných služeb. Služby a trvalé rozpočtové závazky se změnily; peněžní tok se zaúčtuje při uzávěrce.",
+            "date": "1993-05-02",
+            "kind": "implementation"
+          },
+          {
+            "text": "Měsíční uzávěrka: příjmy 470, výdaje 572, saldo -102, změna dluhu 102 mil. Nezávislá banka stanovila sazbu 4.07 % podle inflace.",
+            "date": "1993-05-02",
+            "kind": "economy"
+          },
+          {
+            "text": "Veřejné vysvětlení skutečných výsledků: saldo -102 mil., služby 77 %, inflace 3.38 %. Nezávislý modelový průzkum má nejistotu ±3 procentní body.",
+            "date": "1993-05-02",
+            "kind": "media"
+          },
+          {
+            "text": "Připraven návrh: Investice do veřejných služeb. Účinky začnou až po schválení a sedmidenní lhůtě.",
+            "date": "1993-05-02",
+            "kind": "decision"
+          },
+          {
+            "text": "Bříza podpoří návrh za garanci služeb (+12 mil. výdajů měsíčně). Hlasy jednotlivců zůstávají samostatné.",
+            "date": "1993-05-02",
+            "kind": "coalition"
+          },
+          {
+            "text": "Sněmovna: 70 pro, 23 proti, 7 se zdrželo. Zákon prošel; účinnost 1993-05-09.",
+            "date": "1993-05-02",
+            "kind": "legislation"
+          },
+          {
+            "text": "Novináři prověřují dřívější rozhodnutí. Zpřístupníte dokumenty a nápravu, nebo utlumíte vysvětlení?",
+            "date": "1993-05-02",
+            "kind": "event"
+          },
+          {
+            "text": "Událost řešena veřejně. Náklady 6 mil. se zaúčtují při měsíční uzávěrce.",
+            "date": "1993-05-02",
+            "kind": "event"
+          },
+          {
+            "text": "Účinný zákon: Investice do veřejných služeb. Služby a trvalé rozpočtové závazky se změnily; peněžní tok se zaúčtuje při uzávěrce.",
+            "date": "1993-06-02",
+            "kind": "implementation"
+          },
+          {
+            "text": "Měsíční uzávěrka: příjmy 476, výdaje 597, saldo -121, změna dluhu 121 mil. Nezávislá banka stanovila sazbu 3.94 % podle inflace.",
+            "date": "1993-06-02",
+            "kind": "economy"
+          },
+          {
+            "text": "Veřejné vysvětlení skutečných výsledků: saldo -121 mil., služby 86 %, inflace 3.29 %. Nezávislý modelový průzkum má nejistotu ±3 procentní body.",
+            "date": "1993-06-02",
+            "kind": "media"
+          },
+          {
+            "text": "Aurora získala nejvíce mandátů díky výsledkům mandátu a důvěře obyvatel.",
+            "date": "1993-06-02",
+            "kind": "election"
+          }
+        ],
+        "actions": []
+      },
+      "state": {
+        "phase": "complete",
+        "status": "ready",
+        "error": null,
+        "selectedDecisionId": "investment",
+        "selectedPartyIds": [],
+        "coalition": null,
+        "legislation": null,
+        "implementation": null,
+        "election": null,
+        "actions": [
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"start\",\"choice\":\"standard\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"investment\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"negotiate\",\"choice\":\"birch:services\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"vote\",\"choice\":\"submit\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"respond-event\",\"choice\":\"transparent\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"investment\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"negotiate\",\"choice\":\"birch:services\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"vote\",\"choice\":\"submit\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"respond-event\",\"choice\":\"transparent\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"investment\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"negotiate\",\"choice\":\"birch:services\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"vote\",\"choice\":\"submit\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"respond-event\",\"choice\":\"transparent\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"investment\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"negotiate\",\"choice\":\"birch:services\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"vote\",\"choice\":\"submit\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"respond-event\",\"choice\":\"transparent\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"election\",\"choice\":\"run\"}"
+        ],
+        "campaign": {
+          "schemaVersion": 1,
+          "date": "1993-06-02",
+          "checkpoint": "MVP-6F8E44F9"
+        }
+      },
+      "identity": {
+        "format": "koryto-save",
+        "formatVersion": 1,
+        "schemaVersion": 2,
+        "scenarioPackId": "synthetic-campaign-1",
+        "scenarioPackHash": "synthetic:campaign-1",
+        "rulePackVersion": "fictional-campaign-1",
+        "rootSeed": "260426",
+        "kind": "GameState",
+        "gameDate": "1993-06-02",
+        "engineVersion": "campaign-1"
+      },
+      "save": {
+        "path": "standard.terminal.koryto",
+        "bytes": 3463,
+        "sha256": "b4f8cf7fe81a1d9650dfe5c4fe94548b67c9035965b0e1f7e516e2fa219294fc"
+      }
+    }
+  }
+}

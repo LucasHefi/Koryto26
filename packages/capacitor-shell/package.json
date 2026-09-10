@@ -10,8 +10,21 @@
     }
   },
   "scripts": {
+    "android:add": "cap add android",
+    "android:sync": "cap sync android",
+    "android:debug": "cap sync android && cd android && ./gradlew :app:assembleDebug",
+    "android:bundle": "cap sync android && cd android && ./gradlew :app:bundleDebug",
+    "android:test": "cd android && ./gradlew :app:testDebugUnitTest",
+    "android:connected-test": "cd android && ./gradlew :app:connectedDebugAndroidTest",
     "test": "node --experimental-strip-types --test test/**/*.test.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "verify": "node --experimental-strip-types scripts/verify-contract.ts"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.6.8",
+    "@capacitor/core": "^7.6.8"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.6.8"
   }
 }

@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "entryPoints": [
+    "packages/engine-core/src/mandate.ts"
+  ],
+  "sources": [
+    {
+      "path": "packages/central-bank/src/index.ts",
+      "sha256": "sha256:3baacfc8bf748a959998a8d98a2a246bf074372687a1cb2e13e568edabab026b"
+    },
+    {
+      "path": "packages/economy-stockflow/src/index.ts",
+      "sha256": "sha256:1f654560d650d001de590f46213ceb294b7207f555a98615804b9506f48d2f53"
+    },
+    {
+      "path": "packages/engine-core/src/mandate-economy.ts",
+      "sha256": "sha256:c1d85c1e533cbdd1bf6680d46be40adcbfd5890b607ba9593e607ea213ce1ae9"
+    },
+    {
+      "path": "packages/engine-core/src/mandate-types.ts",
+      "sha256": "sha256:5a2688dd7bed3161e507f4c03c46bdad39cce909eb7bf50830f35b0fc7f804fa"
+    },
+    {
+      "path": "packages/engine-core/src/mandate.ts",
+      "sha256": "sha256:4e01384db093bc4333b6a5355604f1aef742d0b91bc20acaf8a597964f881d51"
+    },
+    {
+      "path": "packages/parliament-elections/src/index.ts",
+      "sha256": "sha256:83ebfb85037d9acb75d299e86ba142fa878f474ece4c79c6a6b91cc3221db03a"
+    }
+  ],
+  "closureHash": "sha256:8f52b0124acfd7682908fd2d59d689643b2fcf73fa7292891c4179ec7083cd51"
+}

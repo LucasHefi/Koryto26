@@ -24,8 +24,8 @@ from urllib.parse import urljoin
 
 ROOT = Path(__file__).resolve().parent
 RAW = ROOT / "raw"
-CUTOFF = "2026-08-16"
-RETRIEVED_AT = "2026-08-16"
+CUTOFF = "2026-09-05"
+RETRIEVED_AT = "2026-09-05"
 USER_AGENT = "Koryto26 research collector/1.0 (+source-grounded public-data research)"
 
 
@@ -606,6 +606,28 @@ def main() -> int:
     business_interests: list[dict[str, Any]] = []
     public_events: list[dict[str, Any]] = []
 
+    def read_existing_jsonl(filename: str) -> list[dict[str, Any]]:
+        path = ROOT / filename
+        if not path.exists():
+            return []
+        rows: list[dict[str, Any]] = []
+        for raw in path.read_text(encoding="utf-8").splitlines():
+            if not raw.strip():
+                continue
+            value = json.loads(raw)
+            if isinstance(value, dict):
+                rows.append(value)
+        return rows
+
+    # The collector owns the current official slice, while the historical
+    # supplement is append-only. Preserve previously verified source/event
+    # records so a fresh current-profile import cannot erase them.
+    for record in read_existing_jsonl("sources.jsonl"):
+        source_id = record.get("sourceId")
+        if isinstance(source_id, str) and source_id:
+            sources[source_id] = record
+    public_events.extend(read_existing_jsonl("public-events.jsonl"))
+
     def add_source(
         source_id: str,
         url: str,
@@ -959,12 +981,12 @@ def main() -> int:
             "presidentialElections": {"count": 3, "target": "direct presidential elections 2013-present; both rounds represented", "status": "PARTIAL"},
             "positions": {"count": len(positions), "target": "source-dated public statements and official government-program commitments", "status": "PARTIAL" if positions else "OPEN"},
             "businessInterests": {"count": len(business_interests), "target": "explicit professional/business activity stated in official profiles; not a complete ownership registry", "status": "PARTIAL" if business_interests else "OPEN"},
-            "publicEvents": {"count": 0, "target": "verified public/legal events only", "status": "OPEN"},
+            "publicEvents": {"count": len(public_events), "target": "verified institutional public/legal events only", "status": "PARTIAL" if public_events else "OPEN"},
         },
         "knownGaps": [
             "Education and career detail is populated for the president and all 16 current government profiles; current parliamentary profile enrichment covers mandate/activity fields, while education remains open.",
             "Positions currently contain the government's official programmatic commitments, not a complete corpus of individual statements or voting behavior.",
-            "Business-interest records currently mirror explicit activity in official government biographies; ownership registries, beneficial ownership, current control, and public events remain open.",
+            "Business-interest records currently mirror explicit activity in official government biographies; ownership registries, beneficial ownership and current control remain open. Personal public events remain open; verified institutional events are retained in the historical supplement.",
             "Seats for older legislative elections are not yet normalized where the official legacy endpoint was not acquired in this pass.",
             "Party dossiers and regional/municipal/European Parliament coverage remain out of scope.",
             "The search backend is unavailable because ddgs is not installed; direct official URLs were used instead.",

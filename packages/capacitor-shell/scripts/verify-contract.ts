@@ -1,4 +1,4 @@
-import { stat } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import process from 'node:process'
 
@@ -71,10 +71,37 @@ async function main(): Promise<void> {
     return
   }
 
+  const variables = await readFile(resolve(nativeProjectPath, 'variables.gradle'), 'utf8')
+  const appBuild = await readFile(resolve(nativeProjectPath, 'app/build.gradle'), 'utf8')
+  const manifest = await readFile(resolve(nativeProjectPath, 'app/src/main/AndroidManifest.xml'), 'utf8')
+  const expectedGradleValues = [
+    `minSdkVersion = ${config.android.minSdk}`,
+    `targetSdkVersion = ${config.android.targetSdk}`,
+    `compileSdkVersion = ${config.android.compileSdk}`,
+  ]
+  for (const expected of expectedGradleValues) {
+    if (!variables.includes(expected)) {
+      blocked(`Android variables.gradle does not match the typed contract: ${expected}`)
+      return
+    }
+  }
+  if (!appBuild.includes(`applicationId "${config.packageId}"`)) {
+    blocked('Android applicationId does not match the typed contract.')
+    return
+  }
+  if (!manifest.includes('android:allowBackup="false"')) {
+    blocked('Android backup must remain disabled for the offline save boundary.')
+    return
+  }
+  if (manifest.includes('android.permission.INTERNET')) {
+    blocked('The offline-only debug shell must not request Android internet permission.')
+    return
+  }
+
   const contract = createCapacitorGenerationContract(config)
   console.log(JSON.stringify({
     status: 'OPEN',
-    reason: 'Contract is valid, but native APK verification is intentionally unavailable until the shell/toolchain are supplied.',
+    reason: 'Typed contract and native project inputs are ready; APK/AAB build, signature inspection and device runtime evidence remain separate gates.',
     contract,
     distPath,
     nativeProjectPath,

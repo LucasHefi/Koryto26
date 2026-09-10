@@ -2,7 +2,7 @@ export const MEDIA_REGISTRY_SCHEMA_VERSION = 1 as const
 
 export type MediaSchemaVersion = typeof MEDIA_REGISTRY_SCHEMA_VERSION
 export type MediaDate = string
-export type MediaMedium = 'newspaper' | 'radio' | 'telegraph' | 'cinema' | 'poster' | 'public-meeting'
+export type MediaMedium = 'newspaper' | 'radio' | 'telegraph' | 'television' | 'cinema' | 'poster' | 'public-meeting'
 export type MediaGeography = 'local' | 'regional' | 'national' | 'international'
 export type MediaUncertainty = 'low' | 'medium' | 'high' | 'unknown'
 export type SourceKind = 'official' | 'primary' | 'archive' | 'secondary' | 'generated-test'
@@ -360,7 +360,7 @@ function parseChannels(value: unknown, knownSources: ReadonlySet<string>): Histo
       schemaVersion: MEDIA_REGISTRY_SCHEMA_VERSION,
       kind: 'historical-channel',
       channelId,
-      medium: readEnum(record.medium, ['newspaper', 'radio', 'telegraph', 'cinema', 'poster', 'public-meeting'], `${path}.medium`),
+      medium: readEnum(record.medium, ['newspaper', 'radio', 'telegraph', 'television', 'cinema', 'poster', 'public-meeting'], `${path}.medium`),
       name: readText(record.name, `${path}.name`),
       ...readInterval(record.validFrom, record.validTo, path),
       geography: readEnum(record.geography, ['local', 'regional', 'national', 'international'], `${path}.geography`),

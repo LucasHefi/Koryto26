@@ -4,6 +4,7 @@ declare module 'node:assert/strict' {
     match(actual: string, expected: RegExp, message?: string): void
     doesNotMatch(actual: string, expected: RegExp, message?: string): void
     ok(value: unknown, message?: string): asserts value
+    throws(block: () => unknown, error?: RegExp): void
   }
   const assert: StrictAssert
   export default assert
@@ -55,6 +56,13 @@ declare module 'node:crypto' {
     digest(encoding: 'hex'): string
   }
   export function createHash(algorithm: string): Hash
+  export function generateKeyPairSync(type: 'ed25519', options: { publicKeyEncoding: { type: 'spki'; format: 'pem' }; privateKeyEncoding: { type: 'pkcs8'; format: 'pem' } }): { publicKey: string; privateKey: string }
+  export function sign(algorithm: null, data: Uint8Array, key: string): { toString(encoding: 'base64'): string }
+  export function verify(algorithm: null, data: Uint8Array, key: string, signature: Uint8Array): boolean
+}
+
+declare const Buffer: {
+  from(value: string, encoding: 'base64'): Uint8Array
 }
 
 declare module 'node:child_process' {

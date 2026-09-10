@@ -9,6 +9,7 @@ import {
   DEFAULT_REPORT_GENERATED_AT,
   DEFAULT_ANDROID_RELEASE_CONTRACT,
   inspectAndroidRelease,
+  jarsignerOutputConfirmsSignature,
   readArtifactEvidence,
 } from '../src/index.ts'
 
@@ -60,6 +61,12 @@ test('artifact evidence contains actual readback and cryptographic checksum fiel
   assert.ok(evidence.failureReasons.some((reason) => reason.includes('ZIP/APK/AAB')))
 })
 
+test('jarsigner output must explicitly confirm a signed bundle', () => {
+  assert.equal(jarsignerOutputConfirmsSignature('jar verified.'), true)
+  assert.equal(jarsignerOutputConfirmsSignature('s = signature was verified\njar is unsigned.'), false)
+  assert.equal(jarsignerOutputConfirmsSignature(''), false)
+})
+
 test('present native inputs remain blocked when no actual APK/AAB artifact is readable', async () => {
   const root = await makeTempRoot()
   await mkdir(join(root, 'apps/game/dist'), { recursive: true })
@@ -87,4 +94,24 @@ test('present native inputs remain blocked when no actual APK/AAB artifact is re
   assert.equal(report.claims.apk, false)
   assert.equal(report.claims.aab, false)
   assert.equal(report.claims.noArtifactClaim, true)
+})
+
+test('modern Android package identity may be declared by Gradle instead of the manifest package attribute', async () => {
+  const root = await makeTempRoot()
+  await mkdir(join(root, 'apps/game/dist'), { recursive: true })
+  await writeFile(join(root, 'apps/game/dist/index.html'), '<!doctype html>')
+  await mkdir(join(root, 'packages/capacitor-shell/android/app/src/main'), { recursive: true })
+  await writeFile(join(root, 'packages/capacitor-shell/android/settings.gradle'), 'rootProject.name = "shell"')
+  await writeFile(join(root, 'packages/capacitor-shell/android/app/build.gradle'), 'android { defaultConfig { applicationId "com.koryto26.game" } }')
+  await writeFile(join(root, 'packages/capacitor-shell/android/gradlew'), '#!/bin/sh\n')
+  await mkdir(join(root, 'packages/capacitor-shell/android/gradle/wrapper'), { recursive: true })
+  await writeFile(join(root, 'packages/capacitor-shell/android/gradle/wrapper/gradle-wrapper.jar'), 'test-only')
+  await writeFile(join(root, 'packages/capacitor-shell/android/gradle/wrapper/gradle-wrapper.properties'), 'distributionUrl=test')
+  await writeFile(join(root, 'packages/capacitor-shell/capacitor.config.ts'), 'appId: "com.koryto26.game"')
+  await writeFile(join(root, 'packages/capacitor-shell/android/app/src/main/AndroidManifest.xml'), '<manifest />')
+  await chmod(join(root, 'packages/capacitor-shell/android/gradlew'), 0o755)
+
+  const report = await inspectAndroidRelease(root, { runHostProbes: false })
+
+  assert.equal(report.gates.nativeInputs.status, 'PASS')
 })

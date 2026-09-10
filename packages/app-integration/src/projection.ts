@@ -1,10 +1,16 @@
-import type { CanonicalState, EngineEvent, EngineViewModel, SyntheticEvent } from '../../engine-core/src/index.ts'
+import { isCampaignChoice, validateCampaignProjection, type CampaignProjection, type CampaignEvent } from '../../engine-core/src/game-campaign.ts'
+import { normalizeExpandedAction, validateExpandedProjection, type ExpandedProjection } from '../../engine-core/src/expanded/index.ts'
+import { preflightExpandedProjection } from '../../worker-bridge/src/expanded-response-budget.ts'
+export type { CampaignProjection, CampaignIntent } from '../../engine-core/src/game-campaign.ts'
+import type { CanonicalState, EngineEvent, EngineViewModel, SyntheticEvent, ExpandedCommandEvent } from '../../engine-core/src/index.ts'
 
 export type ProjectionStatus = 'known' | 'uncertain' | 'unavailable'
 export type ProjectionProvenance = 'simulated' | 'derived'
 export type ProjectionKpis = Readonly<Record<string, number>>
 
 export type ProjectionEvent =
+  | ExpandedCommandEvent
+   | CampaignEvent
   | Readonly<{ type: 'advance'; unit: 'day' | 'month'; amount: number; fromDate: string; toDate: string; fromDayIndex: number; toDayIndex: number }>
   | Readonly<{ type: 'adjust-treasury'; delta: number; fromTreasury: number; toTreasury: number }>
   | Readonly<{ type: 'set-paused'; fromPaused: boolean; toPaused: boolean }>
@@ -50,6 +56,8 @@ export interface ProjectionSnapshot {
   readonly events?: readonly ProjectionEvent[]
   /** Narrow synthetic-loop evidence; canonical state and fixture internals never cross this boundary. */
   readonly synthetic?: SyntheticProjection
+  readonly campaign?: CampaignProjection
+  readonly expanded?: ExpandedProjection
 }
 export interface SyntheticElectionProjection { readonly votes: readonly [number, number, number]; readonly seats: readonly [number, number, number]; readonly winner: 'player' | 'defeat'; readonly reason: string }
 export interface SyntheticProjection { readonly phase: 'briefing' | 'agenda' | 'negotiation' | 'legislation' | 'implementation' | 'media' | 'election' | 'complete'; readonly sequence: number; readonly provenance: 'synthetic-test'; readonly negotiation: 'idle' | 'open' | 'offered' | 'accepted' | 'rejected' | 'countered' | 'deferred'; readonly legislation: 'idle' | 'proposed' | 'approved'; readonly implementation: 'pending' | 'complete'; readonly mediaCount: number; readonly pollCount: number; readonly election: SyntheticElectionProjection | null }
@@ -167,10 +175,16 @@ function frozenEvents(value: unknown): readonly ProjectionEvent[] {
   const event = descriptor.value
   if (!plain(event)) throw new Error('Event must be a plain object')
   const type = data(event, 'type')
-   const expected = type === 'advance' ? ['type','unit','amount','fromDate','toDate','fromDayIndex','toDayIndex'] : type === 'adjust-treasury' ? ['type','delta','fromTreasury','toTreasury'] : type === 'set-paused' ? ['type','fromPaused','toPaused'] : type === 'record-fiscal-period' ? ['type','taxRevenue','spending','balance','debtChange','fromPublicDebt','toPublicDebt'] : type === 'synthetic-phase-transition' ? ['type','fromPhase','toPhase','date'] : type === 'synthetic-command' ? ['type','commandType','date'] : []
+   const expected = type === 'expanded-command' ? ['type','schemaVersion','command','operationId','date'] : type === 'campaign-command' ? ['type','intent','choice','date'] : type === 'advance' ? ['type','unit','amount','fromDate','toDate','fromDayIndex','toDayIndex'] : type === 'adjust-treasury' ? ['type','delta','fromTreasury','toTreasury'] : type === 'set-paused' ? ['type','fromPaused','toPaused'] : type === 'record-fiscal-period' ? ['type','taxRevenue','spending','balance','debtChange','fromPublicDebt','toPublicDebt'] : type === 'synthetic-phase-transition' ? ['type','fromPhase','toPhase','date'] : type === 'synthetic-command' ? ['type','commandType','date'] : []
   if (expected.length === 0 || !exact(event, expected)) throw new Error('Event shape is not exact')
   const values = Object.fromEntries(expected.map((key) => [key, data(event, key)])) as Record<string, unknown>
-  if (type === 'advance') {
+  if (type === 'expanded-command') {
+    const command = normalizeExpandedAction(values.command)
+    if (values.schemaVersion !== 1 || command === undefined || !calendarDate(values.date) || operationNumber(values.operationId) === undefined) throw new Error('Invalid expanded event')
+    return Object.freeze([Object.freeze({ type: 'expanded-command', schemaVersion: 1, command, operationId: values.operationId, date: values.date }) as ExpandedCommandEvent])
+  } else if (type === 'campaign-command') {
+    if (!isCampaignChoice(values.intent, values.choice) || !calendarDate(values.date)) throw new Error('Invalid campaign event')
+  } else if (type === 'advance') {
     if ((values.unit !== 'day' && values.unit !== 'month') || typeof values.amount !== 'number' || !Number.isSafeInteger(values.amount) || values.amount <= 0 || !calendarDate(values.fromDate) || !calendarDate(values.toDate) || !finiteInt(values.fromDayIndex) || !finiteInt(values.toDayIndex)) throw new Error('Invalid advance event')
   } else if (type === 'set-paused') {
     if (typeof values.fromPaused !== 'boolean' || typeof values.toPaused !== 'boolean') throw new Error('Invalid pause event')
@@ -228,7 +242,7 @@ function reachableSyntheticProjection(phase: SyntheticProjection['phase'], seque
   return exactEarlyPhase && mediaCount <= sequence && pollCount <= sequence
 }
 
-export function mapEngineEvent(event: EngineEvent | SyntheticEvent): ProjectionEvent {
+export function mapEngineEvent(event: EngineEvent | SyntheticEvent | CampaignEvent | ExpandedCommandEvent): ProjectionEvent {
   return frozenEvents([event])[0] as ProjectionEvent
 }
 
@@ -244,8 +258,11 @@ function assertStructuredCloneable(value: unknown): void {
 
 export function parseProjectionSnapshot(input: unknown): ProjectionParseResult {
   try {
+    const preflight = preflightExpandedProjection(input)
+    if (preflight.status === 'invalid') throw new Error('Expanded projection exceeds its bounded data contract')
+    if (preflight.status === 'valid') input = preflight.value
     if (!plain(input)) throw new Error('Projection shape is not exact')
-    const allowedProjectionKeys = ['schemaVersion', 'sequence', 'tick', 'dayIndex', 'stateHash', 'date', 'kpis', 'deltas', 'changedDomains', 'uncertainty', 'provenance', 'metrics', 'events', 'synthetic']
+    const allowedProjectionKeys = ['schemaVersion', 'sequence', 'tick', 'dayIndex', 'stateHash', 'date', 'kpis', 'deltas', 'changedDomains', 'uncertainty', 'provenance', 'metrics', 'events', 'synthetic', 'campaign', 'expanded']
     if (Reflect.ownKeys(input).some((key) => typeof key !== 'string' || !allowedProjectionKeys.includes(key)) || Object.keys(input).length < 10) throw new Error('Projection shape is not exact')
     if (!hasSafeProjectionShape(input)) throw new Error('Projection shape is not safely inspectable')
     assertStructuredCloneable(input)
@@ -274,6 +291,32 @@ export function parseProjectionSnapshot(input: unknown): ProjectionParseResult {
     const metrics = hasMetrics ? frozenMetrics(data(input, 'metrics')) : undefined
     const events = hasEvents ? frozenEvents(data(input, 'events')) : undefined
      const synthetic = Object.prototype.hasOwnProperty.call(input, 'synthetic') ? parseSynthetic(data(input, 'synthetic')) : undefined
+    const hasCampaign = Object.prototype.hasOwnProperty.call(input, 'campaign')
+    const campaign = hasCampaign ? validateCampaignProjection(data(input, 'campaign')) : undefined
+    const hasExpanded = Object.prototype.hasOwnProperty.call(input, 'expanded')
+    const expanded = hasExpanded ? validateExpandedProjection(data(input, 'expanded')) : undefined
+    if (hasExpanded) {
+      const event = events?.[0]
+      if (!exact(input, ['schemaVersion', 'sequence', 'tick', 'dayIndex', 'stateHash', 'date', 'kpis', 'deltas', 'changedDomains', 'uncertainty', 'provenance', 'metrics', 'events', 'expanded']) ||
+        !plain(data(input, 'kpis')) || !exact(data(input, 'kpis') as Record<string, unknown>, ['treasury']) ||
+        !plain(data(input, 'deltas')) || !exact(data(input, 'deltas') as Record<string, unknown>, ['treasury']) ||
+        uncertainty !== 'known' || JSON.stringify(domains) !== JSON.stringify(['expanded', 'finance', 'economy', 'politics', 'public'])) throw new Error('Expanded projection metadata is not exact')
+      if (expanded === undefined || hasCampaign || synthetic !== undefined || !hasMetrics || provenance !== 'simulated' ||
+        event?.type !== 'expanded-command' || event.date !== date || event.operationId !== expanded.operationId ||
+        expanded.date !== date || expanded.dayIndex !== dayIndex || tick !== dayIndex ||
+        event.command.rulesId !== expanded.identity.rulePackVersion ||
+        (operationNumber(expanded.operationId) ?? Infinity) > sequence ||
+        data(data(input, 'kpis') as Record<string, unknown>, 'treasury') !== expanded.simulation.economy.treasury ||
+        metrics?.find((metric) => metric.id === 'finance.treasury')?.value !== expanded.simulation.economy.treasury) throw new Error('Expanded projection is inconsistent with its envelope')
+      const treasuryMetric = metrics!.find((metric) => metric.id === 'finance.treasury')!
+      if (treasuryMetric.delta !== data(data(input, 'deltas') as Record<string, unknown>, 'treasury') ||
+        metrics!.some((metric) => metric.validity.from !== date || metric.validity.to !== null) ||
+        metrics!.some((metric) => metric.id !== 'finance.treasury' && metric.status !== 'unavailable')) throw new Error('Expanded metric metadata is inconsistent')
+      if (event.command.action.kind === 'start' && (event.operationId !== 'op:0001' || event.command.action.mode !== expanded.simulation.mode || event.command.action.scenarioId !== expanded.identity.scenarioPackId)) throw new Error('Expanded start does not match its projection')
+      if (event.command.action.kind === 'choose' && event.operationId === 'op:0001') throw new Error('Expanded choose cannot be the first operation')
+    } else if (events?.[0]?.type === 'expanded-command') throw new Error('Expanded event requires expanded projection')
+    if (hasCampaign && (campaign === undefined || synthetic !== undefined || campaign.date !== date || campaign.dayIndex !== dayIndex || events?.[0]?.type !== 'campaign-command' || events[0].date !== date || data(data(input, 'kpis') as Record<string, unknown>, 'treasury') !== campaign.economy.treasury)) throw new Error('Campaign projection is inconsistent with its envelope')
+    if (!hasCampaign && events?.[0]?.type === 'campaign-command') throw new Error('Campaign event requires campaign projection')
       if (synthetic !== undefined) {
         // A projection may carry cumulative evidence from earlier snapshots, but
         // its counters can never outrun the synthetic command sequence. This is
@@ -295,7 +338,7 @@ export function parseProjectionSnapshot(input: unknown): ProjectionParseResult {
           }
         }
       }
-     const snapshot = { ...(hasMetrics ? { schemaVersion: PROJECTION_SCHEMA_VERSION } : {}), sequence, tick, dayIndex, stateHash, date, kpis: frozenRecord(data(input, 'kpis')), deltas: frozenRecord(data(input, 'deltas')), changedDomains: Object.freeze([...domains]), uncertainty, provenance, ...(metrics === undefined ? {} : { metrics }), ...(events === undefined ? {} : { events }), ...(synthetic === undefined ? {} : { synthetic }) } as ProjectionSnapshot
+     const snapshot = { ...(hasMetrics ? { schemaVersion: PROJECTION_SCHEMA_VERSION } : {}), sequence, tick, dayIndex, stateHash, date, kpis: frozenRecord(data(input, 'kpis')), deltas: frozenRecord(data(input, 'deltas')), changedDomains: Object.freeze([...domains]), uncertainty, provenance, ...(metrics === undefined ? {} : { metrics }), ...(events === undefined ? {} : { events }), ...(synthetic === undefined ? {} : { synthetic }), ...(campaign === undefined ? {} : { campaign }), ...(expanded === undefined ? {} : { expanded }) } as ProjectionSnapshot
     return { ok: true, value: Object.freeze(snapshot) }
   } catch (error) { return { ok: false, error: error instanceof Error ? error.message : 'Invalid projection' } }
 }
@@ -309,21 +352,41 @@ function syntheticCommandFitsPhase(commandType: string, phase: SyntheticProjecti
   return allowed[phase].includes(commandType)
 }
 
+function requireCampaignProjection(value: unknown): CampaignProjection {
+  const result = validateCampaignProjection(value)
+  if (result === undefined) throw new Error('Invalid campaign projection')
+  return result
+}
+
+function operationNumber(value: unknown): number | undefined {
+  if (typeof value !== 'string' || value.length > 64 || !/^op:\d+$/.test(value)) return undefined
+  const number = Number(value.slice(3))
+  return Number.isSafeInteger(number) && number >= 1 && value === `op:${String(number).padStart(4, '0')}` ? number : undefined
+}
+
+function requireExpandedProjection(value: unknown): ExpandedProjection {
+  const result = validateExpandedProjection(value)
+  if (result === undefined) throw new Error('Invalid expanded projection')
+  return result
+}
+
 function freezeSnapshot(snapshot: ProjectionSnapshot): ProjectionSnapshot {
   return Object.freeze({
     ...snapshot,
+    ...(snapshot.campaign === undefined ? {} : { campaign: requireCampaignProjection(snapshot.campaign) }),
+    ...(snapshot.expanded === undefined ? {} : { expanded: requireExpandedProjection(snapshot.expanded) }),
     kpis: Object.freeze({ ...snapshot.kpis }),
     deltas: Object.freeze({ ...snapshot.deltas }),
     changedDomains: Object.freeze([...snapshot.changedDomains]),
     ...(snapshot.metrics === undefined ? {} : { schemaVersion: PROJECTION_SCHEMA_VERSION, metrics: Object.freeze(snapshot.metrics.map((metric) => Object.freeze({ ...metric, validity: Object.freeze({ ...metric.validity }) }))) }),
-    ...(snapshot.events === undefined ? {} : { events: Object.freeze(snapshot.events.map((event) => Object.freeze({ ...event }))) }),
+    ...(snapshot.events === undefined ? {} : { events: snapshot.events.some((event) => event.type === 'expanded-command') ? frozenEvents(snapshot.events) : Object.freeze(snapshot.events.map((event) => Object.freeze({ ...event }))) }),
     ...(snapshot.synthetic === undefined ? {} : { synthetic: Object.freeze({ ...snapshot.synthetic, election: snapshot.synthetic.election === null ? null : Object.freeze({ ...snapshot.synthetic.election, votes: Object.freeze([...snapshot.synthetic.election.votes]) as SyntheticElectionProjection['votes'], seats: Object.freeze([...snapshot.synthetic.election.seats]) as SyntheticElectionProjection['seats'] }) }) }),
   })
 }
 
 export const freezeProjectionSnapshot = freezeSnapshot
 
-export function projectKpis(viewModel: EngineViewModel, sequence: number, stateHash: string, previous?: ProjectionSnapshot, event?: EngineEvent | SyntheticEvent): ProjectionSnapshot {
+export function projectKpis(viewModel: EngineViewModel, sequence: number, stateHash: string, previous?: ProjectionSnapshot, event?: EngineEvent | SyntheticEvent | CampaignEvent | ExpandedCommandEvent): ProjectionSnapshot {
   const kpis = { treasury: viewModel.treasury }
   const deltas = { treasury: viewModel.treasury - (previous?.kpis.treasury ?? viewModel.treasury) }
   const metrics: ProjectionMetric[] = [
@@ -350,7 +413,7 @@ export function projectKpis(viewModel: EngineViewModel, sequence: number, stateH
   })
 }
 
-export function projectCanonicalState(state: CanonicalState, sequence: number, stateHash: string, previous?: ProjectionSnapshot, event?: EngineEvent | SyntheticEvent): ProjectionSnapshot {
+export function projectCanonicalState(state: CanonicalState, sequence: number, stateHash: string, previous?: ProjectionSnapshot, event?: EngineEvent | SyntheticEvent | CampaignEvent | ExpandedCommandEvent): ProjectionSnapshot {
   return projectKpis({ date: state.date, dayIndex: state.dayIndex, month: Number(state.date.slice(5, 7)), year: Number(state.date.slice(0, 4)), paused: state.paused, treasury: state.treasury }, sequence, stateHash, previous, event)
 }
 

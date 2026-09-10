@@ -23,3 +23,7 @@ Status precedence is:
 3. `PASS` — the preparation checklist is complete for the supplied record.
 
 The exported fixture is synthetic and test-only. It must not be treated as a real portrait, source, license, consent record, or legal opinion. Production assets require separately verified source records, rights-holder evidence, privacy review, retention decisions, consent analysis where applicable, legal review where needed, and owner approvals.
+
+## Current playable runtime
+
+The current playable `synthetic-mvp-1` scenario does not consume the historical K26-012 research dataset and does not display portraits of real people. Its people, media, polling, parties, and outcomes are explicitly synthetic test data. This lowers the current runtime's content risk, but does not clear any future historical dataset, real-person portrait, production data pack, or distribution license.

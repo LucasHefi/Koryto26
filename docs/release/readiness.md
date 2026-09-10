@@ -1,6 +1,38 @@
 # Release readiness evidence — Apache, PWA, Android
 
-> **Current-state supersession:** This older release report predates the local Git baseline and Dexie/runtime save integration. Read `docs/audit/current-state-2026-08-13.md` and the fresh TaskNote for current evidence. Historical gate results remain preserved; they must not be read as current source-state claims.
+## Current local release-candidate boundary — 2026-08-27
+
+The canonical root build now creates `apps/game/dist/provenance.json` after the Vite build and immediately verifies it. The manifest binds a sorted inventory of the exact application/package build inputs and every emitted dist file to SHA-256 digests, records the Git revision when available, and explicitly labels a dirty checkout as `modified`. `corepack pnpm run release:web:verify` fails if a source input, output byte, aggregate digest, or file inventory changes after the build.
+
+`.github/workflows/release-candidate.yml` is a manual, read-only GitHub Actions workflow. It installs from the frozen lockfile, runs the complete quality gate, verifies the manifest and retains `apps/game/dist/` as an immutable CI artifact for 14 days. Every third-party action is pinned to a full reviewed commit SHA, and the repository quality scanner now checks all workflow files rather than only the quality workflow. The workflow does not deploy, sign, publish or modify a release.
+
+Current local commands:
+
+```text
+corepack pnpm run build
+corepack pnpm run release:web:verify
+python3 tools/release-audit/audit.py --root . --json
+```
+
+This closes the repository-owned web build-provenance and release-candidate retention gaps only. A local/CI artifact is still not production-ready. Target-origin selection and live Apache evidence remain blocked by K26-032; production Android signing, updater/store behavior, physical-device acceptance, target-specific retention/rollback rehearsal, independent QA/Pi and owner approval remain separate gates.
+
+Fresh local evidence for this candidate:
+
+- complete repository quality gate: `QUALITY_GATES_PASS`;
+- browser plus Android-emulator E2E: `PASS=18`, `OPEN=0`, `FAIL=0`;
+- real PWA update rehearsal: changed worker waits, save revision commits before activation, controller changes, and the preserved state reloads under the new worker;
+- current web source digest: `bfb0b7ec4745d2de3c49dcd949b0a8a716e43f17d2a8605bdef8be8ad50afe85`;
+- current web artifact digest: `06a9eef77180614a528aa31bf583ef9859aca49f58880927b25608e5791076a8`;
+- debug APK SHA-256: `44bed2a70d543bf6552e3d245239bdbfca26eb8c4bff1672be50fff1c3966e01`;
+- debug AAB SHA-256: `c60e7db3aac3b7f0ee6ed43dcfec0cbbfa6a85f04a3f99a6a1ae0d0f34f2541d`; `jarsigner` reports it unsigned.
+
+The native Capacitor project, Gradle wrapper, debug APK/AAB and named emulator evidence now exist. The PWA save-before-update lifecycle is also exercised locally with a real second worker. Repository-owned Ed25519 update-manifest verification and operator-confirmed rollback planning are now covered by package tests. These close local implementation gaps only; the artifacts are not production-signed and no physical-device, published updater/feed, store, rollback-channel or target-deployment acceptance is claimed.
+
+The application release version is `0.1.0` in the root and game manifests. Workspace packages that retain `0.0.0` are all explicitly `private: true`; they are internal modules, not independently publishable release artifacts, so the release audit records that boundary as PASS instead of inventing a package-publication matrix.
+
+> **Current-state supersession:** The report below is a preserved 2026-08-13 historical snapshot. It predates the native project, current save integration, release workflow and artifact provenance above. Its missing-artifact findings must not be read as current source-state claims.
+
+## Historical audit snapshot — 2026-08-13
 
 **Audit date:** 2026-08-13T07:01:53+02:00
 **Audit root:** `/home/jolanda/Projekty/Koryto26`
@@ -32,8 +64,8 @@ A local build or an existing `dist` would not change these release gates without
 | PWA browser integration | `PARTIAL` | Framework-free policy plus `apps/game/public/manifest.webmanifest` and `sw.js` are present; fresh isolated Firefox proves manifest, active registration, shell Cache Storage and offline reload. The waiting-worker banner, save-envelope read-back and `activate-after-save` controller have focused tests; a fresh browser run with a real second worker remains OPEN, as do target installability and Android/device acceptance. |
 | Android packaging contract | `BLOCKED` | `packages/capacitor-shell/src/contract.ts` and `docs/mobile/capacitor-contract.md` declare package ID `com.koryto26.game`, shared web dist path, min/target/compile SDK 26/35/35, and debug-only signing. The native project, Gradle wrapper, APK, AAB, and runtime evidence are absent. |
 | Signing | `OPEN` | The Android contract explicitly says `productionSigning: false` / debug-only. No production keystore/configuration or signed release artifact was verified. |
-| Updater | `OPEN` | No release updater/feed configuration or signed update metadata was found. The PWA update state machine is not a packaged updater/feed. |
-| Rollback | `OPEN` | No release rollback policy, retained previous artifact contract, install downgrade/recovery test, or production recovery evidence was found. |
+| Updater | `PARTIAL` | `packages/android-release/src/release-controls.ts` verifies canonical Ed25519 update manifests and has negative tests; no published feed, signed production metadata, or channel transition evidence exists. |
+| Rollback | `PARTIAL` | The repository has an operator-confirmed rollback-plan contract and negative tests; retained production artifacts, install downgrade/recovery and target-channel evidence remain open. |
 
 ## Contract details
 
@@ -106,4 +138,4 @@ The release-audit command itself does not run package installation, build, Capac
 2. Add a release workflow that builds from the current source, records source/build identity, uploads artifacts, and emits checksums.
 3. Run a fresh browser rehearsal with a real second worker, then add target installability evidence on top of the current manifest/service-worker/offline and save-safe controller PASS.
 4. Generate the Capacitor Android project from the shared dist, build APK/AAB on the intended toolchain, inspect package/signature metadata, and run named emulator/device smoke.
-5. Define production signing, updater/feed signatures, publication, rollback retention, and install/upgrade/recovery acceptance separately from local build success.
+5. Provide production signing, publish the signed updater feed, retain the previous artifact, and run the install/upgrade/rollback recovery rehearsal on the selected target channel.

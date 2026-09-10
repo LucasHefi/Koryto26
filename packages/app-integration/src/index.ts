@@ -7,6 +7,9 @@ export {
   createUnavailableWorkerTransport,
   createInitialWorkerRequest,
 } from './engine-worker.ts'
+export { createEngineWorkerHandler, type EngineWorkerHandler } from './engine-worker-handler.ts'
+export { MAX_SIMULATION_ACTIONS, parseSimulationPlan, runSimulation } from './simulation.ts'
+export type { SimulationAction, SimulationPlan, SimulationTraceEntry, SimulationReport } from './simulation.ts'
 export { composeVerticalSlice } from './composition.ts'
 export { createApp } from './vertical-slice.ts'
 export { createProjectionCoalescer, interpolatePresentation, projectCanonicalState, projectKpis } from './projection.ts'
@@ -45,3 +48,10 @@ export {
   APP_INTEGRATION_SCHEMA_VERSION,
   IMPLEMENTATION_LAG_DAYS,
 } from './vertical-slice.ts'
+export {
+  createTrustedExpandedAction,
+  deserializeTrustedExpandedAction,
+  isTrustedExpandedAction,
+  serializeTrustedExpandedAction,
+} from './expanded-action.ts'
+export type { TrustedExpandedAction } from './expanded-action.ts'

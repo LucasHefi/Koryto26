@@ -1,6 +1,6 @@
 # Česká politika — zdrojovaný výzkumný dataset
 
-> Stav: `RESEARCH / PARTIAL`, nikoli produkční ScenarioPack.
+> Stav výzkumného datasetu: `RESEARCH / PARTIAL`; produkční historický základ scénáře je veden samostatně jako `cz-scenario-1993-havel-v1`.
 
 Tento adresář je první, průběžně rozšiřovaný datový základ pro Koryto26. Obsahuje pouze veřejné a ověřitelné profesní/politické informace o národní úrovni České republiky. Každý věcný záznam musí odkazovat na `sourceId` v `sources.jsonl`.
 
@@ -30,12 +30,16 @@ Postoje se zapisují pouze jako datované výroky nebo programové pozice se zdr
 - `sources.jsonl` — zdrojový katalog a provenance;
 - `people.jsonl` — stabilní profily osob; u členů vlády také explicitní sekce `officialProfile` a u aktuálních poslanců/senátorů veřejná pole `parliamentaryProfile`/`senateProfile` z oficiálních registrů;
 - `roles.jsonl` — ústavní, vládní a parlamentní působení;
-- `governments.jsonl` — vlády a jejich základní metadata;
+- `governments.jsonl` — aktuální vláda a 16 ověřených historických kabinetních období 1992–2025;
+- `government-programs.jsonl` — osm oficiálních plných textů vládních programů (1992, 1996, 1998, 2002, 2004, 2006, 2010, 2021), další programy jsou další etapa;
 - `elections.jsonl` — volební události a kola;
 - `election-results.jsonl` — výsledky podle kandidujícího subjektu/kandidáta;
+- `parties.jsonl` — katalog 269 všech kandidujících názvů/koalic odvozený z volebních výsledků (bez předpokladu právní kontinuity);
+- `party-leadership.jsonl` — ověřené časové úseky předsednictví stran; první sady KDU-ČSL 1990–2006, ODS 1991–současnost, KSČM a Sociální demokracie;
+- `party-programs.jsonl` — jednotlivé oficiální stranické programy a programové dokumenty s datem schválení a odkazem na plný text (KSČM 1992, ODS 1992/1996/1998, KDU-ČSL 1992/1996/1998, SOCDEM 2025);
 - `positions.jsonl` — datované veřejné postoje a výroky; první průchod obsahuje programové závazky vlády, nikoli automaticky připisované osobní názory;
 - `business-interests.jsonl` — explicitní profesní/podnikatelské vazby uvedené v oficiálních profilech; nejde o úplný registr vlastnictví nebo střetů zájmů;
-- `public-events.jsonl` — veřejné kauzy a právní/etické události s poctivým stavem;
+- `public-events.jsonl` — ověřené institucionální, právní a veřejné události s poctivým stavem; osobní kauzy se nezařazují bez konkrétního primárního nebo archivního artefaktu;
 - `coverage.json` — průběžná mapa pokrytí a otevřených mezer;
 - `raw/` — archivované HTML/XML snapshoty použitých oficiálních výsledkových a seznamových endpointů;
 - `collect_official.py` — opakovatelný import aktuálního oficiálního průřezu;
@@ -47,10 +51,13 @@ Postoje se zapisují pouze jako datované výroky nebo programové pozice se zdr
 
 ## Stav pokrytí
 
-Aktuální počty a mezery jsou v `coverage.json`. Prázdný nebo neúplný soubor je legitimní stav `OPEN`, nikoli důkaz, že údaje neexistují.
+Aktuální počty a mezery jsou v `coverage.json`. Domény `partyLeadership`, `partyPrograms`, `mediaArchives` a `macroSeriesExtended` jsou v mapě vedeny samostatně a stav `OPEN/PARTIAL` je záměrně explicitní. Prázdný nebo neúplný soubor je legitimní stav `OPEN`, nikoli důkaz, že údaje neexistují.
 
 ## Ověření
 
 ```text
 python3 docs/data/czech-politics/validate.py
 ```
+## Runtime
+
+`apps/game/src/historical-catalog.ts` bundluje všechny výzkumné JSONL kolekce přes fail-closed loader z `@koryto26/historical-data`. Katalog se načítá při startu aplikace, zachovává `truth` a `sourceIds` u každého záznamu a jeho vstupy jsou součástí webové provenance. Prázdné nebo neúplné kolekce se v UI zobrazují jako `OPEN`; runtime je nenahrazuje syntetickými fakty.

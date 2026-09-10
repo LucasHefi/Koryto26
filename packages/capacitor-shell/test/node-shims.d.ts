@@ -20,7 +20,12 @@ declare module 'node:test' {
 }
 
 declare module 'node:fs/promises' {
+  export function readFile(path: string, encoding: 'utf8'): Promise<string>
   export function stat(path: string): Promise<{ isDirectory(): boolean }>
+}
+
+declare module 'node:fs' {
+  export function readFileSync(path: string, encoding: 'utf8'): string
 }
 
 declare module 'node:path' {

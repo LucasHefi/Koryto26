@@ -1,0 +1,5277 @@
+{
+  "schemaVersion": 1,
+  "provenance": "simulated",
+  "mode": "sandbox",
+  "origin": {
+    "seed": 260426,
+    "initialDate": "1993-02-02"
+  },
+  "plan": {
+    "schemaVersion": 1,
+    "seed": 260426,
+    "initialDate": "1993-02-02",
+    "actions": [
+      {
+        "intent": "start",
+        "choice": "sandbox"
+      },
+      {
+        "intent": "budget",
+        "choice": "balanced"
+      },
+      {
+        "intent": "vote",
+        "choice": "submit"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "education"
+      },
+      {
+        "intent": "amend",
+        "choice": "balanced"
+      },
+      {
+        "intent": "negotiate",
+        "choice": "birch:services"
+      },
+      {
+        "intent": "vote",
+        "choice": "submit"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "education"
+      },
+      {
+        "intent": "amend",
+        "choice": "balanced"
+      },
+      {
+        "intent": "negotiate",
+        "choice": "birch:services"
+      },
+      {
+        "intent": "vote",
+        "choice": "submit"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "investment"
+      },
+      {
+        "intent": "amend",
+        "choice": "balanced"
+      },
+      {
+        "intent": "negotiate",
+        "choice": "birch:services"
+      },
+      {
+        "intent": "vote",
+        "choice": "submit"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "investment"
+      },
+      {
+        "intent": "amend",
+        "choice": "balanced"
+      },
+      {
+        "intent": "negotiate",
+        "choice": "birch:services"
+      },
+      {
+        "intent": "vote",
+        "choice": "submit"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "respond-event",
+        "choice": "transparent"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "respond-event",
+        "choice": "transparent"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "budget",
+        "choice": "balanced"
+      },
+      {
+        "intent": "vote",
+        "choice": "submit"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "election",
+        "choice": "run"
+      },
+      {
+        "intent": "form-government",
+        "choice": "birch:services"
+      },
+      {
+        "intent": "budget",
+        "choice": "balanced"
+      },
+      {
+        "intent": "vote",
+        "choice": "submit"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "respond-event",
+        "choice": "transparent"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "respond-event",
+        "choice": "transparent"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "respond-event",
+        "choice": "transparent"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "respond-event",
+        "choice": "transparent"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "respond-event",
+        "choice": "transparent"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "budget",
+        "choice": "balanced"
+      },
+      {
+        "intent": "vote",
+        "choice": "submit"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "election",
+        "choice": "run"
+      },
+      {
+        "intent": "form-government",
+        "choice": "birch:services"
+      },
+      {
+        "intent": "budget",
+        "choice": "balanced"
+      },
+      {
+        "intent": "vote",
+        "choice": "submit"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "respond-event",
+        "choice": "transparent"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "respond-event",
+        "choice": "transparent"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "respond-event",
+        "choice": "transparent"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "respond-event",
+        "choice": "transparent"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "budget",
+        "choice": "balanced"
+      },
+      {
+        "intent": "vote",
+        "choice": "submit"
+      },
+      {
+        "intent": "allocate",
+        "choice": "need"
+      },
+      {
+        "intent": "policy",
+        "choice": "maintain"
+      },
+      {
+        "intent": "advance",
+        "choice": "month"
+      },
+      {
+        "intent": "communicate",
+        "choice": "facts"
+      },
+      {
+        "intent": "campaign",
+        "choice": "research"
+      },
+      {
+        "intent": "next",
+        "choice": "continue"
+      },
+      {
+        "intent": "election",
+        "choice": "run"
+      }
+    ]
+  },
+  "trace": [
+    {
+      "index": 0,
+      "intent": "start",
+      "choice": "sandbox",
+      "stateHash": "fnv1a64:fd429a41de4eadbc",
+      "date": "1993-02-02"
+    },
+    {
+      "index": 1,
+      "intent": "budget",
+      "choice": "balanced",
+      "stateHash": "fnv1a64:9c992b6a5a26766e",
+      "date": "1993-02-02"
+    },
+    {
+      "index": 2,
+      "intent": "vote",
+      "choice": "submit",
+      "stateHash": "fnv1a64:088094bb7c12ea94",
+      "date": "1993-02-02"
+    },
+    {
+      "index": 3,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:37196a0250b3f39f",
+      "date": "1993-02-02"
+    },
+    {
+      "index": 4,
+      "intent": "policy",
+      "choice": "education",
+      "stateHash": "fnv1a64:1b982e44be62dfd3",
+      "date": "1993-02-02"
+    },
+    {
+      "index": 5,
+      "intent": "amend",
+      "choice": "balanced",
+      "stateHash": "fnv1a64:6f205a48505195f0",
+      "date": "1993-02-02"
+    },
+    {
+      "index": 6,
+      "intent": "negotiate",
+      "choice": "birch:services",
+      "stateHash": "fnv1a64:525a5c5b36a6e5d9",
+      "date": "1993-02-02"
+    },
+    {
+      "index": 7,
+      "intent": "vote",
+      "choice": "submit",
+      "stateHash": "fnv1a64:2d94c30a988af69d",
+      "date": "1993-02-02"
+    },
+    {
+      "index": 8,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:530f0a93127182db",
+      "date": "1993-03-02"
+    },
+    {
+      "index": 9,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:0ccc6ee08110b3de",
+      "date": "1993-03-02"
+    },
+    {
+      "index": 10,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:3c542d60ae276133",
+      "date": "1993-03-02"
+    },
+    {
+      "index": 11,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:4e4deb3a2fe2e039",
+      "date": "1993-03-02"
+    },
+    {
+      "index": 12,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:a76583153d1320e8",
+      "date": "1993-03-02"
+    },
+    {
+      "index": 13,
+      "intent": "policy",
+      "choice": "education",
+      "stateHash": "fnv1a64:f887a8f4eae1ae32",
+      "date": "1993-03-02"
+    },
+    {
+      "index": 14,
+      "intent": "amend",
+      "choice": "balanced",
+      "stateHash": "fnv1a64:6054125a37feda1b",
+      "date": "1993-03-02"
+    },
+    {
+      "index": 15,
+      "intent": "negotiate",
+      "choice": "birch:services",
+      "stateHash": "fnv1a64:96205b8886b41b9e",
+      "date": "1993-03-02"
+    },
+    {
+      "index": 16,
+      "intent": "vote",
+      "choice": "submit",
+      "stateHash": "fnv1a64:e8ee023c0a9373ce",
+      "date": "1993-03-02"
+    },
+    {
+      "index": 17,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:4fb8ace2e23ddfec",
+      "date": "1993-04-02"
+    },
+    {
+      "index": 18,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:764f1369b4ee421d",
+      "date": "1993-04-02"
+    },
+    {
+      "index": 19,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:fb7bbcb020002f47",
+      "date": "1993-04-02"
+    },
+    {
+      "index": 20,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:ad6aab20264cac28",
+      "date": "1993-04-02"
+    },
+    {
+      "index": 21,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:75d782d536b90d1d",
+      "date": "1993-04-02"
+    },
+    {
+      "index": 22,
+      "intent": "policy",
+      "choice": "investment",
+      "stateHash": "fnv1a64:265b2e8f10d66ee2",
+      "date": "1993-04-02"
+    },
+    {
+      "index": 23,
+      "intent": "amend",
+      "choice": "balanced",
+      "stateHash": "fnv1a64:2081533fd3179085",
+      "date": "1993-04-02"
+    },
+    {
+      "index": 24,
+      "intent": "negotiate",
+      "choice": "birch:services",
+      "stateHash": "fnv1a64:bcc4ba381461c985",
+      "date": "1993-04-02"
+    },
+    {
+      "index": 25,
+      "intent": "vote",
+      "choice": "submit",
+      "stateHash": "fnv1a64:cd15221f0db901ab",
+      "date": "1993-04-02"
+    },
+    {
+      "index": 26,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:e16936a6ba23b1e2",
+      "date": "1993-05-02"
+    },
+    {
+      "index": 27,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:b9c03c6cadd8b831",
+      "date": "1993-05-02"
+    },
+    {
+      "index": 28,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:b8c7a78c7d37a6ac",
+      "date": "1993-05-02"
+    },
+    {
+      "index": 29,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:8ede095578f8ec1f",
+      "date": "1993-05-02"
+    },
+    {
+      "index": 30,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:6eaf196b2b6e53fd",
+      "date": "1993-05-02"
+    },
+    {
+      "index": 31,
+      "intent": "policy",
+      "choice": "investment",
+      "stateHash": "fnv1a64:20ce00eda48c5cee",
+      "date": "1993-05-02"
+    },
+    {
+      "index": 32,
+      "intent": "amend",
+      "choice": "balanced",
+      "stateHash": "fnv1a64:bdd817506c29a89b",
+      "date": "1993-05-02"
+    },
+    {
+      "index": 33,
+      "intent": "negotiate",
+      "choice": "birch:services",
+      "stateHash": "fnv1a64:f98be17cb6497cb8",
+      "date": "1993-05-02"
+    },
+    {
+      "index": 34,
+      "intent": "vote",
+      "choice": "submit",
+      "stateHash": "fnv1a64:f274453189f1d7de",
+      "date": "1993-05-02"
+    },
+    {
+      "index": 35,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:85f889a42712482d",
+      "date": "1993-06-02"
+    },
+    {
+      "index": 36,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:84a39a6b7697e5f2",
+      "date": "1993-06-02"
+    },
+    {
+      "index": 37,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:2589cc1376c1f029",
+      "date": "1993-06-02"
+    },
+    {
+      "index": 38,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:8e6c7911c562ec25",
+      "date": "1993-06-02"
+    },
+    {
+      "index": 39,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:a1d757aa947084c3",
+      "date": "1993-06-02"
+    },
+    {
+      "index": 40,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:16571cb99cd52d38",
+      "date": "1993-06-02"
+    },
+    {
+      "index": 41,
+      "intent": "respond-event",
+      "choice": "transparent",
+      "stateHash": "fnv1a64:db702d17bf32088d",
+      "date": "1993-06-02"
+    },
+    {
+      "index": 42,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:ee757fd634b31bdc",
+      "date": "1993-07-02"
+    },
+    {
+      "index": 43,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:9a37217d1db7e2ac",
+      "date": "1993-07-02"
+    },
+    {
+      "index": 44,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:beec100563b24f5a",
+      "date": "1993-07-02"
+    },
+    {
+      "index": 45,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:a38cbd67ae779bd6",
+      "date": "1993-07-02"
+    },
+    {
+      "index": 46,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:53752295bf42ee79",
+      "date": "1993-07-02"
+    },
+    {
+      "index": 47,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:9911c2b3f3b2a534",
+      "date": "1993-07-02"
+    },
+    {
+      "index": 48,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:7c029e0c6d7889ca",
+      "date": "1993-08-02"
+    },
+    {
+      "index": 49,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:c2682829b1d02bf9",
+      "date": "1993-08-02"
+    },
+    {
+      "index": 50,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:27ba62eae701b9ed",
+      "date": "1993-08-02"
+    },
+    {
+      "index": 51,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:82c780ce1c23f106",
+      "date": "1993-08-02"
+    },
+    {
+      "index": 52,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:c4cd5774b50683c3",
+      "date": "1993-08-02"
+    },
+    {
+      "index": 53,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:c6befc4857435693",
+      "date": "1993-08-02"
+    },
+    {
+      "index": 54,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:8e6a7fdd81794867",
+      "date": "1993-09-02"
+    },
+    {
+      "index": 55,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:51d309293842f6b2",
+      "date": "1993-09-02"
+    },
+    {
+      "index": 56,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:0fa1063597146082",
+      "date": "1993-09-02"
+    },
+    {
+      "index": 57,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:ec0d6ef311f34304",
+      "date": "1993-09-02"
+    },
+    {
+      "index": 58,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:ed181a7f920f7ff9",
+      "date": "1993-09-02"
+    },
+    {
+      "index": 59,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:ecacae10c5725cf8",
+      "date": "1993-09-02"
+    },
+    {
+      "index": 60,
+      "intent": "respond-event",
+      "choice": "transparent",
+      "stateHash": "fnv1a64:da3e7aa327fd34af",
+      "date": "1993-09-02"
+    },
+    {
+      "index": 61,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:f39347963b09ab88",
+      "date": "1993-10-02"
+    },
+    {
+      "index": 62,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:86487633844c8b56",
+      "date": "1993-10-02"
+    },
+    {
+      "index": 63,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:0b0bbeeb6e34d84b",
+      "date": "1993-10-02"
+    },
+    {
+      "index": 64,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:98ae8c3b368b2509",
+      "date": "1993-10-02"
+    },
+    {
+      "index": 65,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:ef706999230a38bc",
+      "date": "1993-10-02"
+    },
+    {
+      "index": 66,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:335ce33454c736fd",
+      "date": "1993-10-02"
+    },
+    {
+      "index": 67,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:b951d627ce98d460",
+      "date": "1993-11-02"
+    },
+    {
+      "index": 68,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:b12702be17fd5fff",
+      "date": "1993-11-02"
+    },
+    {
+      "index": 69,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:c6c07cf9ef9a0c7b",
+      "date": "1993-11-02"
+    },
+    {
+      "index": 70,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:ba266189e0c31246",
+      "date": "1993-11-02"
+    },
+    {
+      "index": 71,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:9462ac6bbf21ac27",
+      "date": "1993-11-02"
+    },
+    {
+      "index": 72,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:6a90384b056adce7",
+      "date": "1993-11-02"
+    },
+    {
+      "index": 73,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:d58d98b41f86c506",
+      "date": "1993-12-02"
+    },
+    {
+      "index": 74,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:a1c5552ba9b647f9",
+      "date": "1993-12-02"
+    },
+    {
+      "index": 75,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:7a3524c70ba32518",
+      "date": "1993-12-02"
+    },
+    {
+      "index": 76,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:fa3ad7ab2a33f83f",
+      "date": "1993-12-02"
+    },
+    {
+      "index": 77,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:feeb93aa15fc1980",
+      "date": "1993-12-02"
+    },
+    {
+      "index": 78,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:eb880278d8f314f7",
+      "date": "1993-12-02"
+    },
+    {
+      "index": 79,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:fc5037efaf239470",
+      "date": "1994-01-02"
+    },
+    {
+      "index": 80,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:4b07e587a802d045",
+      "date": "1994-01-02"
+    },
+    {
+      "index": 81,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:c861292208c97d32",
+      "date": "1994-01-02"
+    },
+    {
+      "index": 82,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:a115fe61586a3a05",
+      "date": "1994-01-02"
+    },
+    {
+      "index": 83,
+      "intent": "budget",
+      "choice": "balanced",
+      "stateHash": "fnv1a64:d1383a1a5db05f21",
+      "date": "1994-01-02"
+    },
+    {
+      "index": 84,
+      "intent": "vote",
+      "choice": "submit",
+      "stateHash": "fnv1a64:f89d6209e8be6b52",
+      "date": "1994-01-02"
+    },
+    {
+      "index": 85,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:c825f37ca81fdd4a",
+      "date": "1994-01-02"
+    },
+    {
+      "index": 86,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:d80bf20482f77f52",
+      "date": "1994-01-02"
+    },
+    {
+      "index": 87,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:d13bd482e68286e5",
+      "date": "1994-02-02"
+    },
+    {
+      "index": 88,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:b313f5ff75facc54",
+      "date": "1994-02-02"
+    },
+    {
+      "index": 89,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:857a9b849224425a",
+      "date": "1994-02-02"
+    },
+    {
+      "index": 90,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:a972793141a06343",
+      "date": "1994-02-02"
+    },
+    {
+      "index": 91,
+      "intent": "election",
+      "choice": "run",
+      "stateHash": "fnv1a64:5ce520244c34210e",
+      "date": "1994-02-02"
+    },
+    {
+      "index": 92,
+      "intent": "form-government",
+      "choice": "birch:services",
+      "stateHash": "fnv1a64:3f2e9becb1689f13",
+      "date": "1994-02-02"
+    },
+    {
+      "index": 93,
+      "intent": "budget",
+      "choice": "balanced",
+      "stateHash": "fnv1a64:56a1f57df37e779a",
+      "date": "1994-02-02"
+    },
+    {
+      "index": 94,
+      "intent": "vote",
+      "choice": "submit",
+      "stateHash": "fnv1a64:9bb78c849d505e2e",
+      "date": "1994-02-02"
+    },
+    {
+      "index": 95,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:83d4b4385044f151",
+      "date": "1994-02-02"
+    },
+    {
+      "index": 96,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:c8f9b2ede37646a0",
+      "date": "1994-02-02"
+    },
+    {
+      "index": 97,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:e15c8af31d87e36d",
+      "date": "1994-03-02"
+    },
+    {
+      "index": 98,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:3a8978589ee2c9c6",
+      "date": "1994-03-02"
+    },
+    {
+      "index": 99,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:618e04170dbf725e",
+      "date": "1994-03-02"
+    },
+    {
+      "index": 100,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:b56f82f13a3658a5",
+      "date": "1994-03-02"
+    },
+    {
+      "index": 101,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:64299804c1eafec0",
+      "date": "1994-03-02"
+    },
+    {
+      "index": 102,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:f8bed1c3652900ab",
+      "date": "1994-03-02"
+    },
+    {
+      "index": 103,
+      "intent": "respond-event",
+      "choice": "transparent",
+      "stateHash": "fnv1a64:7ef4db0de411556c",
+      "date": "1994-03-02"
+    },
+    {
+      "index": 104,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:248cb2c8c6d8023c",
+      "date": "1994-04-02"
+    },
+    {
+      "index": 105,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:3aa17f00a6167287",
+      "date": "1994-04-02"
+    },
+    {
+      "index": 106,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:69e35eeaadc8b667",
+      "date": "1994-04-02"
+    },
+    {
+      "index": 107,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:f1c2558322c9a315",
+      "date": "1994-04-02"
+    },
+    {
+      "index": 108,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:667e1b39d6756a9c",
+      "date": "1994-04-02"
+    },
+    {
+      "index": 109,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:7aad31eb3f5ee29e",
+      "date": "1994-04-02"
+    },
+    {
+      "index": 110,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:f525769793e52562",
+      "date": "1994-05-02"
+    },
+    {
+      "index": 111,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:82c0fd36c020fbac",
+      "date": "1994-05-02"
+    },
+    {
+      "index": 112,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:24003d00b5e84d05",
+      "date": "1994-05-02"
+    },
+    {
+      "index": 113,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:f1dcf8941efe9358",
+      "date": "1994-05-02"
+    },
+    {
+      "index": 114,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:b279ee2dd910d06f",
+      "date": "1994-05-02"
+    },
+    {
+      "index": 115,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:e8c4828b1b3dd5e8",
+      "date": "1994-05-02"
+    },
+    {
+      "index": 116,
+      "intent": "respond-event",
+      "choice": "transparent",
+      "stateHash": "fnv1a64:6e64b3f81abd80d6",
+      "date": "1994-05-02"
+    },
+    {
+      "index": 117,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:f663aa2001492e2c",
+      "date": "1994-06-02"
+    },
+    {
+      "index": 118,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:201102cbb0f0951e",
+      "date": "1994-06-02"
+    },
+    {
+      "index": 119,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:c3d046071e6cdb6b",
+      "date": "1994-06-02"
+    },
+    {
+      "index": 120,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:b53c7de37b94697c",
+      "date": "1994-06-02"
+    },
+    {
+      "index": 121,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:3e50c23512efd425",
+      "date": "1994-06-02"
+    },
+    {
+      "index": 122,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:045670c32489db7a",
+      "date": "1994-06-02"
+    },
+    {
+      "index": 123,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:d2a984a6676cbe62",
+      "date": "1994-07-02"
+    },
+    {
+      "index": 124,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:edbd5495caf24940",
+      "date": "1994-07-02"
+    },
+    {
+      "index": 125,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:fcf93a06fa462212",
+      "date": "1994-07-02"
+    },
+    {
+      "index": 126,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:7fe20f7e97f3794b",
+      "date": "1994-07-02"
+    },
+    {
+      "index": 127,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:d8c050d492a7192c",
+      "date": "1994-07-02"
+    },
+    {
+      "index": 128,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:17568f697dc712a7",
+      "date": "1994-07-02"
+    },
+    {
+      "index": 129,
+      "intent": "respond-event",
+      "choice": "transparent",
+      "stateHash": "fnv1a64:80dc77c2d23bf3d0",
+      "date": "1994-07-02"
+    },
+    {
+      "index": 130,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:b1dbe4db80663976",
+      "date": "1994-08-02"
+    },
+    {
+      "index": 131,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:b208fdb2c82fd816",
+      "date": "1994-08-02"
+    },
+    {
+      "index": 132,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:2a1c6a86f0bbf641",
+      "date": "1994-08-02"
+    },
+    {
+      "index": 133,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:d05d912d92df5d14",
+      "date": "1994-08-02"
+    },
+    {
+      "index": 134,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:37b37ecaa64bdcbd",
+      "date": "1994-08-02"
+    },
+    {
+      "index": 135,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:3a49c5e8532913ec",
+      "date": "1994-08-02"
+    },
+    {
+      "index": 136,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:096e179167c08a7a",
+      "date": "1994-09-02"
+    },
+    {
+      "index": 137,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:16e69e238a6fde90",
+      "date": "1994-09-02"
+    },
+    {
+      "index": 138,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:285cd87f8f0b859b",
+      "date": "1994-09-02"
+    },
+    {
+      "index": 139,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:705f7072fa79960b",
+      "date": "1994-09-02"
+    },
+    {
+      "index": 140,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:66eacc9425d1efc6",
+      "date": "1994-09-02"
+    },
+    {
+      "index": 141,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:8db92853ad6390f2",
+      "date": "1994-09-02"
+    },
+    {
+      "index": 142,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:97c780df49e9c0a4",
+      "date": "1994-10-02"
+    },
+    {
+      "index": 143,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:720d78f047fbfb2a",
+      "date": "1994-10-02"
+    },
+    {
+      "index": 144,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:51e9254f6f1bf1bf",
+      "date": "1994-10-02"
+    },
+    {
+      "index": 145,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:613b28556ee63ce0",
+      "date": "1994-10-02"
+    },
+    {
+      "index": 146,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:35a3037ed2f664e1",
+      "date": "1994-10-02"
+    },
+    {
+      "index": 147,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:83784f827f87c895",
+      "date": "1994-10-02"
+    },
+    {
+      "index": 148,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:093caed8dd881f3f",
+      "date": "1994-11-02"
+    },
+    {
+      "index": 149,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:9c041b0e477429cb",
+      "date": "1994-11-02"
+    },
+    {
+      "index": 150,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:f7f02fdce7ae2c3b",
+      "date": "1994-11-02"
+    },
+    {
+      "index": 151,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:3a636717d1a45d05",
+      "date": "1994-11-02"
+    },
+    {
+      "index": 152,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:1c3b2abb6b5790c2",
+      "date": "1994-11-02"
+    },
+    {
+      "index": 153,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:94e63a0e5076ab44",
+      "date": "1994-11-02"
+    },
+    {
+      "index": 154,
+      "intent": "respond-event",
+      "choice": "transparent",
+      "stateHash": "fnv1a64:0540bc24cd2aa176",
+      "date": "1994-11-02"
+    },
+    {
+      "index": 155,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:f32b11776b682ecf",
+      "date": "1994-12-02"
+    },
+    {
+      "index": 156,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:e935ef54f490d7ad",
+      "date": "1994-12-02"
+    },
+    {
+      "index": 157,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:b6e22a1d23669eef",
+      "date": "1994-12-02"
+    },
+    {
+      "index": 158,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:436255fb415d4e51",
+      "date": "1994-12-02"
+    },
+    {
+      "index": 159,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:53899e5491cd8161",
+      "date": "1994-12-02"
+    },
+    {
+      "index": 160,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:a532452117fb445a",
+      "date": "1994-12-02"
+    },
+    {
+      "index": 161,
+      "intent": "respond-event",
+      "choice": "transparent",
+      "stateHash": "fnv1a64:9630e54de6c7fc61",
+      "date": "1994-12-02"
+    },
+    {
+      "index": 162,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:7a148b7b8ec1643f",
+      "date": "1995-01-02"
+    },
+    {
+      "index": 163,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:f78393ef2316417f",
+      "date": "1995-01-02"
+    },
+    {
+      "index": 164,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:2ee86c7713e1ded8",
+      "date": "1995-01-02"
+    },
+    {
+      "index": 165,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:292eb8c9a92e4753",
+      "date": "1995-01-02"
+    },
+    {
+      "index": 166,
+      "intent": "budget",
+      "choice": "balanced",
+      "stateHash": "fnv1a64:b28b898a9b26fab4",
+      "date": "1995-01-02"
+    },
+    {
+      "index": 167,
+      "intent": "vote",
+      "choice": "submit",
+      "stateHash": "fnv1a64:a2de08f08528bdaa",
+      "date": "1995-01-02"
+    },
+    {
+      "index": 168,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:97d32f81e36666c7",
+      "date": "1995-01-02"
+    },
+    {
+      "index": 169,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:99c6d4a3edfe2e9b",
+      "date": "1995-01-02"
+    },
+    {
+      "index": 170,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:9d4403e7d55b8da3",
+      "date": "1995-02-02"
+    },
+    {
+      "index": 171,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:ef59538ad5bfc43f",
+      "date": "1995-02-02"
+    },
+    {
+      "index": 172,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:d47d41f7eb333100",
+      "date": "1995-02-02"
+    },
+    {
+      "index": 173,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:d3852ed57dbb3239",
+      "date": "1995-02-02"
+    },
+    {
+      "index": 174,
+      "intent": "election",
+      "choice": "run",
+      "stateHash": "fnv1a64:dec111e30a84102e",
+      "date": "1995-02-02"
+    },
+    {
+      "index": 175,
+      "intent": "form-government",
+      "choice": "birch:services",
+      "stateHash": "fnv1a64:9801ffe690c7ed2c",
+      "date": "1995-02-02"
+    },
+    {
+      "index": 176,
+      "intent": "budget",
+      "choice": "balanced",
+      "stateHash": "fnv1a64:05f4704f270666d6",
+      "date": "1995-02-02"
+    },
+    {
+      "index": 177,
+      "intent": "vote",
+      "choice": "submit",
+      "stateHash": "fnv1a64:046e2c4318bf07b8",
+      "date": "1995-02-02"
+    },
+    {
+      "index": 178,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:ac0c064966625579",
+      "date": "1995-02-02"
+    },
+    {
+      "index": 179,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:a92cdf418a86173a",
+      "date": "1995-02-02"
+    },
+    {
+      "index": 180,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:8cdda19dbe2ecab7",
+      "date": "1995-03-02"
+    },
+    {
+      "index": 181,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:7474a8fe9a7cf40d",
+      "date": "1995-03-02"
+    },
+    {
+      "index": 182,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:d51f99f9608f6753",
+      "date": "1995-03-02"
+    },
+    {
+      "index": 183,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:47cdc2648f8cb8e1",
+      "date": "1995-03-02"
+    },
+    {
+      "index": 184,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:5bc00eee90ece362",
+      "date": "1995-03-02"
+    },
+    {
+      "index": 185,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:fda3496f2c27a948",
+      "date": "1995-03-02"
+    },
+    {
+      "index": 186,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:3034e690f70e812a",
+      "date": "1995-04-02"
+    },
+    {
+      "index": 187,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:ac622944b579beb8",
+      "date": "1995-04-02"
+    },
+    {
+      "index": 188,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:36bdcd0a1d66c31f",
+      "date": "1995-04-02"
+    },
+    {
+      "index": 189,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:db0c7abc2c4e5d7d",
+      "date": "1995-04-02"
+    },
+    {
+      "index": 190,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:6476a5ba5161edee",
+      "date": "1995-04-02"
+    },
+    {
+      "index": 191,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:81b3f2f067c085c4",
+      "date": "1995-04-02"
+    },
+    {
+      "index": 192,
+      "intent": "respond-event",
+      "choice": "transparent",
+      "stateHash": "fnv1a64:48b59d46d451087d",
+      "date": "1995-04-02"
+    },
+    {
+      "index": 193,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:44dfe00f7bb6bbf7",
+      "date": "1995-05-02"
+    },
+    {
+      "index": 194,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:e034e6bcf7a474aa",
+      "date": "1995-05-02"
+    },
+    {
+      "index": 195,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:a8560da41079bfdf",
+      "date": "1995-05-02"
+    },
+    {
+      "index": 196,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:f781df1aa2c3cd6e",
+      "date": "1995-05-02"
+    },
+    {
+      "index": 197,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:a89c32abed3706f7",
+      "date": "1995-05-02"
+    },
+    {
+      "index": 198,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:3dfe83a88fe8bc91",
+      "date": "1995-05-02"
+    },
+    {
+      "index": 199,
+      "intent": "respond-event",
+      "choice": "transparent",
+      "stateHash": "fnv1a64:322a7b7a8b4b34d4",
+      "date": "1995-05-02"
+    },
+    {
+      "index": 200,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:b0056a16de0e7db8",
+      "date": "1995-06-02"
+    },
+    {
+      "index": 201,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:efc0f75aa5ccc58a",
+      "date": "1995-06-02"
+    },
+    {
+      "index": 202,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:d55a349bbf5be797",
+      "date": "1995-06-02"
+    },
+    {
+      "index": 203,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:0e4325eb07a8d27c",
+      "date": "1995-06-02"
+    },
+    {
+      "index": 204,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:2384b717c55a8b91",
+      "date": "1995-06-02"
+    },
+    {
+      "index": 205,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:d7ef3fcb35e9ecdc",
+      "date": "1995-06-02"
+    },
+    {
+      "index": 206,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:ea029eff793d063e",
+      "date": "1995-07-02"
+    },
+    {
+      "index": 207,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:2465ff84805ce286",
+      "date": "1995-07-02"
+    },
+    {
+      "index": 208,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:b941efe046b911d8",
+      "date": "1995-07-02"
+    },
+    {
+      "index": 209,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:3fc979bcb1d3b697",
+      "date": "1995-07-02"
+    },
+    {
+      "index": 210,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:ff746e9a01a0bf5a",
+      "date": "1995-07-02"
+    },
+    {
+      "index": 211,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:643a8559c866c128",
+      "date": "1995-07-02"
+    },
+    {
+      "index": 212,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:6cca54655619190c",
+      "date": "1995-08-02"
+    },
+    {
+      "index": 213,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:0a348aed3de5ea49",
+      "date": "1995-08-02"
+    },
+    {
+      "index": 214,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:754d41788ebf3c09",
+      "date": "1995-08-02"
+    },
+    {
+      "index": 215,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:6f2d1c11f27e1bea",
+      "date": "1995-08-02"
+    },
+    {
+      "index": 216,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:deefb07cc3dc60ff",
+      "date": "1995-08-02"
+    },
+    {
+      "index": 217,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:79eb66407b7aeb8b",
+      "date": "1995-08-02"
+    },
+    {
+      "index": 218,
+      "intent": "respond-event",
+      "choice": "transparent",
+      "stateHash": "fnv1a64:fcf0ad2c4f6413fb",
+      "date": "1995-08-02"
+    },
+    {
+      "index": 219,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:1edcd0be1ab9e68f",
+      "date": "1995-09-02"
+    },
+    {
+      "index": 220,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:0c84777511b53c25",
+      "date": "1995-09-02"
+    },
+    {
+      "index": 221,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:f9b8a67303a7b370",
+      "date": "1995-09-02"
+    },
+    {
+      "index": 222,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:7d29d7e0a46203f9",
+      "date": "1995-09-02"
+    },
+    {
+      "index": 223,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:86a2c8c2058999ba",
+      "date": "1995-09-02"
+    },
+    {
+      "index": 224,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:b814ca4745f9fab0",
+      "date": "1995-09-02"
+    },
+    {
+      "index": 225,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:c64e0aaa19d427aa",
+      "date": "1995-10-02"
+    },
+    {
+      "index": 226,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:d7b6afd5bff3a3c3",
+      "date": "1995-10-02"
+    },
+    {
+      "index": 227,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:f7afa18767639d1a",
+      "date": "1995-10-02"
+    },
+    {
+      "index": 228,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:29b5a01da4d11879",
+      "date": "1995-10-02"
+    },
+    {
+      "index": 229,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:82131e515a4587df",
+      "date": "1995-10-02"
+    },
+    {
+      "index": 230,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:4759444648cf89cd",
+      "date": "1995-10-02"
+    },
+    {
+      "index": 231,
+      "intent": "respond-event",
+      "choice": "transparent",
+      "stateHash": "fnv1a64:b23e02b14ae7c5c7",
+      "date": "1995-10-02"
+    },
+    {
+      "index": 232,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:32e86fdf0c864625",
+      "date": "1995-11-02"
+    },
+    {
+      "index": 233,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:e3d96404a4b59adf",
+      "date": "1995-11-02"
+    },
+    {
+      "index": 234,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:0f6b04f45134831c",
+      "date": "1995-11-02"
+    },
+    {
+      "index": 235,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:b92b0bcf1682e12b",
+      "date": "1995-11-02"
+    },
+    {
+      "index": 236,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:e4f9cdcb04ae0222",
+      "date": "1995-11-02"
+    },
+    {
+      "index": 237,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:609c70c0b093c147",
+      "date": "1995-11-02"
+    },
+    {
+      "index": 238,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:f984ce1d3af8ec63",
+      "date": "1995-12-02"
+    },
+    {
+      "index": 239,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:36d320cf3e73e0b3",
+      "date": "1995-12-02"
+    },
+    {
+      "index": 240,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:9f6e7144d6a332ad",
+      "date": "1995-12-02"
+    },
+    {
+      "index": 241,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:4dbe54fdafc601be",
+      "date": "1995-12-02"
+    },
+    {
+      "index": 242,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:05f24c0ad5c142a7",
+      "date": "1995-12-02"
+    },
+    {
+      "index": 243,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:1415db560602a124",
+      "date": "1995-12-02"
+    },
+    {
+      "index": 244,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:baecf51378a47170",
+      "date": "1996-01-02"
+    },
+    {
+      "index": 245,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:3f6f68b7ae089787",
+      "date": "1996-01-02"
+    },
+    {
+      "index": 246,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:d9f481dd7e429a63",
+      "date": "1996-01-02"
+    },
+    {
+      "index": 247,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:6b5f17e2e0423586",
+      "date": "1996-01-02"
+    },
+    {
+      "index": 248,
+      "intent": "budget",
+      "choice": "balanced",
+      "stateHash": "fnv1a64:ca4db5f5859a074f",
+      "date": "1996-01-02"
+    },
+    {
+      "index": 249,
+      "intent": "vote",
+      "choice": "submit",
+      "stateHash": "fnv1a64:0556cecd493db1e1",
+      "date": "1996-01-02"
+    },
+    {
+      "index": 250,
+      "intent": "allocate",
+      "choice": "need",
+      "stateHash": "fnv1a64:d0169825022aaff8",
+      "date": "1996-01-02"
+    },
+    {
+      "index": 251,
+      "intent": "policy",
+      "choice": "maintain",
+      "stateHash": "fnv1a64:fe0aa3ad5460da4f",
+      "date": "1996-01-02"
+    },
+    {
+      "index": 252,
+      "intent": "advance",
+      "choice": "month",
+      "stateHash": "fnv1a64:ee0fa37fb4bd87f9",
+      "date": "1996-02-02"
+    },
+    {
+      "index": 253,
+      "intent": "communicate",
+      "choice": "facts",
+      "stateHash": "fnv1a64:b6ed9eecc4e084d5",
+      "date": "1996-02-02"
+    },
+    {
+      "index": 254,
+      "intent": "campaign",
+      "choice": "research",
+      "stateHash": "fnv1a64:6ef17b2db4e4dfca",
+      "date": "1996-02-02"
+    },
+    {
+      "index": 255,
+      "intent": "next",
+      "choice": "continue",
+      "stateHash": "fnv1a64:f4be3c24f86f71e5",
+      "date": "1996-02-02"
+    },
+    {
+      "index": 256,
+      "intent": "election",
+      "choice": "run",
+      "stateHash": "fnv1a64:8df2d9743f333f8f",
+      "date": "1996-02-02"
+    }
+  ],
+  "positions": {
+    "midgame": {
+      "actionCount": 131,
+      "description": "After settlement in month 18, before communication.",
+      "stateHash": "fnv1a64:b1dbe4db80663976",
+      "projection": {
+        "actions": [
+          {
+            "choice": "facts",
+            "description": "Menší dosah, vysoká důvěryhodnost. Důvěra reaguje i na skutečné saldo a kvalitu služeb.",
+            "intent": "communicate",
+            "label": "Zveřejnit výsledky a podklady"
+          },
+          {
+            "choice": "broadcast",
+            "description": "Široký dosah, náročné otázky. Přesvědčivost závisí na reputaci a výsledcích.",
+            "intent": "communicate",
+            "label": "Rozhlasová debata"
+          },
+          {
+            "choice": "local",
+            "description": "Nižší dosah, osobní kontakt pomáhá zejména zanedbaným regionům.",
+            "intent": "communicate",
+            "label": "Setkání v regionech"
+          },
+          {
+            "choice": "campaign",
+            "description": "Krátkodobá podpora za 12 bodů stranických zdrojů. Nesoulad slibů a výsledků oslabí důvěru.",
+            "intent": "communicate",
+            "label": "Placená propagace"
+          }
+        ],
+        "bank": {
+          "abstain": 0,
+          "meetingDate": "1994-08-02",
+          "nextMeetingDate": "1994-11-02",
+          "no": 0,
+          "previousRateBps": 250,
+          "proposedRateBps": 250,
+          "rateBps": 250,
+          "reason": "Nezávislá rada hlasovala 5:0; inflace 2.07 %, nezaměstnanost 4.41 %. Sazba se přenáší do dalších měsíců, vláda ji nenastavuje.",
+          "scheduled": true,
+          "votes": [
+            {
+              "choice": "yes",
+              "memberId": "rada-1"
+            },
+            {
+              "choice": "yes",
+              "memberId": "rada-2"
+            },
+            {
+              "choice": "yes",
+              "memberId": "rada-3"
+            },
+            {
+              "choice": "yes",
+              "memberId": "rada-4"
+            },
+            {
+              "choice": "yes",
+              "memberId": "rada-5"
+            }
+          ],
+          "yes": 5
+        },
+        "career": {
+          "electionsWon": 1,
+          "reputation": 100,
+          "resources": 65,
+          "role": "government",
+          "score": 693,
+          "termsServed": 1
+        },
+        "case": {
+          "disclosedEvidence": [],
+          "explanation": "Žádné zveřejněné podezření. Tvrzení, vyšetřování a soudní závěr jsou odlišné stavy.",
+          "penalty": 0,
+          "stage": "clear",
+          "title": "Veřejná kontrola"
+        },
+        "coalition": {
+          "partner": "Bříza",
+          "reason": "Nová vláda získala většinu. Předchozí ekonomika, zákony, dluh a regiony pokračují.",
+          "status": "vládní dohoda",
+          "supportSeats": 88
+        },
+        "date": "1994-08-02",
+        "dayIndex": 546,
+        "economy": {
+          "balance": 106,
+          "bankGovernmentBonds": 4692,
+          "consumption": 1972,
+          "currentAccount": 58,
+          "debtToGdpBps": 1329,
+          "disposableIncome": 1970,
+          "exchangeRateBps": 10035,
+          "exports": 602,
+          "gdp": 35304,
+          "government": 426,
+          "imports": 544,
+          "inflationBps": 207,
+          "investment": 486,
+          "nominalGdp": 35304,
+          "priceIndexBps": 10377,
+          "publicDebt": 4692,
+          "rateBps": 250,
+          "realGdp": 34021,
+          "sectorCash": {
+            "banks": 181557,
+            "firms": 23583,
+            "foreign": 179034,
+            "government": 120,
+            "households": 23826
+          },
+          "spending": 536,
+          "taxRevenue": 642,
+          "treasury": 120,
+          "unemploymentBps": 441
+        },
+        "election": {
+          "reason": "Aurora získala pověření jednat o vládě: má samostatnou většinu nebo první místo a přijatelného partnera. V kariéře musí dohodu ještě uzavřít.",
+          "seats": [
+            76,
+            12,
+            12
+          ],
+          "votes": [
+            7535,
+            1231,
+            1234
+          ],
+          "winner": "player"
+        },
+        "ending": null,
+        "event": {
+          "cost": 14,
+          "description": "Dodavatel žádá neveřejnou výjimku. Zveřejnění dokumentů umožní kontrolu; utajení vytvoří dohledatelnou stopu.",
+          "id": "event-18-procurement",
+          "kind": "procurement",
+          "resolved": true,
+          "response": "Otevřená náprava",
+          "severity": 1,
+          "title": "Kontrola veřejné zakázky"
+        },
+        "fiscal": {
+          "accounts": {
+            "borrowing": 0,
+            "cashAfter": 408120,
+            "cashBefore": 408120,
+            "conserved": true,
+            "debtRepayment": 106,
+            "disposableIncome": 1970,
+            "flows": [
+              {
+                "amount": 602,
+                "from": "foreign",
+                "id": "00-exports",
+                "kind": "other",
+                "to": "firms"
+              },
+              {
+                "amount": 2099,
+                "from": "firms",
+                "id": "01-wages",
+                "kind": "wage",
+                "to": "households"
+              },
+              {
+                "amount": 462,
+                "from": "households",
+                "id": "02-income-tax",
+                "kind": "tax",
+                "to": "government"
+              },
+              {
+                "amount": 180,
+                "from": "firms",
+                "id": "03-profit-tax",
+                "kind": "tax",
+                "to": "government"
+              },
+              {
+                "amount": 0,
+                "from": "banks",
+                "id": "04-bond-issue",
+                "kind": "transfer",
+                "to": "government"
+              },
+              {
+                "amount": 10,
+                "from": "government",
+                "id": "05-debt-interest",
+                "kind": "other",
+                "to": "banks"
+              },
+              {
+                "amount": 100,
+                "from": "government",
+                "id": "06-benefits",
+                "kind": "benefit",
+                "to": "households"
+              },
+              {
+                "amount": 122,
+                "from": "government",
+                "id": "07-health",
+                "kind": "government-spending",
+                "to": "firms"
+              },
+              {
+                "amount": 124,
+                "from": "government",
+                "id": "08-education",
+                "kind": "government-spending",
+                "to": "firms"
+              },
+              {
+                "amount": 106,
+                "from": "government",
+                "id": "09-public-investment",
+                "kind": "government-spending",
+                "to": "firms"
+              },
+              {
+                "amount": 60,
+                "from": "government",
+                "id": "10-security",
+                "kind": "government-spending",
+                "to": "firms"
+              },
+              {
+                "amount": 14,
+                "from": "government",
+                "id": "11-emergency-purchases",
+                "kind": "government-spending",
+                "to": "firms"
+              },
+              {
+                "amount": 233,
+                "from": "firms",
+                "id": "12-dividends",
+                "kind": "transfer",
+                "to": "households"
+              },
+              {
+                "amount": 275,
+                "from": "households",
+                "id": "13-consumer-imports",
+                "kind": "consumption",
+                "to": "foreign"
+              },
+              {
+                "amount": 1697,
+                "from": "households",
+                "id": "14-domestic-consumption",
+                "kind": "consumption",
+                "to": "firms"
+              },
+              {
+                "amount": 486,
+                "from": "firms",
+                "id": "15-private-investment",
+                "kind": "investment",
+                "to": "firms"
+              },
+              {
+                "amount": 269,
+                "from": "firms",
+                "id": "16-business-imports",
+                "kind": "other",
+                "to": "foreign"
+              },
+              {
+                "amount": 106,
+                "from": "government",
+                "id": "17-bond-redemption",
+                "kind": "transfer",
+                "to": "banks"
+              }
+            ],
+            "foreignCashChange": -58,
+            "governmentBalance": 106,
+            "governmentExpenditure": 536,
+            "governmentRevenue": 642,
+            "interest": 10,
+            "month": 18,
+            "sectors": [
+              {
+                "closing": 181557,
+                "inflows": 116,
+                "net": 116,
+                "opening": 181441,
+                "outflows": 0,
+                "sector": "banks"
+              },
+              {
+                "closing": 23583,
+                "inflows": 3211,
+                "net": -56,
+                "opening": 23639,
+                "outflows": 3267,
+                "sector": "firms"
+              },
+              {
+                "closing": 179034,
+                "inflows": 544,
+                "net": -58,
+                "opening": 179092,
+                "outflows": 602,
+                "sector": "foreign"
+              },
+              {
+                "closing": 120,
+                "inflows": 642,
+                "net": 0,
+                "opening": 120,
+                "outflows": 642,
+                "sector": "government"
+              },
+              {
+                "closing": 23826,
+                "inflows": 2432,
+                "net": -2,
+                "opening": 23828,
+                "outflows": 2434,
+                "sector": "households"
+              }
+            ],
+            "unfundedSpending": 0
+          },
+          "budget": {
+            "benefits": 100,
+            "education": 124,
+            "health": 122,
+            "infrastructure": 106,
+            "security": 60,
+            "taxRateBps": 2200
+          },
+          "monthlyCeiling": 512,
+          "stance": "balanced",
+          "status": "approved",
+          "year": 1994
+        },
+        "goals": [
+          {
+            "current": 98,
+            "id": "trust",
+            "label": "Důvěra alespoň 55 %",
+            "status": "achieved",
+            "target": 55,
+            "unit": "%"
+          },
+          {
+            "current": 93,
+            "id": "regions",
+            "label": "Žádný region pod 50 % služeb",
+            "status": "achieved",
+            "target": 50,
+            "unit": "%"
+          },
+          {
+            "current": 18,
+            "id": "months",
+            "label": "Prozkoumat 36 měsíců",
+            "status": "active",
+            "target": 36,
+            "unit": "měsíce"
+          }
+        ],
+        "history": [
+          {
+            "date": "1994-02-02",
+            "playerSeats": 76,
+            "role": "government",
+            "score": 629,
+            "summary": "Aurora získala pověření jednat o vládě: má samostatnou většinu nebo první místo a přijatelného partnera. V kariéře musí dohodu ještě uzavřít.",
+            "term": 1
+          }
+        ],
+        "institutions": {
+          "administration": "majority",
+          "confidence": 76,
+          "court": "none",
+          "government": "player",
+          "governmentPartner": "birch",
+          "president": "pending",
+          "revision": "original",
+          "seats": [
+            76,
+            12,
+            12
+          ],
+          "senate": "skipped"
+        },
+        "legislation": {
+          "abstain": 0,
+          "effectiveOn": null,
+          "no": 0,
+          "status": "idle",
+          "yes": 0
+        },
+        "levels": {
+          "education": 2,
+          "investment": 2,
+          "relief": 0,
+          "security": 0,
+          "stability": 0
+        },
+        "media": {
+          "channel": "facts",
+          "credibility": 90,
+          "explanation": "Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum.",
+          "reachBps": 4200
+        },
+        "mode": "sandbox",
+        "monthInTerm": 6,
+        "news": [
+          {
+            "date": "1993-02-02",
+            "kind": "briefing",
+            "text": "Fiktivní sandbox: až 36 měsíců, tři volby a svobodný odchod s hodnocením. Ekonomika a instituce mají stejná pravidla jako ostatní režimy."
+          },
+          {
+            "date": "1993-02-02",
+            "kind": "budget",
+            "text": "Vláda předložila rozpočet. Poslanci rozhodnou samostatně; horní komora o rozpočtu nehlasuje."
+          },
+          {
+            "date": "1993-02-02",
+            "kind": "parliament",
+            "text": "Rozpočet: 67 pro, 26 proti, 7 se zdrželo. Potřeba 51 hlasů."
+          },
+          {
+            "date": "1993-02-02",
+            "kind": "budget",
+            "text": "Rozpočet byl schválen. Měsíční rámec 432 mil.; skutečné saldo ovlivní výběr daní, bankovní sazba a události."
+          },
+          {
+            "date": "1993-02-02",
+            "kind": "coalition",
+            "text": "Bříza souhlasí s návrhem pod podmínkou garance služeb. Dohoda má 75 mandátů; jednotlivci mohou hlasovat odlišně."
+          },
+          {
+            "date": "1993-02-02",
+            "kind": "parliament",
+            "text": "Zákon: 79 pro, 18 proti, 3 se zdrželo. Potřeba 51 hlasů."
+          },
+          {
+            "date": "1993-02-02",
+            "kind": "legislation",
+            "text": "Zákon byl přijat. Účinnost 1993-02-09; teprve poté se změní politiky a závazky."
+          },
+          {
+            "date": "1993-02-09",
+            "kind": "implementation",
+            "text": "Účinný zákon: Vzdělání a dostupnost služeb, stupeň 1 ze 3. Účinky se promítnou do následující uzávěrky; opakování neumožní překročit limit."
+          },
+          {
+            "date": "1993-03-02",
+            "kind": "economy",
+            "text": "Uzávěrka 1: příjmy 440, výdaje 472, saldo -32 mil. Uzavřen měsíc 1: daně 440, výdaje 472, saldo -32, nové dluhopisy 32, splaceno 0. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1993-03-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1993-03-02",
+            "kind": "coalition",
+            "text": "Bříza souhlasí s návrhem pod podmínkou garance služeb. Dohoda má 75 mandátů; jednotlivci mohou hlasovat odlišně."
+          },
+          {
+            "date": "1993-03-02",
+            "kind": "parliament",
+            "text": "Zákon: 76 pro, 20 proti, 4 se zdrželo. Potřeba 51 hlasů."
+          },
+          {
+            "date": "1993-03-02",
+            "kind": "legislation",
+            "text": "Zákon byl přijat. Účinnost 1993-03-09; teprve poté se změní politiky a závazky."
+          },
+          {
+            "date": "1993-03-09",
+            "kind": "implementation",
+            "text": "Účinný zákon: Vzdělání a dostupnost služeb, stupeň 2 ze 3. Účinky se promítnou do následující uzávěrky; opakování neumožní překročit limit."
+          },
+          {
+            "date": "1993-04-02",
+            "kind": "economy",
+            "text": "Uzávěrka 2: příjmy 496, výdaje 494, saldo 2 mil. Uzavřen měsíc 2: daně 496, výdaje 494, saldo 2, nové dluhopisy 0, splaceno 2. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1993-04-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1993-04-02",
+            "kind": "coalition",
+            "text": "Bříza souhlasí s návrhem pod podmínkou garance služeb. Dohoda má 75 mandátů; jednotlivci mohou hlasovat odlišně."
+          },
+          {
+            "date": "1993-04-02",
+            "kind": "parliament",
+            "text": "Zákon: 79 pro, 15 proti, 6 se zdrželo. Potřeba 51 hlasů."
+          },
+          {
+            "date": "1993-04-02",
+            "kind": "legislation",
+            "text": "Zákon byl přijat. Účinnost 1993-04-09; teprve poté se změní politiky a závazky."
+          },
+          {
+            "date": "1993-04-09",
+            "kind": "implementation",
+            "text": "Účinný zákon: Obnova infrastruktury, stupeň 1 ze 3. Účinky se promítnou do následující uzávěrky; opakování neumožní překročit limit."
+          },
+          {
+            "date": "1993-05-02",
+            "kind": "economy",
+            "text": "Uzávěrka 3: příjmy 537, výdaje 512, saldo 25 mil. Uzavřen měsíc 3: daně 537, výdaje 512, saldo 25, nové dluhopisy 0, splaceno 25. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1993-05-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1993-05-02",
+            "kind": "coalition",
+            "text": "Bříza souhlasí s návrhem pod podmínkou garance služeb. Dohoda má 75 mandátů; jednotlivci mohou hlasovat odlišně."
+          },
+          {
+            "date": "1993-05-02",
+            "kind": "parliament",
+            "text": "Zákon: 78 pro, 20 proti, 2 se zdrželo. Potřeba 51 hlasů."
+          },
+          {
+            "date": "1993-05-02",
+            "kind": "legislation",
+            "text": "Zákon byl přijat. Účinnost 1993-05-09; teprve poté se změní politiky a závazky."
+          },
+          {
+            "date": "1993-05-09",
+            "kind": "implementation",
+            "text": "Účinný zákon: Obnova infrastruktury, stupeň 2 ze 3. Účinky se promítnou do následující uzávěrky; opakování neumožní překročit limit."
+          },
+          {
+            "date": "1993-06-02",
+            "kind": "economy",
+            "text": "Uzávěrka 4: příjmy 566, výdaje 528, saldo 38 mil. Uzavřen měsíc 4: daně 566, výdaje 528, saldo 38, nové dluhopisy 0, splaceno 38. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1993-06-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1993-06-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1993-06-02",
+            "kind": "event",
+            "text": "Kontrola veřejné zakázky: Dodavatel žádá neveřejnou výjimku. Zveřejnění dokumentů umožní kontrolu; utajení vytvoří dohledatelnou stopu."
+          },
+          {
+            "date": "1993-06-02",
+            "kind": "event",
+            "text": "Otevřená náprava: při uzávěrce se zaúčtuje 20 mil."
+          },
+          {
+            "date": "1993-07-02",
+            "kind": "economy",
+            "text": "Uzávěrka 5: příjmy 585, výdaje 548, saldo 37 mil. Uzavřen měsíc 5: daně 585, výdaje 548, saldo 37, nové dluhopisy 0, splaceno 37. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1993-07-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1993-07-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1993-08-02",
+            "kind": "economy",
+            "text": "Uzávěrka 6: příjmy 601, výdaje 528, saldo 73 mil. Uzavřen měsíc 6: daně 601, výdaje 528, saldo 73, nové dluhopisy 0, splaceno 73. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1993-08-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1993-08-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1993-09-02",
+            "kind": "economy",
+            "text": "Uzávěrka 7: příjmy 611, výdaje 527, saldo 84 mil. Uzavřen měsíc 7: daně 611, výdaje 527, saldo 84, nové dluhopisy 0, splaceno 84. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1993-09-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1993-09-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1993-09-02",
+            "kind": "event",
+            "text": "Kontrola veřejné zakázky: Dodavatel žádá neveřejnou výjimku. Zveřejnění dokumentů umožní kontrolu; utajení vytvoří dohledatelnou stopu."
+          },
+          {
+            "date": "1993-09-02",
+            "kind": "event",
+            "text": "Otevřená náprava: při uzávěrce se zaúčtuje 14 mil."
+          },
+          {
+            "date": "1993-10-02",
+            "kind": "economy",
+            "text": "Uzávěrka 8: příjmy 614, výdaje 540, saldo 74 mil. Uzavřen měsíc 8: daně 614, výdaje 540, saldo 74, nové dluhopisy 0, splaceno 74. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1993-10-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1993-10-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1993-11-02",
+            "kind": "economy",
+            "text": "Uzávěrka 9: příjmy 617, výdaje 526, saldo 91 mil. Uzavřen měsíc 9: daně 617, výdaje 526, saldo 91, nové dluhopisy 0, splaceno 91. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1993-11-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1993-11-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1993-12-02",
+            "kind": "economy",
+            "text": "Uzávěrka 10: příjmy 619, výdaje 525, saldo 94 mil. Uzavřen měsíc 10: daně 619, výdaje 525, saldo 94, nové dluhopisy 0, splaceno 94. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1993-12-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1993-12-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1994-01-02",
+            "kind": "economy",
+            "text": "Uzávěrka 11: příjmy 623, výdaje 525, saldo 98 mil. Uzavřen měsíc 11: daně 623, výdaje 525, saldo 98, nové dluhopisy 0, splaceno 98. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1994-01-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1994-01-02",
+            "kind": "budget",
+            "text": "Vláda předložila rozpočet. Poslanci rozhodnou samostatně; horní komora o rozpočtu nehlasuje."
+          },
+          {
+            "date": "1994-01-02",
+            "kind": "parliament",
+            "text": "Rozpočet: 68 pro, 30 proti, 2 se zdrželo. Potřeba 51 hlasů."
+          },
+          {
+            "date": "1994-01-02",
+            "kind": "budget",
+            "text": "Rozpočet byl schválen. Měsíční rámec 512 mil.; skutečné saldo ovlivní výběr daní, bankovní sazba a události."
+          },
+          {
+            "date": "1994-01-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1994-02-02",
+            "kind": "economy",
+            "text": "Uzávěrka 12: příjmy 626, výdaje 524, saldo 102 mil. Uzavřen měsíc 12: daně 626, výdaje 524, saldo 102, nové dluhopisy 0, splaceno 102. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1994-02-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1994-02-02",
+            "kind": "election",
+            "text": "Volby: Aurora 76, Bříza 12, Jiskra 12 mandátů. Aurora získala pověření jednat o vládě: má samostatnou většinu nebo první místo a přijatelného partnera. V kariéře musí dohodu ještě uzavřít."
+          },
+          {
+            "date": "1994-02-02",
+            "kind": "career",
+            "text": "Vznikla nová vláda Aurory. Volební vítězství nevymazalo předchozí důsledky."
+          },
+          {
+            "date": "1994-02-02",
+            "kind": "budget",
+            "text": "Vláda předložila rozpočet. Poslanci rozhodnou samostatně; horní komora o rozpočtu nehlasuje."
+          },
+          {
+            "date": "1994-02-02",
+            "kind": "parliament",
+            "text": "Rozpočet: 83 pro, 12 proti, 5 se zdrželo. Potřeba 51 hlasů."
+          },
+          {
+            "date": "1994-02-02",
+            "kind": "budget",
+            "text": "Rozpočet byl schválen. Měsíční rámec 512 mil.; skutečné saldo ovlivní výběr daní, bankovní sazba a události."
+          },
+          {
+            "date": "1994-02-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1994-03-02",
+            "kind": "economy",
+            "text": "Uzávěrka 13: příjmy 628, výdaje 524, saldo 104 mil. Uzavřen měsíc 13: daně 628, výdaje 524, saldo 104, nové dluhopisy 0, splaceno 104. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1994-03-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1994-03-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1994-03-02",
+            "kind": "event",
+            "text": "Kontrola veřejné zakázky: Dodavatel žádá neveřejnou výjimku. Zveřejnění dokumentů umožní kontrolu; utajení vytvoří dohledatelnou stopu."
+          },
+          {
+            "date": "1994-03-02",
+            "kind": "event",
+            "text": "Otevřená náprava: při uzávěrce se zaúčtuje 20 mil."
+          },
+          {
+            "date": "1994-04-02",
+            "kind": "economy",
+            "text": "Uzávěrka 14: příjmy 628, výdaje 544, saldo 84 mil. Uzavřen měsíc 14: daně 628, výdaje 544, saldo 84, nové dluhopisy 0, splaceno 84. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1994-04-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1994-04-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1994-05-02",
+            "kind": "economy",
+            "text": "Uzávěrka 15: příjmy 632, výdaje 524, saldo 108 mil. Uzavřen měsíc 15: daně 632, výdaje 524, saldo 108, nové dluhopisy 0, splaceno 108. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1994-05-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1994-05-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1994-05-02",
+            "kind": "event",
+            "text": "Kontrola veřejné zakázky: Dodavatel žádá neveřejnou výjimku. Zveřejnění dokumentů umožní kontrolu; utajení vytvoří dohledatelnou stopu."
+          },
+          {
+            "date": "1994-05-02",
+            "kind": "event",
+            "text": "Otevřená náprava: při uzávěrce se zaúčtuje 14 mil."
+          },
+          {
+            "date": "1994-06-02",
+            "kind": "economy",
+            "text": "Uzávěrka 16: příjmy 636, výdaje 536, saldo 100 mil. Uzavřen měsíc 16: daně 636, výdaje 536, saldo 100, nové dluhopisy 0, splaceno 100. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1994-06-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1994-06-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1994-07-02",
+            "kind": "economy",
+            "text": "Uzávěrka 17: příjmy 642, výdaje 522, saldo 120 mil. Uzavřen měsíc 17: daně 642, výdaje 522, saldo 120, nové dluhopisy 0, splaceno 120. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1994-07-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1994-07-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1994-07-02",
+            "kind": "event",
+            "text": "Kontrola veřejné zakázky: Dodavatel žádá neveřejnou výjimku. Zveřejnění dokumentů umožní kontrolu; utajení vytvoří dohledatelnou stopu."
+          },
+          {
+            "date": "1994-07-02",
+            "kind": "event",
+            "text": "Otevřená náprava: při uzávěrce se zaúčtuje 14 mil."
+          },
+          {
+            "date": "1994-08-02",
+            "kind": "economy",
+            "text": "Uzávěrka 18: příjmy 642, výdaje 536, saldo 106 mil. Uzavřen měsíc 18: daně 642, výdaje 536, saldo 106, nové dluhopisy 0, splaceno 106. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          }
+        ],
+        "phase": "media",
+        "policy": {
+          "description": "Bez dalšího zákona. Zachová platné úrovně, rozpočet a vládní závazky; čas i veřejnost se dál vyvíjejí.",
+          "id": "maintain",
+          "title": "Udržet současný směr"
+        },
+        "poll": {
+          "marginBps": 300,
+          "publishedOn": "1994-07-02",
+          "shares": [
+            8249,
+            846,
+            905
+          ]
+        },
+        "provenance": "simulated",
+        "regions": [
+          {
+            "allocationBps": 4000,
+            "id": "north",
+            "lastInvestment": 60,
+            "name": "Severní kraj",
+            "population": 400000,
+            "prosperity": 91,
+            "services": 93
+          },
+          {
+            "allocationBps": 3500,
+            "id": "capital",
+            "lastInvestment": 51,
+            "name": "Městský kraj",
+            "population": 350000,
+            "prosperity": 95,
+            "services": 93
+          },
+          {
+            "allocationBps": 2500,
+            "id": "south",
+            "lastInvestment": 36,
+            "name": "Jižní kraj",
+            "population": 250000,
+            "prosperity": 93,
+            "services": 93
+          }
+        ],
+        "round": 18,
+        "schemaVersion": 2,
+        "society": {
+          "approval": 91,
+          "services": 93,
+          "trust": 98
+        },
+        "stage": "communication",
+        "term": 2,
+        "totalRounds": 36
+      },
+      "state": {
+        "phase": "media",
+        "status": "ready",
+        "error": null,
+        "selectedDecisionId": "maintain",
+        "selectedPartyIds": [],
+        "coalition": null,
+        "legislation": null,
+        "implementation": null,
+        "election": null,
+        "actions": [
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"start\",\"choice\":\"sandbox\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"budget\",\"choice\":\"balanced\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"vote\",\"choice\":\"submit\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"education\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"amend\",\"choice\":\"balanced\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"negotiate\",\"choice\":\"birch:services\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"vote\",\"choice\":\"submit\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"education\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"amend\",\"choice\":\"balanced\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"negotiate\",\"choice\":\"birch:services\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"vote\",\"choice\":\"submit\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"investment\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"amend\",\"choice\":\"balanced\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"negotiate\",\"choice\":\"birch:services\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"vote\",\"choice\":\"submit\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"investment\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"amend\",\"choice\":\"balanced\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"negotiate\",\"choice\":\"birch:services\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"vote\",\"choice\":\"submit\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"respond-event\",\"choice\":\"transparent\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"respond-event\",\"choice\":\"transparent\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"budget\",\"choice\":\"balanced\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"vote\",\"choice\":\"submit\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"election\",\"choice\":\"run\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"form-government\",\"choice\":\"birch:services\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"budget\",\"choice\":\"balanced\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"vote\",\"choice\":\"submit\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"respond-event\",\"choice\":\"transparent\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"respond-event\",\"choice\":\"transparent\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"respond-event\",\"choice\":\"transparent\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}"
+        ],
+        "campaign": {
+          "schemaVersion": 2,
+          "date": "1994-08-02",
+          "checkpoint": "MVP-34D37A90"
+        }
+      },
+      "identity": {
+        "format": "koryto-save",
+        "formatVersion": 1,
+        "schemaVersion": 2,
+        "scenarioPackId": "fictional-mandate-2-sandbox",
+        "scenarioPackHash": "synthetic:mandate-2:sandbox",
+        "rulePackVersion": "fictional-republic-2",
+        "rootSeed": "260426",
+        "kind": "GameState",
+        "gameDate": "1994-08-02",
+        "engineVersion": "mandate-2"
+      },
+      "save": {
+        "path": "sandbox.midgame.koryto",
+        "bytes": 12638,
+        "sha256": "55e5d6dd709d7ba5f60484f5003462d6fb5f9d191dc1017cd8bb3129e279a0c4"
+      }
+    },
+    "terminal": {
+      "actionCount": 257,
+      "description": "Complete game after the final election.",
+      "stateHash": "fnv1a64:8df2d9743f333f8f",
+      "projection": {
+        "actions": [],
+        "bank": {
+          "abstain": 0,
+          "meetingDate": "1996-02-02",
+          "nextMeetingDate": "1996-05-02",
+          "no": 0,
+          "previousRateBps": 225,
+          "proposedRateBps": 225,
+          "rateBps": 225,
+          "reason": "Nezávislá rada hlasovala 5:0; inflace 1.81 %, nezaměstnanost 4.78 %. Sazba se přenáší do dalších měsíců, vláda ji nenastavuje.",
+          "scheduled": true,
+          "votes": [
+            {
+              "choice": "yes",
+              "memberId": "rada-1"
+            },
+            {
+              "choice": "yes",
+              "memberId": "rada-2"
+            },
+            {
+              "choice": "yes",
+              "memberId": "rada-3"
+            },
+            {
+              "choice": "yes",
+              "memberId": "rada-4"
+            },
+            {
+              "choice": "yes",
+              "memberId": "rada-5"
+            }
+          ],
+          "yes": 5
+        },
+        "career": {
+          "electionsWon": 3,
+          "reputation": 100,
+          "resources": 73,
+          "role": "government",
+          "score": 941,
+          "termsServed": 3
+        },
+        "case": {
+          "disclosedEvidence": [],
+          "explanation": "Žádné zveřejněné podezření. Tvrzení, vyšetřování a soudní závěr jsou odlišné stavy.",
+          "penalty": 0,
+          "stage": "clear",
+          "title": "Veřejná kontrola"
+        },
+        "coalition": {
+          "partner": "Bříza",
+          "reason": "Nová vláda získala většinu. Předchozí ekonomika, zákony, dluh a regiony pokračují.",
+          "status": "vládní dohoda",
+          "supportSeats": 91
+        },
+        "date": "1996-02-02",
+        "dayIndex": 1095,
+        "economy": {
+          "balance": 138,
+          "bankGovernmentBonds": 2478,
+          "consumption": 2010,
+          "currentAccount": 45,
+          "debtToGdpBps": 696,
+          "disposableIncome": 2011,
+          "exchangeRateBps": 10059,
+          "exports": 598,
+          "gdp": 35604,
+          "government": 412,
+          "imports": 553,
+          "inflationBps": 181,
+          "investment": 500,
+          "nominalGdp": 35604,
+          "priceIndexBps": 10676,
+          "publicDebt": 2478,
+          "rateBps": 225,
+          "realGdp": 33350,
+          "sectorCash": {
+            "banks": 183908,
+            "firms": 22067,
+            "foreign": 178209,
+            "government": 120,
+            "households": 23816
+          },
+          "spending": 517,
+          "taxRevenue": 655,
+          "treasury": 120,
+          "unemploymentBps": 478
+        },
+        "election": {
+          "reason": "Aurora získala pověření jednat o vládě: má samostatnou většinu nebo první místo a přijatelného partnera. V kariéře musí dohodu ještě uzavřít.",
+          "seats": [
+            83,
+            8,
+            9
+          ],
+          "votes": [
+            8326,
+            836,
+            838
+          ],
+          "winner": "player"
+        },
+        "ending": {
+          "reason": "Tři volební období dokončena. Vyhrané volby: 3; reputace 100 %. Dluh, služby a historie zůstávají součástí hodnocení.",
+          "result": "completed",
+          "score": 941,
+          "title": "Sandbox dokončen"
+        },
+        "event": null,
+        "fiscal": {
+          "accounts": {
+            "borrowing": 0,
+            "cashAfter": 408120,
+            "cashBefore": 408120,
+            "conserved": true,
+            "debtRepayment": 138,
+            "disposableIncome": 2011,
+            "flows": [
+              {
+                "amount": 598,
+                "from": "foreign",
+                "id": "00-exports",
+                "kind": "other",
+                "to": "firms"
+              },
+              {
+                "amount": 2145,
+                "from": "firms",
+                "id": "01-wages",
+                "kind": "wage",
+                "to": "households"
+              },
+              {
+                "amount": 472,
+                "from": "households",
+                "id": "02-income-tax",
+                "kind": "tax",
+                "to": "government"
+              },
+              {
+                "amount": 183,
+                "from": "firms",
+                "id": "03-profit-tax",
+                "kind": "tax",
+                "to": "government"
+              },
+              {
+                "amount": 0,
+                "from": "banks",
+                "id": "04-bond-issue",
+                "kind": "transfer",
+                "to": "government"
+              },
+              {
+                "amount": 5,
+                "from": "government",
+                "id": "05-debt-interest",
+                "kind": "other",
+                "to": "banks"
+              },
+              {
+                "amount": 100,
+                "from": "government",
+                "id": "06-benefits",
+                "kind": "benefit",
+                "to": "households"
+              },
+              {
+                "amount": 122,
+                "from": "government",
+                "id": "07-health",
+                "kind": "government-spending",
+                "to": "firms"
+              },
+              {
+                "amount": 124,
+                "from": "government",
+                "id": "08-education",
+                "kind": "government-spending",
+                "to": "firms"
+              },
+              {
+                "amount": 106,
+                "from": "government",
+                "id": "09-public-investment",
+                "kind": "government-spending",
+                "to": "firms"
+              },
+              {
+                "amount": 60,
+                "from": "government",
+                "id": "10-security",
+                "kind": "government-spending",
+                "to": "firms"
+              },
+              {
+                "amount": 0,
+                "from": "government",
+                "id": "11-emergency-purchases",
+                "kind": "government-spending",
+                "to": "firms"
+              },
+              {
+                "amount": 238,
+                "from": "firms",
+                "id": "12-dividends",
+                "kind": "transfer",
+                "to": "households"
+              },
+              {
+                "amount": 280,
+                "from": "households",
+                "id": "13-consumer-imports",
+                "kind": "consumption",
+                "to": "foreign"
+              },
+              {
+                "amount": 1730,
+                "from": "households",
+                "id": "14-domestic-consumption",
+                "kind": "consumption",
+                "to": "firms"
+              },
+              {
+                "amount": 500,
+                "from": "firms",
+                "id": "15-private-investment",
+                "kind": "investment",
+                "to": "firms"
+              },
+              {
+                "amount": 273,
+                "from": "firms",
+                "id": "16-business-imports",
+                "kind": "other",
+                "to": "foreign"
+              },
+              {
+                "amount": 138,
+                "from": "government",
+                "id": "17-bond-redemption",
+                "kind": "transfer",
+                "to": "banks"
+              }
+            ],
+            "foreignCashChange": -45,
+            "governmentBalance": 138,
+            "governmentExpenditure": 517,
+            "governmentRevenue": 655,
+            "interest": 5,
+            "month": 36,
+            "sectors": [
+              {
+                "closing": 183908,
+                "inflows": 143,
+                "net": 143,
+                "opening": 183765,
+                "outflows": 0,
+                "sector": "banks"
+              },
+              {
+                "closing": 22067,
+                "inflows": 3240,
+                "net": -99,
+                "opening": 22166,
+                "outflows": 3339,
+                "sector": "firms"
+              },
+              {
+                "closing": 178209,
+                "inflows": 553,
+                "net": -45,
+                "opening": 178254,
+                "outflows": 598,
+                "sector": "foreign"
+              },
+              {
+                "closing": 120,
+                "inflows": 655,
+                "net": 0,
+                "opening": 120,
+                "outflows": 655,
+                "sector": "government"
+              },
+              {
+                "closing": 23816,
+                "inflows": 2483,
+                "net": 1,
+                "opening": 23815,
+                "outflows": 2482,
+                "sector": "households"
+              }
+            ],
+            "unfundedSpending": 0
+          },
+          "budget": {
+            "benefits": 100,
+            "education": 124,
+            "health": 122,
+            "infrastructure": 106,
+            "security": 60,
+            "taxRateBps": 2200
+          },
+          "monthlyCeiling": 512,
+          "stance": "balanced",
+          "status": "approved",
+          "year": 1996
+        },
+        "goals": [
+          {
+            "current": 100,
+            "id": "trust",
+            "label": "Důvěra alespoň 55 %",
+            "status": "achieved",
+            "target": 55,
+            "unit": "%"
+          },
+          {
+            "current": 93,
+            "id": "regions",
+            "label": "Žádný region pod 50 % služeb",
+            "status": "achieved",
+            "target": 50,
+            "unit": "%"
+          },
+          {
+            "current": 36,
+            "id": "months",
+            "label": "Prozkoumat 36 měsíců",
+            "status": "achieved",
+            "target": 36,
+            "unit": "měsíce"
+          }
+        ],
+        "history": [
+          {
+            "date": "1994-02-02",
+            "playerSeats": 76,
+            "role": "government",
+            "score": 629,
+            "summary": "Aurora získala pověření jednat o vládě: má samostatnou většinu nebo první místo a přijatelného partnera. V kariéře musí dohodu ještě uzavřít.",
+            "term": 1
+          },
+          {
+            "date": "1995-02-02",
+            "playerSeats": 83,
+            "role": "government",
+            "score": 821,
+            "summary": "Aurora získala pověření jednat o vládě: má samostatnou většinu nebo první místo a přijatelného partnera. V kariéře musí dohodu ještě uzavřít.",
+            "term": 2
+          },
+          {
+            "date": "1996-02-02",
+            "playerSeats": 83,
+            "role": "government",
+            "score": 941,
+            "summary": "Aurora získala pověření jednat o vládě: má samostatnou většinu nebo první místo a přijatelného partnera. V kariéře musí dohodu ještě uzavřít.",
+            "term": 3
+          }
+        ],
+        "institutions": {
+          "administration": "majority",
+          "confidence": 82,
+          "court": "none",
+          "government": "player",
+          "governmentPartner": "birch",
+          "president": "pending",
+          "revision": "original",
+          "seats": [
+            83,
+            8,
+            9
+          ],
+          "senate": "skipped"
+        },
+        "legislation": {
+          "abstain": 3,
+          "effectiveOn": null,
+          "no": 11,
+          "status": "idle",
+          "yes": 86
+        },
+        "levels": {
+          "education": 2,
+          "investment": 2,
+          "relief": 0,
+          "security": 0,
+          "stability": 0
+        },
+        "media": {
+          "channel": "facts",
+          "credibility": 90,
+          "explanation": "Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum.",
+          "reachBps": 4200
+        },
+        "mode": "sandbox",
+        "monthInTerm": 12,
+        "news": [
+          {
+            "date": "1993-11-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1993-12-02",
+            "kind": "economy",
+            "text": "Uzávěrka 10: příjmy 619, výdaje 525, saldo 94 mil. Uzavřen měsíc 10: daně 619, výdaje 525, saldo 94, nové dluhopisy 0, splaceno 94. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1993-12-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1993-12-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1994-01-02",
+            "kind": "economy",
+            "text": "Uzávěrka 11: příjmy 623, výdaje 525, saldo 98 mil. Uzavřen měsíc 11: daně 623, výdaje 525, saldo 98, nové dluhopisy 0, splaceno 98. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1994-01-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1994-01-02",
+            "kind": "budget",
+            "text": "Vláda předložila rozpočet. Poslanci rozhodnou samostatně; horní komora o rozpočtu nehlasuje."
+          },
+          {
+            "date": "1994-01-02",
+            "kind": "parliament",
+            "text": "Rozpočet: 68 pro, 30 proti, 2 se zdrželo. Potřeba 51 hlasů."
+          },
+          {
+            "date": "1994-01-02",
+            "kind": "budget",
+            "text": "Rozpočet byl schválen. Měsíční rámec 512 mil.; skutečné saldo ovlivní výběr daní, bankovní sazba a události."
+          },
+          {
+            "date": "1994-01-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1994-02-02",
+            "kind": "economy",
+            "text": "Uzávěrka 12: příjmy 626, výdaje 524, saldo 102 mil. Uzavřen měsíc 12: daně 626, výdaje 524, saldo 102, nové dluhopisy 0, splaceno 102. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1994-02-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1994-02-02",
+            "kind": "election",
+            "text": "Volby: Aurora 76, Bříza 12, Jiskra 12 mandátů. Aurora získala pověření jednat o vládě: má samostatnou většinu nebo první místo a přijatelného partnera. V kariéře musí dohodu ještě uzavřít."
+          },
+          {
+            "date": "1994-02-02",
+            "kind": "career",
+            "text": "Vznikla nová vláda Aurory. Volební vítězství nevymazalo předchozí důsledky."
+          },
+          {
+            "date": "1994-02-02",
+            "kind": "budget",
+            "text": "Vláda předložila rozpočet. Poslanci rozhodnou samostatně; horní komora o rozpočtu nehlasuje."
+          },
+          {
+            "date": "1994-02-02",
+            "kind": "parliament",
+            "text": "Rozpočet: 83 pro, 12 proti, 5 se zdrželo. Potřeba 51 hlasů."
+          },
+          {
+            "date": "1994-02-02",
+            "kind": "budget",
+            "text": "Rozpočet byl schválen. Měsíční rámec 512 mil.; skutečné saldo ovlivní výběr daní, bankovní sazba a události."
+          },
+          {
+            "date": "1994-02-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1994-03-02",
+            "kind": "economy",
+            "text": "Uzávěrka 13: příjmy 628, výdaje 524, saldo 104 mil. Uzavřen měsíc 13: daně 628, výdaje 524, saldo 104, nové dluhopisy 0, splaceno 104. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1994-03-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1994-03-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1994-03-02",
+            "kind": "event",
+            "text": "Kontrola veřejné zakázky: Dodavatel žádá neveřejnou výjimku. Zveřejnění dokumentů umožní kontrolu; utajení vytvoří dohledatelnou stopu."
+          },
+          {
+            "date": "1994-03-02",
+            "kind": "event",
+            "text": "Otevřená náprava: při uzávěrce se zaúčtuje 20 mil."
+          },
+          {
+            "date": "1994-04-02",
+            "kind": "economy",
+            "text": "Uzávěrka 14: příjmy 628, výdaje 544, saldo 84 mil. Uzavřen měsíc 14: daně 628, výdaje 544, saldo 84, nové dluhopisy 0, splaceno 84. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1994-04-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1994-04-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1994-05-02",
+            "kind": "economy",
+            "text": "Uzávěrka 15: příjmy 632, výdaje 524, saldo 108 mil. Uzavřen měsíc 15: daně 632, výdaje 524, saldo 108, nové dluhopisy 0, splaceno 108. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1994-05-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1994-05-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1994-05-02",
+            "kind": "event",
+            "text": "Kontrola veřejné zakázky: Dodavatel žádá neveřejnou výjimku. Zveřejnění dokumentů umožní kontrolu; utajení vytvoří dohledatelnou stopu."
+          },
+          {
+            "date": "1994-05-02",
+            "kind": "event",
+            "text": "Otevřená náprava: při uzávěrce se zaúčtuje 14 mil."
+          },
+          {
+            "date": "1994-06-02",
+            "kind": "economy",
+            "text": "Uzávěrka 16: příjmy 636, výdaje 536, saldo 100 mil. Uzavřen měsíc 16: daně 636, výdaje 536, saldo 100, nové dluhopisy 0, splaceno 100. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1994-06-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1994-06-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1994-07-02",
+            "kind": "economy",
+            "text": "Uzávěrka 17: příjmy 642, výdaje 522, saldo 120 mil. Uzavřen měsíc 17: daně 642, výdaje 522, saldo 120, nové dluhopisy 0, splaceno 120. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1994-07-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1994-07-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1994-07-02",
+            "kind": "event",
+            "text": "Kontrola veřejné zakázky: Dodavatel žádá neveřejnou výjimku. Zveřejnění dokumentů umožní kontrolu; utajení vytvoří dohledatelnou stopu."
+          },
+          {
+            "date": "1994-07-02",
+            "kind": "event",
+            "text": "Otevřená náprava: při uzávěrce se zaúčtuje 14 mil."
+          },
+          {
+            "date": "1994-08-02",
+            "kind": "economy",
+            "text": "Uzávěrka 18: příjmy 642, výdaje 536, saldo 106 mil. Uzavřen měsíc 18: daně 642, výdaje 536, saldo 106, nové dluhopisy 0, splaceno 106. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1994-08-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1994-08-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1994-09-02",
+            "kind": "economy",
+            "text": "Uzávěrka 19: příjmy 647, výdaje 522, saldo 125 mil. Uzavřen měsíc 19: daně 647, výdaje 522, saldo 125, nové dluhopisy 0, splaceno 125. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1994-09-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1994-09-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1994-10-02",
+            "kind": "economy",
+            "text": "Uzávěrka 20: příjmy 642, výdaje 522, saldo 120 mil. Uzavřen měsíc 20: daně 642, výdaje 522, saldo 120, nové dluhopisy 0, splaceno 120. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1994-10-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1994-10-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1994-11-02",
+            "kind": "economy",
+            "text": "Uzávěrka 21: příjmy 643, výdaje 521, saldo 122 mil. Uzavřen měsíc 21: daně 643, výdaje 521, saldo 122, nové dluhopisy 0, splaceno 122. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1994-11-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1994-11-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1994-11-02",
+            "kind": "event",
+            "text": "Kontrola veřejné zakázky: Dodavatel žádá neveřejnou výjimku. Zveřejnění dokumentů umožní kontrolu; utajení vytvoří dohledatelnou stopu."
+          },
+          {
+            "date": "1994-11-02",
+            "kind": "event",
+            "text": "Otevřená náprava: při uzávěrce se zaúčtuje 14 mil."
+          },
+          {
+            "date": "1994-12-02",
+            "kind": "economy",
+            "text": "Uzávěrka 22: příjmy 640, výdaje 535, saldo 105 mil. Uzavřen měsíc 22: daně 640, výdaje 535, saldo 105, nové dluhopisy 0, splaceno 105. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1994-12-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1994-12-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1994-12-02",
+            "kind": "event",
+            "text": "Kontrola veřejné zakázky: Dodavatel žádá neveřejnou výjimku. Zveřejnění dokumentů umožní kontrolu; utajení vytvoří dohledatelnou stopu."
+          },
+          {
+            "date": "1994-12-02",
+            "kind": "event",
+            "text": "Otevřená náprava: při uzávěrce se zaúčtuje 14 mil."
+          },
+          {
+            "date": "1995-01-02",
+            "kind": "economy",
+            "text": "Uzávěrka 23: příjmy 642, výdaje 535, saldo 107 mil. Uzavřen měsíc 23: daně 642, výdaje 535, saldo 107, nové dluhopisy 0, splaceno 107. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1995-01-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1995-01-02",
+            "kind": "budget",
+            "text": "Vláda předložila rozpočet. Poslanci rozhodnou samostatně; horní komora o rozpočtu nehlasuje."
+          },
+          {
+            "date": "1995-01-02",
+            "kind": "parliament",
+            "text": "Rozpočet: 81 pro, 13 proti, 6 se zdrželo. Potřeba 51 hlasů."
+          },
+          {
+            "date": "1995-01-02",
+            "kind": "budget",
+            "text": "Rozpočet byl schválen. Měsíční rámec 512 mil.; skutečné saldo ovlivní výběr daní, bankovní sazba a události."
+          },
+          {
+            "date": "1995-01-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1995-02-02",
+            "kind": "economy",
+            "text": "Uzávěrka 24: příjmy 645, výdaje 521, saldo 124 mil. Uzavřen měsíc 24: daně 645, výdaje 521, saldo 124, nové dluhopisy 0, splaceno 124. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1995-02-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1995-02-02",
+            "kind": "election",
+            "text": "Volby: Aurora 83, Bříza 8, Jiskra 9 mandátů. Aurora získala pověření jednat o vládě: má samostatnou většinu nebo první místo a přijatelného partnera. V kariéře musí dohodu ještě uzavřít."
+          },
+          {
+            "date": "1995-02-02",
+            "kind": "career",
+            "text": "Vznikla nová vláda Aurory. Volební vítězství nevymazalo předchozí důsledky."
+          },
+          {
+            "date": "1995-02-02",
+            "kind": "budget",
+            "text": "Vláda předložila rozpočet. Poslanci rozhodnou samostatně; horní komora o rozpočtu nehlasuje."
+          },
+          {
+            "date": "1995-02-02",
+            "kind": "parliament",
+            "text": "Rozpočet: 84 pro, 8 proti, 8 se zdrželo. Potřeba 51 hlasů."
+          },
+          {
+            "date": "1995-02-02",
+            "kind": "budget",
+            "text": "Rozpočet byl schválen. Měsíční rámec 512 mil.; skutečné saldo ovlivní výběr daní, bankovní sazba a události."
+          },
+          {
+            "date": "1995-02-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1995-03-02",
+            "kind": "economy",
+            "text": "Uzávěrka 25: příjmy 644, výdaje 520, saldo 124 mil. Uzavřen měsíc 25: daně 644, výdaje 520, saldo 124, nové dluhopisy 0, splaceno 124. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1995-03-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1995-03-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1995-04-02",
+            "kind": "economy",
+            "text": "Uzávěrka 26: příjmy 647, výdaje 520, saldo 127 mil. Uzavřen měsíc 26: daně 647, výdaje 520, saldo 127, nové dluhopisy 0, splaceno 127. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1995-04-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1995-04-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1995-04-02",
+            "kind": "event",
+            "text": "Kontrola veřejné zakázky: Dodavatel žádá neveřejnou výjimku. Zveřejnění dokumentů umožní kontrolu; utajení vytvoří dohledatelnou stopu."
+          },
+          {
+            "date": "1995-04-02",
+            "kind": "event",
+            "text": "Otevřená náprava: při uzávěrce se zaúčtuje 14 mil."
+          },
+          {
+            "date": "1995-05-02",
+            "kind": "economy",
+            "text": "Uzávěrka 27: příjmy 649, výdaje 534, saldo 115 mil. Uzavřen měsíc 27: daně 649, výdaje 534, saldo 115, nové dluhopisy 0, splaceno 115. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1995-05-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1995-05-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1995-05-02",
+            "kind": "event",
+            "text": "Kontrola veřejné zakázky: Dodavatel žádá neveřejnou výjimku. Zveřejnění dokumentů umožní kontrolu; utajení vytvoří dohledatelnou stopu."
+          },
+          {
+            "date": "1995-05-02",
+            "kind": "event",
+            "text": "Otevřená náprava: při uzávěrce se zaúčtuje 20 mil."
+          },
+          {
+            "date": "1995-06-02",
+            "kind": "economy",
+            "text": "Uzávěrka 28: příjmy 647, výdaje 540, saldo 107 mil. Uzavřen měsíc 28: daně 647, výdaje 540, saldo 107, nové dluhopisy 0, splaceno 107. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1995-06-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1995-06-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1995-07-02",
+            "kind": "economy",
+            "text": "Uzávěrka 29: příjmy 651, výdaje 519, saldo 132 mil. Uzavřen měsíc 29: daně 651, výdaje 519, saldo 132, nové dluhopisy 0, splaceno 132. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1995-07-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1995-07-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1995-08-02",
+            "kind": "economy",
+            "text": "Uzávěrka 30: příjmy 650, výdaje 519, saldo 131 mil. Uzavřen měsíc 30: daně 650, výdaje 519, saldo 131, nové dluhopisy 0, splaceno 131. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1995-08-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1995-08-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1995-08-02",
+            "kind": "event",
+            "text": "Kontrola veřejné zakázky: Dodavatel žádá neveřejnou výjimku. Zveřejnění dokumentů umožní kontrolu; utajení vytvoří dohledatelnou stopu."
+          },
+          {
+            "date": "1995-08-02",
+            "kind": "event",
+            "text": "Otevřená náprava: při uzávěrce se zaúčtuje 14 mil."
+          },
+          {
+            "date": "1995-09-02",
+            "kind": "economy",
+            "text": "Uzávěrka 31: příjmy 650, výdaje 533, saldo 117 mil. Uzavřen měsíc 31: daně 650, výdaje 533, saldo 117, nové dluhopisy 0, splaceno 117. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1995-09-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1995-09-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1995-10-02",
+            "kind": "economy",
+            "text": "Uzávěrka 32: příjmy 651, výdaje 519, saldo 132 mil. Uzavřen měsíc 32: daně 651, výdaje 519, saldo 132, nové dluhopisy 0, splaceno 132. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1995-10-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1995-10-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1995-10-02",
+            "kind": "event",
+            "text": "Kontrola veřejné zakázky: Dodavatel žádá neveřejnou výjimku. Zveřejnění dokumentů umožní kontrolu; utajení vytvoří dohledatelnou stopu."
+          },
+          {
+            "date": "1995-10-02",
+            "kind": "event",
+            "text": "Otevřená náprava: při uzávěrce se zaúčtuje 14 mil."
+          },
+          {
+            "date": "1995-11-02",
+            "kind": "economy",
+            "text": "Uzávěrka 33: příjmy 650, výdaje 532, saldo 118 mil. Uzavřen měsíc 33: daně 650, výdaje 532, saldo 118, nové dluhopisy 0, splaceno 118. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1995-11-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1995-11-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1995-12-02",
+            "kind": "economy",
+            "text": "Uzávěrka 34: příjmy 654, výdaje 517, saldo 137 mil. Uzavřen měsíc 34: daně 654, výdaje 517, saldo 137, nové dluhopisy 0, splaceno 137. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1995-12-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1995-12-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1996-01-02",
+            "kind": "economy",
+            "text": "Uzávěrka 35: příjmy 650, výdaje 517, saldo 133 mil. Uzavřen měsíc 35: daně 650, výdaje 517, saldo 133, nové dluhopisy 0, splaceno 133. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1996-01-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1996-01-02",
+            "kind": "budget",
+            "text": "Vláda předložila rozpočet. Poslanci rozhodnou samostatně; horní komora o rozpočtu nehlasuje."
+          },
+          {
+            "date": "1996-01-02",
+            "kind": "parliament",
+            "text": "Rozpočet: 86 pro, 11 proti, 3 se zdrželo. Potřeba 51 hlasů."
+          },
+          {
+            "date": "1996-01-02",
+            "kind": "budget",
+            "text": "Rozpočet byl schválen. Měsíční rámec 512 mil.; skutečné saldo ovlivní výběr daní, bankovní sazba a události."
+          },
+          {
+            "date": "1996-01-02",
+            "kind": "decision",
+            "text": "Platné politiky zůstávají. Nový zákon ani další ústupek se nepřidává."
+          },
+          {
+            "date": "1996-02-02",
+            "kind": "economy",
+            "text": "Uzávěrka 36: příjmy 655, výdaje 517, saldo 138 mil. Uzavřen měsíc 36: daně 655, výdaje 517, saldo 138, nové dluhopisy 0, splaceno 138. Převody a úroky nejsou součástí G; veřejná investice se nepočítá podruhé v I. Ceny převádějí nominální HDP na reálný. Veškeré peněžní toky mají protistranu."
+          },
+          {
+            "date": "1996-02-02",
+            "kind": "media",
+            "text": "Zveřejněn průzkum s nejistotou ±3 procentní body. Veřejné podklady mají vysokou důvěryhodnost. Nezávislý průzkum obsahuje měřicí šum."
+          },
+          {
+            "date": "1996-02-02",
+            "kind": "election",
+            "text": "Volby: Aurora 83, Bříza 8, Jiskra 9 mandátů. Aurora získala pověření jednat o vládě: má samostatnou většinu nebo první místo a přijatelného partnera. V kariéře musí dohodu ještě uzavřít."
+          },
+          {
+            "date": "1996-02-02",
+            "kind": "ending",
+            "text": "Tři volební období dokončena. Vyhrané volby: 3; reputace 100 %. Dluh, služby a historie zůstávají součástí hodnocení."
+          }
+        ],
+        "phase": "complete",
+        "policy": {
+          "description": "Bez dalšího zákona. Zachová platné úrovně, rozpočet a vládní závazky; čas i veřejnost se dál vyvíjejí.",
+          "id": "maintain",
+          "title": "Udržet současný směr"
+        },
+        "poll": {
+          "marginBps": 300,
+          "publishedOn": "1996-02-02",
+          "shares": [
+            8479,
+            683,
+            838
+          ]
+        },
+        "provenance": "simulated",
+        "regions": [
+          {
+            "allocationBps": 4000,
+            "id": "north",
+            "lastInvestment": 60,
+            "name": "Severní kraj",
+            "population": 400000,
+            "prosperity": 100,
+            "services": 93
+          },
+          {
+            "allocationBps": 3500,
+            "id": "capital",
+            "lastInvestment": 51,
+            "name": "Městský kraj",
+            "population": 350000,
+            "prosperity": 100,
+            "services": 93
+          },
+          {
+            "allocationBps": 2500,
+            "id": "south",
+            "lastInvestment": 36,
+            "name": "Jižní kraj",
+            "population": 250000,
+            "prosperity": 100,
+            "services": 93
+          }
+        ],
+        "round": 36,
+        "schemaVersion": 2,
+        "society": {
+          "approval": 95,
+          "services": 93,
+          "trust": 100
+        },
+        "stage": "complete",
+        "term": 3,
+        "totalRounds": 36
+      },
+      "state": {
+        "phase": "complete",
+        "status": "ready",
+        "error": null,
+        "selectedDecisionId": "maintain",
+        "selectedPartyIds": [],
+        "coalition": null,
+        "legislation": null,
+        "implementation": null,
+        "election": null,
+        "actions": [
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"start\",\"choice\":\"sandbox\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"budget\",\"choice\":\"balanced\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"vote\",\"choice\":\"submit\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"education\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"amend\",\"choice\":\"balanced\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"negotiate\",\"choice\":\"birch:services\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"vote\",\"choice\":\"submit\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"education\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"amend\",\"choice\":\"balanced\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"negotiate\",\"choice\":\"birch:services\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"vote\",\"choice\":\"submit\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"investment\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"amend\",\"choice\":\"balanced\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"negotiate\",\"choice\":\"birch:services\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"vote\",\"choice\":\"submit\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"investment\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"amend\",\"choice\":\"balanced\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"negotiate\",\"choice\":\"birch:services\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"vote\",\"choice\":\"submit\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"respond-event\",\"choice\":\"transparent\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"respond-event\",\"choice\":\"transparent\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"budget\",\"choice\":\"balanced\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"vote\",\"choice\":\"submit\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"election\",\"choice\":\"run\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"form-government\",\"choice\":\"birch:services\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"budget\",\"choice\":\"balanced\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"vote\",\"choice\":\"submit\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"respond-event\",\"choice\":\"transparent\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"respond-event\",\"choice\":\"transparent\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"respond-event\",\"choice\":\"transparent\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"respond-event\",\"choice\":\"transparent\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"respond-event\",\"choice\":\"transparent\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"budget\",\"choice\":\"balanced\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"vote\",\"choice\":\"submit\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"election\",\"choice\":\"run\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"form-government\",\"choice\":\"birch:services\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"budget\",\"choice\":\"balanced\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"vote\",\"choice\":\"submit\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"respond-event\",\"choice\":\"transparent\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"respond-event\",\"choice\":\"transparent\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"respond-event\",\"choice\":\"transparent\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"respond-event\",\"choice\":\"transparent\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"budget\",\"choice\":\"balanced\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"vote\",\"choice\":\"submit\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"allocate\",\"choice\":\"need\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"policy\",\"choice\":\"maintain\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"advance\",\"choice\":\"month\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"communicate\",\"choice\":\"facts\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"campaign\",\"choice\":\"research\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"next\",\"choice\":\"continue\"}",
+          "campaign-v1:{\"type\":\"campaign-action\",\"intent\":\"election\",\"choice\":\"run\"}"
+        ],
+        "campaign": {
+          "schemaVersion": 2,
+          "date": "1996-02-02",
+          "checkpoint": "MVP-567C0890"
+        }
+      },
+      "identity": {
+        "format": "koryto-save",
+        "formatVersion": 1,
+        "schemaVersion": 2,
+        "scenarioPackId": "fictional-mandate-2-sandbox",
+        "scenarioPackHash": "synthetic:mandate-2:sandbox",
+        "rulePackVersion": "fictional-republic-2",
+        "rootSeed": "260426",
+        "kind": "GameState",
+        "gameDate": "1996-02-02",
+        "engineVersion": "mandate-2"
+      },
+      "save": {
+        "path": "sandbox.terminal.koryto",
+        "bytes": 24130,
+        "sha256": "ebe824ffb140209a88665c0b5f65edcf51c16d4bd828e3d9c58c641e60927710"
+      }
+    }
+  }
+}

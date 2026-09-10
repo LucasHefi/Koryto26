@@ -7,7 +7,7 @@ import { loadVisualFixture, artifactPaths, snapshotArtifacts, assertFreshScreens
 
 const root = resolve(import.meta.dirname, '../..')
 const fixturePath = resolve(root, 'tests/e2e/fixtures/visual.json')
-const candidatePaths = ['docs/qa/e2e.md', 'tests/e2e/browser-runner.mjs', 'tests/e2e/fixtures/visual.json', 'tests/e2e/run.mjs', 'tests/e2e/visual-contract.mjs']
+const candidatePaths = ['docs/qa/e2e.md', 'tests/e2e/campaign-runner.mjs', 'tests/e2e/mandate-runner.mjs', 'tests/e2e/fixtures/visual.json', 'tests/e2e/run.mjs', 'tests/e2e/visual-contract.mjs']
 const results = []
 const args = new Set(process.argv.slice(2))
 const visualRequested = !args.has('--no-visual')
@@ -129,7 +129,7 @@ function runBrowser() {
     record('apps/game:build', 'FAIL', 'browser provenance build is not declared')
     return
   }
-  const buildResult = runDeclaredScript('apps/game:build', 'apps/game', 'build', build.declared)
+  const buildResult = runCommand('apps/game:build', process.execPath, ['tools/release/web-artifact.mjs', 'build'])
   if (buildResult.exitCode !== 0) return
   const buildMarker = currentBuildMarker()
   if (!buildMarker) {
@@ -137,7 +137,8 @@ function runBrowser() {
     return
   }
   process.env.KORYTO_E2E_BUILD_MARKER = buildMarker
-  const probe = runCommand('browser-e2e', process.execPath, ['tests/e2e/browser-runner.mjs', ...(visualRequested ? ['--visual'] : [])], root, 300_000, true)
+  const compatibility = runCommand('browser-e2e:compatibility', process.execPath, ['--experimental-strip-types', 'tests/e2e/campaign-runner.mjs'], root, 300_000, true)
+  const probe = compatibility.exitCode === 2 ? compatibility : runCommand('browser-e2e:mandate', process.execPath, ['--experimental-strip-types', 'tests/e2e/mandate-runner.mjs', ...(visualRequested ? ['--visual'] : [])], root, 600_000, true)
   if (visualRequested) {
     try {
       assertFreshScreenshotArtifacts(artifacts, before, startedAt)
@@ -167,6 +168,10 @@ function runDeviceGate() {
   }
   const devices = spawnSync('adb', ['devices'], { cwd: root, encoding: 'utf8' })
   if (devices.error || devices.status !== 0) {
+    if (['EACCES', 'ENOENT', 'EPERM'].includes(devices.error?.code)) {
+      record('device-e2e', 'OPEN', `adb cannot be executed in this environment: ${devices.error.message}`)
+      return
+    }
     record('device-e2e', 'FAIL', `adb devices failed with exit ${devices.status ?? 'unknown'}${devices.error ? `: ${devices.error.message}` : ''}`)
     return
   }

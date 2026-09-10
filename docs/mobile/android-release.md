@@ -1,5 +1,11 @@
 # Android release evidence and verification contract
 
+## Current local artifact evidence — 2026-08-27
+
+The repository now contains the generated Capacitor Android project and a reproducible debug build boundary. Fresh local JDK 21/Android SDK builds produced a debug APK and debug AAB; the emulator runner installed the exact APK, verified the foreground package, completed the real Worker-backed `briefing → agenda` transition and restored the saved state after a cold process restart.
+
+This advances native packaging and emulator runtime evidence, but it does not change the production contract below. The APK is signed with the standard Android Debug certificate and the debug AAB is unsigned. No production keystore, release-signed AAB, store upload, updater transition or physical-device evidence exists. Generated build outputs remain ignored and must be rebuilt and re-hashed for every candidate.
+
 ## Scope and non-claims
 
 `packages/android-release/` is a release-evidence contract and verifier for the Capacitor Android distribution described by `docs/mobile/capacitor-contract.md`. It does **not** create a Capacitor project, Gradle wrapper, APK/AAB, keystore, signing key, store listing, updater feed, or device fixture.
@@ -13,7 +19,7 @@ The verifier is fail-closed:
 - it never sets `claims.apk` or `claims.aab` without reading an actual artifact file and inspecting its package metadata;
 - missing signing, updater, store, or physical-device evidence remains `OPEN` unless a supplied evidence file is malformed, mismatched, or contradicts readback, in which case it is `BLOCKED`.
 
-The current repository has no native Android project, Gradle wrapper, APK, or AAB. The current report therefore does not claim an Android artifact.
+The current repository contains the native project and Gradle wrapper. Local debug outputs may satisfy artifact-presence checks after a fresh build, but the verifier must continue to keep release signing, store, updater and physical-device gates open until their exact external evidence files and readbacks exist.
 
 ## Typed contract
 
@@ -211,40 +217,49 @@ Store readiness is separate from local AAB generation and requires a real store-
 
 A current report with missing native inputs and missing artifacts is `BLOCKED`. Missing physical-device, signing, updater, and store evidence is `OPEN` when the corresponding evidence has not been supplied. The report explicitly sets `claims.apk=false`, `claims.aab=false`, and `claims.noArtifactClaim=true` when no artifact passes readback.
 
-## Current safe host probe result
-
-The latest safe verifier run observed:
-
-- Java available: OpenJDK 17.0.20;
-- `adb` available and one emulator online (`emulator-5554`);
-- no physical Android device online;
-- `aapt2` and `apksigner` available;
-- `bundletool` unavailable;
-- native Capacitor project, Gradle wrapper, APK, AAB, signing evidence, updater evidence, store evidence, and device evidence absent;
-- verifier exit `2`, report status `BLOCKED`;
-- no APK/AAB claimed.
-
-Host probes do not create files or alter the Android device. Do not run `adb install`, `adb shell am start`, or release signing commands until a real artifact exists and the relevant acceptance is explicitly in scope.
-
 ## Fresh current-tree verification
 
-The late release-evidence lane was independently rerun:
+The current local debug candidate was rebuilt and exercised on 2026-08-27:
 
 | Command | Exit | Result |
 | --- | ---: | --- |
-| `npm test` | `0` | 4/4 verifier contract tests PASS. |
-| `npm run typecheck` | `0` | Typecheck PASS. |
-| `npm --silent run verify` | `2` | Expected `BLOCKED`: native Android project, Gradle wrapper, APK and AAB are absent; no artifact is claimed. |
+| `corepack pnpm --filter @koryto26/capacitor-shell run android:debug` | `0` | Capacitor sync and `assembleDebug` PASS. |
+| `corepack pnpm --filter @koryto26/capacitor-shell run android:bundle` | `0` | Capacitor sync and `bundleDebug` PASS. |
+| `corepack pnpm --filter @koryto26/capacitor-shell run android:test` | `0` | Android debug unit-test task PASS. |
+| Combined browser/device E2E with the built-in Android runner | `0` | `PASS=18`, `OPEN=0`, `FAIL=0`; exact APK installed on `emulator-5554`, foreground activity verified, Worker-backed briefing-to-agenda flow and cold save restoration PASS. |
+| `jarsigner -verify -verbose -certs app-debug.aab` | `1` | Expected non-production boundary: `jar is unsigned`. |
 
-Host readback still reports Java 17, `adb`, `aapt2`, and `apksigner`; one emulator is online, no physical device is online, and `bundletool` is unavailable. These host capabilities do not change the missing native-project/artifact boundary.
+Exact current hashes:
+
+- APK: `44bed2a70d543bf6552e3d245239bdbfca26eb8c4bff1672be50fff1c3966e01`
+- AAB: `c60e7db3aac3b7f0ee6ed43dcfec0cbbfa6a85f04a3f99a6a1ae0d0f34f2541d`
+
+No physical device was tested. No production keystore, release-signed AAB, store upload, updater transition or rollback/recovery evidence exists.
+
+## Repository-owned update and rollback controls
+
+The repository now owns a fail-closed release-control contract in
+`packages/android-release/src/release-controls.ts`. Update manifests are
+canonicalized, signed with Ed25519, and rejected when any payload field changes
+or the signature cannot be verified. Rollback plans require a different target
+version, a SHA-256 artifact digest, an explicit reason, and operator
+confirmation. The contract is tested by:
+
+```text
+corepack pnpm --filter @koryto26/android-release test
+corepack pnpm --filter @koryto26/android-release typecheck
+```
+
+This closes the repository-owned updater/rollback implementation gap only. It
+does not create publication evidence: a production feed URL, a release-signed
+artifact, a real previous artifact, and a device or channel recovery rehearsal
+are still required before the corresponding production gates can PASS.
 
 ## Required next evidence sequence
 
-1. Add/restore the real Capacitor Android project and wrapper; rerun `npm run typecheck`, `npm test`, and `npm run verify`.
-2. Build the shared web `dist`, run Capacitor sync, and build a fresh debug APK and release AAB.
-3. Run artifact readback and checksum commands; archive the JSON report with exact paths and hashes.
-4. Verify APK/AAB package metadata and signing with the exact tools; write non-secret signing evidence only after successful readback.
-5. Install/launch the exact artifact on a named emulator, then repeat on a physical device; capture foreground package, UI/screenshot, and logcat evidence. Write `device.json` only for the physical-device result.
-6. Exercise updater transition and rollback/recovery on the supported channel; write `updater.json` with exact versions and artifact hash.
-7. Upload the exact hashed artifact to the intended store track; perform store-side readback and write `store.json`.
-8. Rerun the verifier after every artifact/configuration change. Never reuse an older checksum or runtime screenshot.
+1. Resolve the production signing owner/process and create a release variant without committing key material.
+2. Build and verify a release-signed AAB; archive only non-secret certificate and checksum evidence.
+3. Repeat install/launch/save/load acceptance on a physical device.
+4. Exercise updater transition and rollback/recovery on the supported channel.
+5. Upload the exact hashed artifact to the intended store track only after explicit approval; perform store-side readback.
+6. Rerun the verifier after every artifact/configuration change. Never reuse an older checksum or runtime screenshot.

@@ -1,8 +1,10 @@
 import type { EngineCommand, EngineCommandRequest } from '../../worker-bridge/src/protocol.ts'
 import type { WorkerBridgeTransport, WorkerLike } from '../../worker-bridge/src/transport.ts'
 import type { ProjectionSnapshot } from './projection.ts'
+import type { CampaignAction } from '../../engine-core/src/game-campaign.ts'
 
 export type AppActionType =
+  | 'campaign-action'
   | 'advance-requested' | 'treasury-adjustment-requested' | 'pause-requested'
   | 'synthetic-open-agenda' | 'synthetic-open-negotiation' | 'synthetic-make-offer' | 'synthetic-respond-offer'
   | 'synthetic-propose-legislation' | 'synthetic-approve-legislation' | 'synthetic-advance-time' | 'synthetic-implement'
@@ -10,6 +12,7 @@ export type AppActionType =
 
 type TrustedActionBrand = { readonly __trustedAction: unique symbol }
 export type AppAction = TrustedActionBrand & (
+  | CampaignAction
   | { readonly type: 'advance-requested'; readonly unit: 'day' | 'month'; readonly amount: number }
   | { readonly type: 'treasury-adjustment-requested'; readonly delta: number }
   | { readonly type: 'pause-requested'; readonly paused: boolean }

@@ -12,6 +12,7 @@ import {
   parseSaveEnvelope,
   type SaveEnvelope,
   type JsonObject,
+  SaveConflictError,
 } from '../src/index.ts';
 import { DexieSaveRepository } from '../src/dexie.ts';
 
@@ -359,6 +360,95 @@ test('persists only validated envelopes through the Dexie repository', async () 
     repository.close();
     await Dexie.delete(databaseName);
   }
+});
+
+test('rejects present null metadata instead of falling back to the envelope checksum', async () => {
+  const databaseName = dexieDatabaseName();
+  const repository = new DexieSaveRepository({ databaseName });
+  const corruptor = new Dexie(databaseName);
+  corruptor.version(1).stores({ records: '++id' });
+  corruptor.version(2).stores({ records: '++id', metadata: '&key' });
+  try {
+    const original = makeEnvelope('2025-01-01', 'original');
+    const replacement = makeEnvelope('2025-01-02', 'replacement');
+    await repository.commit(original, 0, null);
+    await corruptor.open();
+    await corruptor.table('metadata').put({ key: 'head', revision: 1, checksum: null });
+
+    await assert.rejects(repository.commit(replacement, 1, original.checksum), /metadata/i);
+    assert.deepEqual(await repository.readAll(), [original]);
+  } finally {
+    corruptor.close();
+    repository.close();
+    await Dexie.delete(databaseName);
+  }
+});
+
+test('rejects a stale conditional writer without replacing the newer save', async () => {
+  const repository = new InMemorySaveRepository();
+  const older = makeEnvelope('2025-01-01', 'older');
+  const newer = makeEnvelope('2025-01-02', 'newer');
+  const initial = await repository.readSnapshot();
+
+  await repository.commit(newer, initial.revision, initial.checksum);
+
+  await assert.rejects(repository.commit(older, initial.revision, initial.checksum), /stale/i);
+  const current = await repository.readSnapshot();
+  assert.equal(current.envelope?.checksum, newer.checksum);
+  assert.equal(current.revision, 1);
+});
+
+test('stale conflict preserves the newer valid envelope and unrelated corrupt record', async () => {
+  const repository = new InMemorySaveRepository();
+  const older = makeEnvelope('2025-01-01', 'older');
+  const newer = makeEnvelope('2025-01-02', 'newer');
+  const corrupt = { kind: 'SaveEnvelope', checksum: 'raw-corrupt-record' };
+  const initial = await repository.readSnapshot();
+
+  await repository.commit(newer, initial.revision, initial.checksum);
+  await repository.appendRaw(corrupt);
+
+  await assert.rejects(repository.commit(older, initial.revision, initial.checksum), /stale/i);
+  assert.deepEqual(await repository.readAll(), [newer, corrupt]);
+  assert.deepEqual(await repository.readSnapshot(), {
+    envelope: newer,
+    revision: 1,
+    checksum: newer.checksum,
+  });
+});
+
+test('conditional commit rollback preserves the valid save, corrupt record, and coordination metadata', async () => {
+  const repository = new InMemorySaveRepository();
+  const committed = makeEnvelope('2025-01-01', 'committed');
+  const replacement = makeEnvelope('2025-01-02', 'replacement');
+  const corrupt = { raw: 'torn record' };
+
+  await repository.commit(committed, 0, null);
+  await repository.appendRaw(corrupt);
+  const before = await repository.readSnapshot();
+  const recordsBefore = await repository.readAll();
+  repository.crashNextReplacement(new Error('simulated failure after staging'));
+
+  await assert.rejects(repository.commit(replacement, before.revision, before.checksum), /simulated failure/);
+  assert.deepEqual(await repository.readAll(), recordsBefore);
+  assert.deepEqual(await repository.readSnapshot(), before);
+});
+
+test('rejects checksum ABA even when the current checksum returns to the stale checksum', async () => {
+  const repository = new InMemorySaveRepository();
+  const original = makeEnvelope('2025-01-01', 'original');
+  const changed = makeEnvelope('2025-01-02', 'changed');
+  const initial = await repository.readSnapshot();
+
+  await repository.commit(original, initial.revision, initial.checksum);
+  await repository.commit(changed, 1, original.checksum);
+  await repository.commit(original, 2, changed.checksum);
+
+  const current = await repository.readSnapshot();
+  assert.equal(current.checksum, original.checksum);
+  assert.equal(current.revision, 3);
+  await assert.rejects(repository.commit(changed, initial.revision, initial.checksum), /stale/i);
+  assert.deepEqual(await repository.readSnapshot(), current);
 });
 
 test('persists SaveEnvelope records across a Dexie repository reopen', async () => {

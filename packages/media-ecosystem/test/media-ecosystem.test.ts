@@ -9,6 +9,7 @@ import {
   getChannelAccess,
   type MediaRegistry,
 } from '../src/index.ts'
+import { CZECH_1993_MEDIA_REGISTRY } from '../src/czech-1993.ts'
 
 const source = {
   sourceId: 'source:archive-radio',
@@ -177,5 +178,15 @@ test('keeps verified metadata separate from simulated reach and carries agenda u
       assert.equal(effect.contributions[0]?.uncertainty, 'medium')
       assert.equal(effect.totalStrength, 0.7 * 0.42 * 0.55)
     }
+  }
+})
+
+test('ships verified 1993 television and radio metadata with reach explicitly open', () => {
+  const selected = selectMediaPeriod(CZECH_1993_MEDIA_REGISTRY, '1993-02-02')
+  assert.equal(selected.status, 'resolved')
+  if (selected.status === 'resolved') {
+    assert.deepEqual(selected.channels.map((channel) => channel.channelId), ['channel:cro-radiozurnal', 'channel:ct1', 'channel:ct2', 'channel:ct3'])
+    assert.equal(selected.reach.length, 0)
+    assert.deepEqual(selected.provenance.map((source) => source.sourceId), ['src:cro:history-1993', 'src:ct:history-1993'])
   }
 })

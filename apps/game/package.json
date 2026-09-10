@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "test": "node --experimental-strip-types --test src/*.test.ts",
+    "test": "node --experimental-strip-types --test src/*.test.ts src/ui-audit/audit.test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

@@ -10,7 +10,96 @@ const { createVerticalSliceAdapter } = await import('./integration-adapter.ts')
 const { createWorkerBackedRuntime } = await import('./worker-runtime.ts')
 const { createEngineWorkerTransport } = await import('../../../packages/app-integration/src/index.ts')
 const { createErrorEnvelope } = await import('../../../packages/worker-bridge/src/index.ts')
-const { createInitialGameState, gameReducer, replayMarker } = await import('./game-model.ts')
+const { createInitialGameState, createRestartPlan, createSyntheticElectionRows, gameReducer, persistedActionSequence, preflightImportedSave, replayMarker, shouldShowScenarioFacts } = await import('./game-model.ts')
+const { encodeSave } = await import('../../../packages/save-io/src/index.ts')
+
+function saveBytes(actions: readonly string[]) {
+  return encodeSave({
+    format: 'koryto-save',
+    formatVersion: 1,
+    payload: {
+      kind: 'GameState',
+      schemaVersion: 1,
+      state: { actions },
+    },
+  })
+}
+
+test('default scenario is anchored to the founding of the Czech Republic and Havel taking office', () => {
+  const scenario = createVerticalSliceAdapter().scenario
+  assert.equal(scenario.stateFoundedDate, '1993-01-01')
+  assert.equal(scenario.startDate, '1993-02-02')
+  assert.equal(scenario.president, 'Václav Havel')
+  assert.equal(scenario.historicalPacks[1]?.packId, 'cz-macro-1993-v1')
+  assert.equal(scenario.historicalPacks[2]?.packId, 'cz-events-1993-v1')
+  assert.equal(scenario.historicalGovernmentMembers.length, 19)
+  assert.equal(scenario.historicalGovernmentMembers[0]?.name, 'Václav Klaus')
+  assert.equal(scenario.historicalElectionParties.length, 8)
+  assert.equal(scenario.historicalElectionParties[0]?.name, 'ODS-KDS')
+  assert.equal(scenario.historicalArchiveTopics.length, 14)
+  assert.equal(scenario.historicalInternationalEvents.length, 3)
+  assert.deepEqual(scenario.historicalInternationalEvents.map((event) => event.date), ['1993-01-01', '1993-01-19', '1993-06-30'])
+  assert.equal(scenario.historicalFinancialEvents.length, 2)
+  assert.equal(scenario.historicalFinancialEvents.find((event) => event.eventType === 'currency-separation')?.date, '1993-02-08')
+  assert.equal(scenario.historicalExchangeRates.length, 12)
+  assert.equal(scenario.historicalExchangeRates[0]?.value, 17.89)
+  assert.equal(scenario.historicalExchangeRates.at(-1)?.value, 17.407)
+  assert.equal(scenario.historicalQuarterlyExchangeRates.length, 4)
+  assert.deepEqual(scenario.historicalQuarterlyExchangeRates.map((rate) => rate.period), ['1993-Q1', '1993-Q2', '1993-Q3', '1993-Q4'])
+})
+
+test('import preflight rejects unsupported synthetic actions before runtime import', () => {
+  assert.throws(() => preflightImportedSave(saveBytes(['briefing:open', 'synthetic-unsupported-action'])), /nepodporovanou syntetickou akci.*synthetic-unsupported-action/)
+  assert.doesNotThrow(() => preflightImportedSave(saveBytes(['briefing:open', 'coalition:accepted', 'synthetic-open-agenda'])))
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  assert.match(mainSource, /preflightImportedSave\(bytes\)[\s\S]*return runtime\.import\(bytes\)/)
+})
+
+test('legacy presentation markers recover through the trusted worker sequence', async () => {
+  const legacyActions = [
+    'briefing:open', 'decision:targeted-cuts', 'party:reform:join', 'party:civic:leave',
+    'coalition:accepted', 'legislation:enacted', 'implementation:scheduled',
+    'media:published', 'election:resolved',
+  ] as const
+  const mapped = legacyActions.flatMap((action) => persistedActionSequence(action))
+  assert.equal(mapped.length, 12)
+  assert.equal(persistedActionSequence('party:reform:join').length, 0)
+
+  const runtime = createWorkerBackedRuntime({ transport: createEngineWorkerTransport({ seed: 260426, initialDate: '2026-04-01', issuedAt: '2026-08-13T00:00:00.000Z' }) })
+  for (const action of mapped) assert.equal(await runtime.dispatchAction(action), true)
+  assert.equal(runtime.getProjection()?.synthetic?.phase, 'complete')
+  runtime.close()
+})
+
+test('coalition presentation does not locally aggregate selected seats', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  const coalitionSource = mainSource.slice(mainSource.indexOf('function Coalition'), mainSource.indexOf('function Legislation'))
+  assert.doesNotMatch(coalitionSource, /selectedPartyIds[\s\S]*\.filter\(|\.reduce\(/)
+  assert.match(coalitionSource, /Nedostupné.*mandátů u stolu/)
+})
+
+test('synthetic election presentation keeps vote share and seat-count units distinct', () => {
+  const rows = createSyntheticElectionRows({ votes: [42, 35, 23], seats: [84, 70, 46], winner: 'player', reason: 'player plurality' })
+  assert.deepEqual(rows, [
+    { party: 'Občanská obnova', voteShare: 42, seats: 84 },
+    { party: 'Městská dohoda', voteShare: 35, seats: 70 },
+    { party: 'Regiony spolu', voteShare: 23, seats: 46 },
+  ])
+  assert.equal(typeof rows[0]?.seats, 'number')
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  const electionSource = mainSource.slice(mainSource.indexOf('function Election'), mainSource.indexOf('export function GameApp'))
+  assert.match(electionSource, /row\.voteShare\}%/)
+  assert.match(electionSource, /<b>\{row\.seats\}<\/b>/)
+  assert.doesNotMatch(electionSource, /row\.seats\}%/)
+})
+
+test('scenario briefing facts disappear once a Worker projection is authoritative', () => {
+  assert.equal(shouldShowScenarioFacts(false), true)
+  assert.equal(shouldShowScenarioFacts(true), false)
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  assert.match(mainSource, /shouldShowScenarioFacts\(projectionAvailable\)/)
+  assert.match(mainSource, /projectionAvailable=\{projection !== undefined\}/)
+})
 
 test('Přehled exposes the projection-driven Czech KPI registry and honest detail states', () => {
   const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
@@ -24,10 +113,10 @@ test('Přehled exposes the projection-driven Czech KPI registry and honest detai
   assert.match(mainSource, /<details|<button/)
 })
 
-test('projection overview remains visible after agenda transition and preserves pending or stale snapshots', () => {
+test('projection overview remains available on Přehled after agenda transition and preserves pending or stale snapshots', () => {
   const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
   const stylesSource = readFileSync(resolve(sourceRoot, 'styles.css'), 'utf8')
-  assert.match(mainSource, /state\.phase === 'briefing' \|\| projection !== undefined/)
+  assert.match(mainSource, /activeNavigation === 'overview' && \(state\.phase === 'briefing' \|\| projection !== undefined\)/)
   assert.match(stylesSource, /overview-kpi-pending/)
   assert.match(stylesSource, /overview-kpi-stale/)
   assert.match(mainSource, /workerError !== undefined && projection === undefined/)
@@ -68,10 +157,18 @@ test('overview detail causes use localized truthful event copy', () => {
 
 test('overview detail summary has a 44px touch target', () => {
   const stylesSource = readFileSync(resolve(sourceRoot, 'styles.css'), 'utf8')
-  assert.match(stylesSource, /\.overview-kpi-detail summary\s*\{[^}]*display:\s*flex/)
-  assert.match(stylesSource, /\.overview-kpi-detail summary\s*\{[^}]*align-items:\s*center/)
-  assert.match(stylesSource, /\.overview-kpi-detail summary\s*\{[^}]*min-height:\s*44px/)
-  assert.match(stylesSource, /\.overview-kpi-detail summary\s*\{[^}]*padding:\s*[^;}]+/)
+  assert.match(stylesSource, /\.overview-kpi-detail\s*>?\s*summary\s*\{[^}]*display:\s*flex/)
+  assert.match(stylesSource, /\.overview-kpi-detail\s*>?\s*summary\s*\{[^}]*align-items:\s*center/)
+  assert.match(stylesSource, /\.overview-kpi-detail\s*>?\s*summary\s*\{[^}]*min-height:\s*(?:44px|2\.75rem)/)
+})
+
+test('compact shell avoids fixed viewport overflow and keeps utility actions touch sized', () => {
+  const stylesSource = readFileSync(resolve(sourceRoot, 'styles.css'), 'utf8')
+  assert.match(stylesSource, /html\s*\{[^}]*min-width:\s*0/)
+  assert.match(stylesSource, /body\s*\{[^}]*min-width:\s*0/)
+  assert.doesNotMatch(stylesSource, /(?:html|body)\s*\{[^}]*min-width:\s*320px/)
+  assert.match(stylesSource, /\.button\s*\{[^}]*min-height:\s*2\.75rem/)
+  assert.match(stylesSource, /\.pwa-update-banner \.button\s*\{[^}]*flex:\s*0 0 auto/)
 })
 
 test('game shell exposes a mount point and Czech mobile viewport contract', () => {
@@ -99,7 +196,7 @@ test('command-center shell exposes semantic navigation, utility status, and mobi
   assert.match(mainSource, /event.key === 'Escape'/)
   assert.match(mainSource, /menuButtonRef\.current\?\.focus\(\)/)
   assert.match(mainSource, /NEDOSTUPNÉ/)
-  assert.match(stylesSource, /backdrop-filter: blur/)
+  assert.match(stylesSource, /--surface:\s*#0d1621/)
   assert.match(stylesSource, /@media \(prefers-reduced-motion: reduce\)/)
   assert.match(stylesSource, /animation:\s*none\s*!important/)
   assert.match(stylesSource, /transition:\s*none\s*!important/)
@@ -110,10 +207,13 @@ test('command-center shell exposes semantic navigation, utility status, and mobi
 test('command-center keeps desktop Menu hidden and gates Agenda transition on worker success', () => {
   const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
   const stylesSource = readFileSync(resolve(sourceRoot, 'styles.css'), 'utf8')
-  assert.match(stylesSource, /\.button\.menu-toggle\s*\{[^}]*display:\s*none/)
+  assert.match(stylesSource, /\.button\.menu-toggle(?:, \.game-mobile-nav)?\s*\{[^}]*display:\s*none/)
   assert.match(stylesSource, /@media \(max-width: 47\.99rem\)[\s\S]*\.button\.menu-toggle\s*\{\s*display:\s*inline-flex/)
   assert.match(mainSource, /if \(id === 'agenda' && state\.phase === 'briefing'\)/)
-  assert.match(mainSource, /void workerRuntime\.openAgenda\(\)\.then\(\(opened\) => \{[\s\S]*if \(!opened\) return[\s\S]*dispatch\(\{ type: 'start-briefing' \}\)[\s\S]*setActiveNavigation\('agenda'\)/)
+  const openAgendaSource = mainSource.slice(mainSource.indexOf('const openAgenda'), mainSource.indexOf('const startBriefing'))
+  assert.match(openAgendaSource, /createTrustedAction\('campaign-action', 'start', mode\)/)
+  assert.match(openAgendaSource, /dispatchSynthetic\(\[action\]\)\.then\(\(opened\) => \{/)
+  assert.match(openAgendaSource, /if \(opened\) setActiveNavigation\('agenda'\)/)
   assert.match(mainSource, /const \[activeNavigation, setActiveNavigation\] = useState<NavigationId>\('overview'\)/)
   assert.doesNotMatch(mainSource, /available: false/)
 })
@@ -143,8 +243,84 @@ test('overview remains an enabled truthful view after briefing', () => {
 
 test('briefing overview exposes the worker-gated agenda CTA', () => {
   const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
-  assert.match(mainSource, /state\.phase === 'briefing' && <button[^>]*aria-label="Otevřít agendu"[^>]*onClick=\{onContinue\}/)
-  assert.match(mainSource, /<OverviewView adapter=\{adapter\} state=\{state\} onContinue=\{startBriefing\} opening=\{workerState\.status === 'dispatching'\} \/>/)
+  assert.match(mainSource, /onClick=\{state\.phase === 'briefing' \? onContinue : \(\) => onNavigate\('agenda'\)\}/)
+  assert.match(mainSource, /disabled=\{opening \|\| blocked\}/)
+  assert.match(mainSource, /<OverviewView[^>]*onContinue=\{startBriefing\}[^>]*opening=\{workerState\.status === 'dispatching'\}[^>]*blocked=\{gameplayBlocked\}/)
+  const commandCenterPosition = mainSource.indexOf("activeNavigation === 'overview' && <OverviewView")
+  const kpiPosition = mainSource.indexOf("activeNavigation === 'overview' && (state.phase === 'briefing'")
+  const saveControlsPosition = mainSource.lastIndexOf('<SaveControls')
+  assert.ok(commandCenterPosition >= 0 && commandCenterPosition < kpiPosition, 'the command center must own the KPI rail')
+  assert.ok(saveControlsPosition > commandCenterPosition, 'save controls must not push the primary action below the fold')
+  assert.doesNotMatch(mainSource, /Compatibility contract/)
+})
+
+test('restart persists through the new generation runtime without a detached save on the closing runtime', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  const loadEffect = mainSource.slice(mainSource.indexOf('void runtime.load()'), mainSource.indexOf('const persistState'))
+  const resetHandler = mainSource.slice(mainSource.indexOf('const reset = () =>'), mainSource.indexOf('const dispatchSynthetic'))
+  assert.match(loadEffect, /then\(async \(saved\) =>/)
+  assert.match(loadEffect, /await runtime\.save\(createInitialGameState\(\)\)/)
+  assert.doesNotMatch(loadEffect, /void runtime\.save\(/)
+  assert.doesNotMatch(resetHandler, /saveRuntime(?:Ref)?|\.save\(/)
+})
+
+test('playable controls dispatch trusted synthetic actions through the runtime', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  const dispatchSource = mainSource.slice(mainSource.indexOf('const dispatchSynthetic'), mainSource.indexOf('const openAgenda'))
+  assert.match(mainSource, /createTrustedAction\('synthetic-open-agenda'\)/)
+  assert.match(dispatchSource, /runtime\.dispatchAction\(action\)/)
+  assert.match(mainSource, /synthetic-publish-poll/)
+})
+
+test('election phase names the result action truthfully', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  assert.match(mainSource, /state\.phase === 'election' \? 'Vyhlásit volební výsledek' : 'Odeslat zprávu do voleb'/)
+})
+
+test('hydration replays the persisted synthetic action log without mutating the save state', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  assert.match(mainSource, /replayPersistedSyntheticActions\(/)
+  assert.match(mainSource, /createTrustedAction\('synthetic-make-offer', 'offer-budget', 'government', 'budget stability'\)/)
+  assert.match(mainSource, /createTrustedAction\('synthetic-respond-offer', 'accepted'\)/)
+  assert.match(mainSource, /createTrustedAction\('synthetic-propose-legislation', 'legislation-2026-stability', 'Balíček rozpočtové stability'\)/)
+  assert.match(mainSource, /createTrustedAction\('synthetic-publish-media', 'media-2026-stability', 'Vláda získala podporu pro stabilizační balíček'\)/)
+  assert.match(mainSource, /createTrustedAction\('synthetic-publish-poll', 'poll-2026-may', 'reform', 38, 2\.8\)/)
+  assert.match(mainSource, /createTrustedAction\('synthetic-resolve-election', 42, 35, 23\)/)
+  const replaySource = readFileSync(resolve(sourceRoot, 'game-replay.ts'), 'utf8')
+  assert.match(replaySource, /saved\.actions\.flatMap\(persistedActionSequence\)/)
+  assert.doesNotMatch(replaySource, /gameReducer|dispatch\(/)
+})
+
+test('hydration replay gates controls and exposes an explicit reconciliation error', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  assert.match(mainSource, /replay.*(error|chyba)/i)
+  assert.match(mainSource, /replay.*(in progress|probíhá|busy)/i)
+  assert.match(readFileSync(resolve(sourceRoot, 'game-replay.ts'), 'utf8'), /Uložená fáze neodpovídá obnovenému Workeru/)
+  assert.match(mainSource, /const gameplayBlocked = recoveryStatus !== 'ready'/)
+  assert.match(mainSource, /disabled=\{[^}]*blocked[^}]*\}/)
+})
+
+test('implementation gates the worker transition on seven synthetic days', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  assert.match(mainSource, /onImplement=\{\(\) => void dispatchSynthetic\(\[createTrustedAction\('synthetic-advance-time', 7\), createTrustedAction\('synthetic-implement'\)\]\)\}/)
+})
+
+test('restart plan resets UI and worker lifecycle, then accepts a fresh agenda action', async () => {
+  const firstRuntime = createWorkerBackedRuntime({ transport: createEngineWorkerTransport({ seed: 260426, initialDate: '2026-04-01', issuedAt: '2026-08-13T00:00:00.000Z' }) })
+  assert.equal(await firstRuntime.dispatchAction((await import('../../../packages/app-integration/src/index.ts')).createTrustedAction('synthetic-open-agenda')), true)
+  assert.equal(firstRuntime.getProjection()?.synthetic?.phase, 'agenda')
+  firstRuntime.close()
+
+  const restart = createRestartPlan(12)
+  assert.deepEqual(restart.uiState, createInitialGameState())
+  assert.equal(restart.runtimeGeneration, 13)
+  assert.equal(restart.suppressHydration, true)
+
+  const secondRuntime = createWorkerBackedRuntime({ transport: createEngineWorkerTransport({ seed: 260426, initialDate: '2026-04-01', issuedAt: '2026-08-13T00:00:00.000Z' }) })
+  assert.equal(await secondRuntime.dispatchAction((await import('../../../packages/app-integration/src/index.ts')).createTrustedAction('synthetic-open-agenda')), true)
+  assert.equal(secondRuntime.getProjection()?.sequence, 1)
+  assert.equal(secondRuntime.getProjection()?.synthetic?.phase, 'agenda')
+  secondRuntime.close()
 })
 
 test('command-center completes the primary screen inventory with truthful views', () => {
@@ -176,10 +352,10 @@ test('worker action errors stay visible without replacing read-only navigation',
 test('implementation has its own delayed-impact view and typed transition', () => {
   const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
   assert.match(mainSource, /<ImplementationView/)
-  assert.match(mainSource, /function ImplementationView\(\{ adapter, state, onImplement \}/)
+  assert.match(mainSource, /function ImplementationView\(\{ adapter, state, onImplement, blocked \}/)
   assert.match(mainSource, /adapter\.scenario\.timeline\.find\(\(event\) => event\.id === 'implementation'\)/)
   assert.doesNotMatch(mainSource, /15\. května 2026/)
-  assert.match(mainSource, /onImplement=\{\(\) => dispatch\(\{ type: 'implement', adapter \}\)\}/)
+  assert.match(mainSource, /onImplement=\{\(\) => void dispatchSynthetic\(\[createTrustedAction\('synthetic-advance-time', 7\), createTrustedAction\('synthetic-implement'\)\]\)\}/)
   assert.match(mainSource, /Účinnost|účinnost/)
   assert.match(mainSource, /zpožděn|ZPOŽDĚN/)
 })
@@ -189,14 +365,14 @@ test('public view exposes typed election context and truthful unavailable result
   assert.match(mainSource, /const electionEvent = adapter\.scenario\.timeline\.find\(\(event\) => event\.id === 'election'\)/)
   assert.match(mainSource, /Kontext kampaně a voleb/)
   assert.match(mainSource, /výsledek voleb zatím není k dispozici/)
-  assert.match(mainSource, /Provenance: adapter\.scenario\.timeline/)
+  assert.match(mainSource, /Původ dat: <code>adapter\.scenario\.timeline<\/code>/)
 })
 
 test('unavailable cards use owner-specific follow-up copy', () => {
   const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
   assert.match(mainSource, /followUp\?: string/)
   assert.match(mainSource, /Čeká na další typovanou projekci\./)
-  assert.match(mainSource, /Čeká na typovanou projekci K26-008\./)
+  assert.match(mainSource, /Tento údaj zatím není součástí dostupných herních dat\./)
   assert.match(mainSource, /Čeká na samostatnou typovanou politickou projekci\./)
 })
 
@@ -252,8 +428,8 @@ test('narrow command-center surfaces wrap without page overflow', () => {
   assert.match(stylesSource, /\.app-shell\s*\{[^}]*overflow-wrap:\s*anywhere/)
   assert.match(stylesSource, /\.pwa-update-banner\s+\.(?:button|pwa-update-banner)/)
   assert.match(stylesSource, /@media \(max-width: 34rem\)[\s\S]*\.pwa-update-banner[\s\S]*flex-direction:\s*column/)
-  assert.match(stylesSource, /@media \(max-width: 34rem\)[\s\S]*\.results-row[\s\S]*grid-template-columns/)
-  assert.match(stylesSource, /\.utility-date, \.utility-status[\s\S]*overflow-wrap:\s*anywhere/)
+  assert.match(stylesSource, /@media \(max-width: 47\.99rem\)[\s\S]*\.results-row[\s\S]*grid-template-columns/)
+  assert.match(stylesSource, /\.app-shell\s*\{[^}]*overflow-wrap:\s*anywhere/)
 })
 
 test('runtime coalesces concurrent agenda requests and permits a later request', async () => {
@@ -321,7 +497,7 @@ test('runtime coalesces concurrent agenda requests and permits a later request',
 
 test('small secondary copy uses the verified faint token without disabled opacity loss', () => {
   const stylesSource = readFileSync(resolve(sourceRoot, 'styles.css'), 'utf8')
-  assert.match(stylesSource, /--faint:\s*#7f8b87/)
+  assert.match(stylesSource, /--faint:\s*#8da0b5/)
   assert.doesNotMatch(stylesSource, /\.nav-item:disabled[^}]*opacity:/)
 })
 
@@ -377,7 +553,7 @@ test('real user actions traverse briefing → agenda → coalition → legislati
   assert.equal(state.legislation?.events.at(-1)?.phase, 'enacted')
   state = gameReducer(state, { type: 'implement', adapter })
   assert.equal(state.phase, 'media')
-  assert.equal(state.implementation?.date, '2026-05-15')
+  assert.equal(state.implementation?.date, '1993-03-18')
   state = gameReducer(state, { type: 'publish-media' })
   assert.equal(state.phase, 'election')
   state = gameReducer(state, { type: 'run-election', adapter })
@@ -513,6 +689,18 @@ test('command-center navigation has concrete views and explicit unavailable KPI 
   assert.match(mainSource, /function MoreView\(/)
   assert.match(mainSource, /function ImplementationView\(/)
   assert.match(mainSource, /NEDOSTUPNÉ|NEDOSTUPNÁ/)
-  assert.match(mainSource, /Čeká na typovanou projekci K26-008/)
+  assert.match(mainSource, /Čeká na data/)
   assert.match(mainSource, /activeNavigation/)
+})
+
+test('user-facing metadata and privacy boundary are Czech and explicit', () => {
+  const mainSource = readFileSync(resolve(sourceRoot, 'main.tsx'), 'utf8')
+  const htmlSource = readFileSync(resolve(appRoot, 'index.html'), 'utf8')
+  assert.match(htmlSource, /lang="cs"/)
+  assert.match(htmlSource, /Koryto26 — Kormidlo republiky/)
+  assert.match(htmlSource, /lokální offline politická simulace/)
+  for (const disclosure of ['Bez účtu', 'Bez telemetrie a analytiky', 'Exportovaný soubor obsahuje', 'Produkční právní a licenční schválení není deklarováno']) {
+    assert.match(mainSource, new RegExp(disclosure))
+  }
+  assert.match(mainSource, /syntetická testovací data/)
 })

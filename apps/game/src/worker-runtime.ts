@@ -14,7 +14,7 @@ import type { WorkerBridgeTransport } from '../../../packages/worker-bridge/src/
 import type { WorkerLike } from '../../../packages/worker-bridge/src/transport.ts'
 
 export const GAME_RUNTIME_SEED = 260426 as const
-export const GAME_RUNTIME_DATE = '2026-04-01' as const
+export const GAME_RUNTIME_DATE = '1993-02-02' as const
 export const GAME_RUNTIME_ISSUED_AT = '2026-08-13T00:00:00.000Z' as const
 
 type WorkerRuntimeState =
@@ -48,7 +48,7 @@ function createDefaultTransport(seed: number, initialDate: string, issuedAt: str
   const workerConstructor = (globalThis as unknown as { Worker?: new (url: URL, options?: { type: 'module' }) => WorkerLike }).Worker
   if (workerConstructor !== undefined) {
     try {
-      return createEngineWorkerTransport({ seed, initialDate, issuedAt, worker: new workerConstructor(new URL('./engine.worker.ts', import.meta.url), { type: 'module' }) })
+      return createEngineWorkerTransport({ seed, initialDate, issuedAt, worker: new Worker(new URL('./engine.worker.ts', import.meta.url), { type: 'module' }) })
     } catch {
       return createUnavailableWorkerTransport()
     }

@@ -5,8 +5,8 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "theme_color": "#10231d",
-  "background_color": "#10231d",
+  "theme_color": "#080e16",
+  "background_color": "#080e16",
   "description": "Koryto26 — lokální offline-first politická simulace.",
   "icons": [
     {

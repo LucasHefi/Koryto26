@@ -10,7 +10,16 @@ import { decodeSave, encodeSave } from '../../../packages/save-io/src/index.ts'
 import { createSaveEnvelope } from '../../../packages/persistence/src/index.ts'
 import { DexieSaveRepository } from '../../../packages/persistence/src/dexie.ts'
 import { createInitialGameState } from './game-model.ts'
-import { GameSaveRuntime, type SaveBackupStorage } from './game-save.ts'
+import {
+  GAME_SAVE_ENGINE_VERSION,
+  GAME_SAVE_PAYLOAD_SCHEMA_VERSION,
+  GAME_SAVE_ROOT_SEED,
+  GAME_SAVE_RULE_PACK,
+  GAME_SAVE_SCENARIO_HASH,
+  GAME_SAVE_SCENARIO_ID,
+  GameSaveRuntime,
+  type SaveBackupStorage,
+} from './game-save.ts'
 
 class MemoryBackupStorage implements SaveBackupStorage {
   private readonly values = new Map<string, string>()
@@ -51,6 +60,82 @@ test('runtime saves and loads GameState through the Dexie repository', async () 
 
     const loaded = await runtime.load()
     assert.deepEqual(loaded, state)
+  })
+})
+
+test('real Dexie runtime recovers an older semantic state below a newer malformed envelope', async () => {
+  const databaseName = testDatabaseName()
+  const repository = new DexieSaveRepository({ databaseName })
+  const runtime = new GameSaveRuntime({ repository, backupStorage: new MemoryBackupStorage() })
+  const corruptor = new Dexie(databaseName)
+  corruptor.version(1).stores({ records: '++id' })
+  corruptor.version(2).stores({ records: '++id', metadata: '&key' })
+  const validState = createInitialGameState()
+  const malformedState = { ...validState, phase: 'not-a-phase' }
+  const envelopeOptions = {
+    engineVersion: 'mvp-1',
+    scenarioPackHash: 'synthetic:mvp-1',
+    rulePackVersion: 'ordinary-default',
+    rootSeed: '260426',
+    commands: validState.actions,
+  } as const
+  const validEnvelope = createSaveEnvelope({ ...envelopeOptions, gameDate: '2026-04-01', snapshot: validState as never })
+  const malformedEnvelope = createSaveEnvelope({ ...envelopeOptions, gameDate: '2026-04-02', snapshot: malformedState as never })
+  try {
+    await repository.replace(validEnvelope)
+    await corruptor.open()
+    await corruptor.table('records').add({ envelope: malformedEnvelope })
+
+    assert.deepEqual(await runtime.load(), validState)
+  } finally {
+    corruptor.close()
+    runtime.close()
+    await Dexie.delete(databaseName)
+  }
+})
+
+test('two runtimes reject the stale writer and recover the shared latest state', async () => {
+  const databaseName = testDatabaseName()
+  const repositoryA = new DexieSaveRepository({ databaseName })
+  const repositoryB = new DexieSaveRepository({ databaseName })
+  const runtimeA = new GameSaveRuntime({ repository: repositoryA, backupStorage: new MemoryBackupStorage() })
+  const runtimeB = new GameSaveRuntime({ repository: repositoryB, backupStorage: new MemoryBackupStorage() })
+  const older = createInitialGameState()
+  const newer = { ...older, actions: ['newer:import'] }
+  try {
+    await Promise.all([runtimeA.load(), runtimeB.load()])
+    await runtimeB.save(newer)
+    await assert.rejects(runtimeA.save(older), /stale/i)
+    assert.equal(runtimeA.getConflictEpoch(), 1)
+    assert.deepEqual(await runtimeA.recoverLatest(), newer)
+    assert.deepEqual(await runtimeA.load(), newer)
+  } finally {
+    runtimeA.close()
+    runtimeB.close()
+    await Dexie.delete(databaseName)
+  }
+})
+
+test('same-runtime concurrent saves commit in invocation order', async () => {
+  await withRuntime(async (runtime) => {
+    const first = createInitialGameState()
+    const latest = { ...first, actions: ['latest:save'] }
+
+    await Promise.all([runtime.save(first), runtime.save(latest)])
+
+    assert.deepEqual(await runtime.load(), latest)
+  })
+})
+
+test('import queued after an older save remains the latest persisted state', async () => {
+  await withRuntime(async (runtime) => {
+    const older = createInitialGameState()
+    const imported = { ...older, actions: ['newer:import'] }
+    const importedBytes = runtime.export(imported)
+
+    await Promise.all([runtime.save(older), runtime.import(importedBytes)])
+
+    assert.deepEqual(await runtime.load(), imported)
   })
 })
 
@@ -132,7 +217,57 @@ test('runtime export/import round trip persists the imported state', async () =>
 
     const imported = await runtime.import(bytes)
     assert.deepEqual(imported, state)
-    assert.equal(decodeSave(bytes).format, 'koryto-save')
+    const document = decodeSave(bytes)
+    assert.equal(document.format, 'koryto-save')
+    assert.deepEqual(document.payload, {
+      kind: 'GameState',
+      schemaVersion: GAME_SAVE_PAYLOAD_SCHEMA_VERSION,
+      engineVersion: GAME_SAVE_ENGINE_VERSION,
+      scenarioPackId: GAME_SAVE_SCENARIO_ID,
+      scenarioPackHash: GAME_SAVE_SCENARIO_HASH,
+      rulePackVersion: GAME_SAVE_RULE_PACK,
+      gameDate: '1993-02-02',
+      rootSeed: GAME_SAVE_ROOT_SEED,
+      state,
+    })
+  })
+})
+
+test('legacy payload schema v1 remains importable', async () => {
+  await withRuntime(async (runtime) => {
+    const state = createInitialGameState()
+    const legacy = encodeSave({
+      format: 'koryto-save',
+      formatVersion: 1,
+      payload: { kind: 'GameState', schemaVersion: 1, state: state as never },
+    })
+
+    assert.deepEqual(await runtime.import(legacy), state)
+  })
+})
+
+test('current export rejects valid-checksum metadata drift without replacing the last save', async () => {
+  await withRuntime(async (runtime) => {
+    const state = createInitialGameState()
+    await runtime.save(state)
+    const current = decodeSave(runtime.export(state))
+    const cases = [
+      ['engineVersion', 'foreign-engine'],
+      ['scenarioPackId', 'foreign-scenario'],
+      ['scenarioPackHash', 'sha256:foreign'],
+      ['rulePackVersion', 'foreign-rules'],
+      ['rootSeed', '999'],
+      ['gameDate', '2026-04-02'],
+    ] as const
+    for (const [field, value] of cases) {
+      const incompatible = encodeSave({
+        format: 'koryto-save',
+        formatVersion: 1,
+        payload: { ...current.payload, [field]: value },
+      })
+      await assert.rejects(runtime.import(incompatible), /verze enginu|scénář|pravidel|kořenový seed|datum/i)
+      assert.deepEqual(await runtime.load(), state)
+    }
   })
 })
 

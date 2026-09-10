@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Koryto26</string>
+    <string name="title_activity_main">Koryto26</string>
+    <string name="package_name">com.koryto26.game</string>
+    <string name="custom_url_scheme">com.koryto26.game</string>
+</resources>

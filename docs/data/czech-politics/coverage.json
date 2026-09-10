@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "status": "PARTIAL",
-  "lastVerifiedAt": "2026-08-16T00:00:00+02:00",
+  "lastVerifiedAt": "2026-09-05T00:00:00+02:00",
   "coverage": {
     "people": {
       "count": 285,
@@ -9,8 +9,8 @@
       "status": "PARTIAL"
     },
     "government": {
-      "count": 16,
-      "target": "current government and ministers",
+      "count": 17,
+      "target": "current government plus verified cabinet terms from 1992-07-02 through 2025-12-15; member-level historical rosters remain separate",
       "status": "PARTIAL"
     },
     "governmentProfiles": {
@@ -44,17 +44,134 @@
       "status": "PARTIAL"
     },
     "publicEvents": {
-      "count": 0,
-      "target": "verified public/legal events only",
-      "status": "OPEN"
+      "count": 5,
+      "target": "verified institutional public/legal events only",
+      "status": "PARTIAL"
+    },
+    "scenarioPack1993Havel": {
+      "count": 1,
+      "target": "verified historical baseline for the playable start date 1993-02-02",
+      "status": "PASS",
+      "packId": "cz-scenario-1993-havel-v1",
+      "dataCutoff": "1993-02-02",
+      "sourceCount": 6,
+      "personCount": 20,
+      "officeCount": 20,
+      "electionPartyCount": 8
+    },
+    "scenarioPack1993Macro": {
+      "count": 1,
+      "target": "verified year-end 1993 macroeconomic observations with point-in-time cutoff",
+      "status": "PASS",
+      "packId": "cz-macro-1993-v1",
+      "dataCutoff": "1993-12-31",
+      "sourceCount": 8,
+      "monthlyExchangeRateFactCount": 12,
+      "quarterlyExchangeRateFactCount": 4
+    },
+    "scenarioPack1993Events": {
+      "count": 3,
+      "target": "verified point-in-time international events for 1993",
+      "status": "PASS",
+      "packId": "cz-events-1993-v1",
+      "dataCutoff": "1993-12-31",
+      "sourceCount": 2,
+      "factCount": 3
+    },
+    "mediaRegistry1993": {
+      "count": 1,
+      "target": "verified national television and radio channel metadata for 1993",
+      "status": "PASS",
+      "registryId": "cz-media-1993-v1",
+      "dataCutoff": "1993-12-31",
+      "sourceCount": 2
+    },
+    "scenarioPublicEvents1993": {
+      "count": 1,
+      "target": "verified institutional public event with official provenance",
+      "status": "PASS",
+      "packId": "cz-macro-1993-v1",
+      "eventCount": 2,
+      "archiveTopicCount": 14
+    },
+    "partyCatalog": {
+      "count": 269,
+      "target": "all distinct election participant labels from national legislative and presidential result records",
+      "status": "PASS",
+      "sourceCount": 14,
+      "note": "Derived registry; names are not merged across elections and legal continuity is not inferred."
+    },
+    "historicalGovernmentTerms": {
+      "count": 16,
+      "target": "verified cabinet terms from the first Klaus cabinet through the second Babiš cabinet",
+      "status": "PASS",
+      "coverageFrom": "1992-07-02",
+      "coverageTo": "2025-12-15",
+      "sourceCount": 2
+    },
+    "governmentProgramDocuments": {
+      "count": 8,
+      "target": "official full-text government programme documents for historical cabinets",
+      "status": "PARTIAL",
+      "years": [
+        1992,
+        1996,
+        1998,
+        2002,
+        2004,
+        2006,
+        2010,
+        2021
+      ],
+      "sourceCount": 8
+    },
+    "partyLeadership": {
+      "count": 15,
+      "target": "source-verified leadership terms for KDU-ČSL, ODS, KSČM and Sociální demokracie, 1990-present; other parties remain open",
+      "status": "PARTIAL",
+      "sourceCount": 11
+    },
+    "partyPrograms": {
+      "count": 9,
+      "target": "official party programmes by national election and period 1990-present",
+      "status": "PARTIAL",
+      "sourceCount": 9,
+      "parties": ["KSČM", "ODS", "KDU-ČSL", "Sociální demokracie"],
+      "years": [ 1992, 1996, 1998, 2025]
+    },
+    "mediaArchives": {
+      "count": 4,
+      "target": "verified national TV/radio channel metadata for 1993; newspapers, schedules and web archives",
+      "status": "PARTIAL",
+      "sourceCount": 2
+    },
+    "macroSeriesExtended": {
+      "count": 36,
+      "target": "1993 annual indicators plus monthly and quarterly CZK/DEM rates; extended annual/quarterly macro series",
+      "status": "PARTIAL",
+      "sourceCount": 8
     }
   },
+    "researchCatalogRuntime": {
+      "count": 1,
+      "target": "all research JSONL collections bundled into the game runtime with fail-closed parsing and provenance-bound release inputs",
+      "status": "PASS",
+      "sourceCount": 14,
+      "note": "Runtime ingestion is complete; source completeness remains represented by each collection and does not turn OPEN records into facts."
+    },
   "knownGaps": [
     "Education and career detail is populated for the president and all 16 current government profiles; current parliamentary profile enrichment covers mandate/activity fields, while education remains open.",
     "Positions currently contain the government's official programmatic commitments, not a complete corpus of individual statements or voting behavior.",
     "Business-interest records currently mirror explicit activity in official government biographies; ownership registries, beneficial ownership, current control, and public events remain open.",
     "Seats for older legislative elections are not yet normalized where the official legacy endpoint was not acquired in this pass.",
     "Party dossiers and regional/municipal/European Parliament coverage remain out of scope.",
-    "The search backend is unavailable because ddgs is not installed; direct official URLs were used instead."
+    "The search backend is unavailable because ddgs is not installed; direct official URLs were used instead.",
+    "The 1993 media registry covers verified national television and radio channel metadata; newspaper titles, radio schedules, web archives, reach, and agenda effects remain OPEN until archival artifacts are acquired.",
+    "The 1993 macro pack now covers annual indicators plus monthly and quarterly CZK/DEM average-rate series; quarterly GDP, prices, employment, trade, debt, and sectoral series remain OPEN.",
+    "Party catalog now covers all 269 distinct election-participant labels in the current national result records; legal party continuity, historical statutes, programmes and membership rolls remain OPEN.",
+    "Historical cabinet terms are now covered from 1992 through 2025; member rosters for historical cabinets and the current 2026 cabinet remain separate and incomplete.",
+    "Government programme corpus now contains official full texts for 1992, 1996, 1998, 2002, 2004, 2006, 2010 and 2021; programmes for the remaining cabinets and a normalized party-programme taxonomy remain OPEN.",
+    "Party leadership now has source-verified sequences for KDU-ČSL (1990–2006), ODS (1991–present), a KSČM baseline (1990–1993 and 2022–2026) and documented Sociální demokracie terms (2018–2024); other parties, interim terms and exact congress dates remain OPEN.",
+    "Party-programs.jsonl now contains nine official documents for KSČM, ODS, KDU-ČSL and Sociální demokracie; other parties, election years, statutes and a complete normalized taxonomy remain OPEN."
   ]
 }

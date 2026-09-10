@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "provenance": "simulated",
+  "origin": {
+    "seed": 260426,
+    "initialDate": "1993-02-02"
+  },
+  "modes": [
+    "standard",
+    "mandate",
+    "crisis",
+    "career",
+    "sandbox"
+  ],
+  "capture": {
+    "capturedAt": "2026-09-10T06:33:13.081Z",
+    "source": "Accepted K26-040/A checkout before K26-039 runtime changes; original v1/v2 rules.",
+    "sourceFileCount": 793,
+    "sourceFingerprint": "2f5fc3bf2abbef6824bcb3c1fcc004ec717945a510166307f5e1890ea5598c59",
+    "sourceFingerprintAlgorithm": "SHA256 of UTF8 compact JSON ordered list of {path,sha256}, paths sorted lexicographically; null=missing",
+    "gitHead": "17b517b5c837be049dfab6c8a97a33d1a0ba2195",
+    "actionSelection": "One-time createDemoPlan fictional-public-services-v1 capture; explicit accepted actions are frozen in each JSON fixture."
+  },
+  "files": [
+    {
+      "path": "career.json",
+      "bytes": 187103,
+      "sha256": "785d8ae0f0cbca4507cbaed70daad89c6dd5db68abf6b93f2da707ec7839cd4e"
+    },
+    {
+      "path": "career.midgame.koryto",
+      "bytes": 12635,
+      "sha256": "518a08db565ab711f5d57d5278e0ab2e604a856e156956a5793bf347bb156208"
+    },
+    {
+      "path": "career.terminal.koryto",
+      "bytes": 24127,
+      "sha256": "75924d0fed71fecac9d0c462cc07fb86a7921b5ccec1d792a33cd0b8d3c2a590"
+    },
+    {
+      "path": "crisis.json",
+      "bytes": 95859,
+      "sha256": "c780ec479c4a825f0b98ed42ba441be157726abb2a36686bfd6ff2e9b172fdeb"
+    },
+    {
+      "path": "crisis.midgame.koryto",
+      "bytes": 5556,
+      "sha256": "f930b69be2a5ded6faaee02fb35deadad52c5d463c66e15f34ea6197b8ba46cb"
+    },
+    {
+      "path": "crisis.terminal.koryto",
+      "bytes": 9464,
+      "sha256": "110902352953d1198461398b544084249dc772b278915e6f32f82c27606b8d5b"
+    },
+    {
+      "path": "mandate.json",
+      "bytes": 90211,
+      "sha256": "179fcb55e719ea511014c4e6921312e6c9dabb3bf2117f13d545f4a8476f1950"
+    },
+    {
+      "path": "mandate.midgame.koryto",
+      "bytes": 5156,
+      "sha256": "8796ba565e9a432f195bbd2eb08672d817f2d9f083f1657a630b8c585b5afaf8"
+    },
+    {
+      "path": "mandate.terminal.koryto",
+      "bytes": 9065,
+      "sha256": "c7301c00b2388d6774c4d75c5b7e1b30ffc70a59e2cba0ccf2a32822c9c593dc"
+    },
+    {
+      "path": "sandbox.json",
+      "bytes": 186696,
+      "sha256": "e754d518b55f433f32a77a6173349d82ef7f991b49d803b76d4bc2f564a3d063"
+    },
+    {
+      "path": "sandbox.midgame.koryto",
+      "bytes": 12638,
+      "sha256": "55e5d6dd709d7ba5f60484f5003462d6fb5f9d191dc1017cd8bb3129e279a0c4"
+    },
+    {
+      "path": "sandbox.terminal.koryto",
+      "bytes": 24130,
+      "sha256": "ebe824ffb140209a88665c0b5f65edcf51c16d4bd828e3d9c58c641e60927710"
+    },
+    {
+      "path": "standard.json",
+      "bytes": 30189,
+      "sha256": "35389435e7ccaa90f5a712a19e9b31eebcf58036b4db8bb81f8a7468d2242e5e"
+    },
+    {
+      "path": "standard.midgame.koryto",
+      "bytes": 1886,
+      "sha256": "f199eb949106f1f42d29c1fb629562dec2a1897328a7a1d6966d4f6a70143919"
+    },
+    {
+      "path": "standard.terminal.koryto",
+      "bytes": 3463,
+      "sha256": "b4f8cf7fe81a1d9650dfe5c4fe94548b67c9035965b0e1f7e516e2fa219294fc"
+    }
+  ]
+}

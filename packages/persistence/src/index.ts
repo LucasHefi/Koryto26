@@ -36,6 +36,7 @@ export type SaveErrorCode =
   | 'INVALID_JSON'
   | 'INVALID_GAME_DATE'
   | 'CHECKSUM_MISMATCH'
+  | 'STALE_WRITE'
   | 'REPOSITORY_ERROR';
 
 export interface SaveError {
@@ -60,6 +61,43 @@ export interface SaveRepository<
   readonly readAll: () => Promise<readonly unknown[]>;
   /** Atomically make this envelope the current committed save. */
   readonly replace: (envelope: SaveEnvelope<TSnapshot, TCommand>) => Promise<void>;
+  /** Read the current valid save and its monotonic coordination head atomically. */
+  readonly readSnapshot?: () => Promise<SaveSnapshot<TSnapshot, TCommand>>;
+  /** Replace only if both expected head values still match. */
+  readonly commit?: (
+    envelope: SaveEnvelope<TSnapshot, TCommand>,
+    expectedRevision: number,
+    expectedChecksum: string | null,
+  ) => Promise<SaveCommit<TSnapshot, TCommand>>;
+}
+
+export interface SaveSnapshot<TSnapshot extends JsonValue = JsonValue, TCommand extends JsonValue = JsonValue> {
+  readonly envelope: SaveEnvelope<TSnapshot, TCommand> | null;
+  readonly revision: number;
+  readonly checksum: string | null;
+}
+
+export interface SaveCommit<TSnapshot extends JsonValue = JsonValue, TCommand extends JsonValue = JsonValue> {
+  readonly envelope: SaveEnvelope<TSnapshot, TCommand>;
+  readonly revision: number;
+  readonly checksum: string;
+}
+
+export class SaveConflictError extends Error {
+  public readonly code = 'STALE_WRITE' as const;
+  public readonly expectedRevision: number;
+  public readonly expectedChecksum: string | null;
+  public readonly actualRevision: number;
+  public readonly actualChecksum: string | null;
+
+  public constructor(expectedRevision: number, expectedChecksum: string | null, actualRevision: number, actualChecksum: string | null) {
+    super('Save writer is stale; the repository head changed before commit.');
+    this.name = 'SaveConflictError';
+    this.expectedRevision = expectedRevision;
+    this.expectedChecksum = expectedChecksum;
+    this.actualRevision = actualRevision;
+    this.actualChecksum = actualChecksum;
+  }
 }
 
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -356,6 +394,20 @@ export class InMemorySaveRepository<
 > implements SaveRepository<TSnapshot, TCommand> {
   private records: readonly unknown[] = [];
   private pendingCrash: Error | undefined;
+  private revision = 0;
+
+  private currentSnapshot(): SaveSnapshot<TSnapshot, TCommand> {
+    let envelope: SaveEnvelope<TSnapshot, TCommand> | null = null;
+    let index = -1;
+    for (let candidate = 0; candidate < this.records.length; candidate += 1) {
+      const parsed = parseSaveEnvelope<TSnapshot, TCommand>(this.records[candidate]);
+      if (parsed.ok && (envelope === null || parsed.value.gameDate > envelope.gameDate || (parsed.value.gameDate === envelope.gameDate && candidate > index))) {
+        envelope = parsed.value;
+        index = candidate;
+      }
+    }
+    return { envelope, revision: this.revision, checksum: envelope?.checksum ?? null };
+  }
 
   public async readAll(): Promise<readonly unknown[]> {
     return this.records.slice();
@@ -373,6 +425,20 @@ export class InMemorySaveRepository<
     this.pendingCrash = undefined;
     if (crash !== undefined) throw crash;
     this.records = stagedRecords;
+  }
+
+  public async readSnapshot(): Promise<SaveSnapshot<TSnapshot, TCommand>> {
+    return this.currentSnapshot();
+  }
+
+  public async commit(envelope: SaveEnvelope<TSnapshot, TCommand>, expectedRevision: number, expectedChecksum: string | null): Promise<SaveCommit<TSnapshot, TCommand>> {
+    const current = this.currentSnapshot();
+    if (current.revision !== expectedRevision || current.checksum !== expectedChecksum) {
+      throw new SaveConflictError(expectedRevision, expectedChecksum, current.revision, current.checksum);
+    }
+    await this.replace(envelope);
+    this.revision += 1;
+    return { envelope, revision: this.revision, checksum: envelope.checksum };
   }
 
   /** Test-only hook for simulating a torn/corrupt record left by a storage adapter. */
@@ -452,6 +518,15 @@ export class AutosavePolicy<
     if (this.dayInterval !== undefined) assertPositiveInteger(this.dayInterval, 'dayInterval');
   }
 
+  private async write(envelope: SaveEnvelope<TSnapshot, TCommand>): Promise<void> {
+    if (this.repository.readSnapshot !== undefined && this.repository.commit !== undefined) {
+      const snapshot = await this.repository.readSnapshot();
+      await this.repository.commit(envelope, snapshot.revision, snapshot.checksum);
+      return;
+    }
+    await this.repository.replace(envelope);
+  }
+
   public maybeAutosave(
     envelope: SaveEnvelope<TSnapshot, TCommand>,
     activity: AutosaveActivity = {},
@@ -468,7 +543,7 @@ export class AutosavePolicy<
         && daysBetween(this.lastSavedDate, envelope.gameDate) >= this.dayInterval;
       if (!activity.force && !dueByCommands && !dueByDays) return false;
 
-      await this.repository.replace(envelope);
+      await this.write(envelope);
       this.pendingCommands = 0;
       this.lastSavedDate = envelope.gameDate;
       return true;
@@ -479,7 +554,7 @@ export class AutosavePolicy<
 
   public saveNow(envelope: SaveEnvelope<TSnapshot, TCommand>): Promise<void> {
     const operation = this.queue.then(async () => {
-      await this.repository.replace(envelope);
+      await this.write(envelope);
       this.pendingCommands = 0;
       this.lastSavedDate = envelope.gameDate;
     });

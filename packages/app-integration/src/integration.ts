@@ -19,6 +19,10 @@ import type {
 } from './ports.ts'
 import { parseProjectionSnapshot, type ProjectionSnapshot } from './projection.ts'
 import { isTrustedAction } from './trusted-action.ts'
+import { isTrustedExpandedAction, matchesExpandedAction, matchesExpandedViewModel, matchesExpandedContinuity, type TrustedExpandedAction } from './expanded-action.ts'
+import type { ExpandedProjection } from '../../engine-core/src/expanded/public.ts'
+
+type DispatchAction = AppAction | TrustedExpandedAction
 
 const DEFAULT_ISSUED_AT = '2026-08-13T00:00:00.000Z'
 
@@ -38,6 +42,7 @@ export function createApplicationIntegration(
   let nextSequence = 0
   let closed = false
   let indeterminate: { readonly actionKey: string; readonly command: EngineCommand } | undefined
+  let lastAcceptedExpanded: ExpandedProjection | undefined
   const listeners = new Set<(next: ApplicationState) => void>()
   const client = new WorkerBridgeClient<ApplicationViewModel>(options.transport, {
     timeoutMs: options.timeoutMs,
@@ -99,8 +104,9 @@ export function createApplicationIntegration(
        responseSequence = response.sequence
        expectedSequence = response.sequence
        nextSequence = Math.max(nextSequence, response.sequence)
-      const ready = readyResult(response, validatedAction)
+      const ready = readyResult(response, validatedAction, lastAcceptedExpanded)
       indeterminate = undefined
+      if (ready.projection.expanded !== undefined) lastAcceptedExpanded = ready.projection.expanded
       setState(ready.state)
       return { ok: true, value: ready }
     } catch (cause: unknown) {
@@ -156,8 +162,18 @@ class ApplicationBoundaryError extends Error {
   readonly name = 'ApplicationBoundaryError'
 }
 
-function assertProjectionActionCorrelation(projection: ProjectionSnapshot, action: AppAction): void {
+function assertProjectionActionCorrelation(projection: ProjectionSnapshot, action: DispatchAction): void {
   const event = projection.events?.[0]
+  if (action.type === 'expanded-action') {
+    if (projection.expanded === undefined || event?.type !== 'expanded-command' || !matchesExpandedAction(event.command, action)) throw new ApplicationBoundaryError('Expanded response does not match the complete dispatched command.')
+    return
+  }
+  if (projection.expanded !== undefined || event?.type === 'expanded-command') throw new ApplicationBoundaryError('Expanded response does not match the dispatched action.')
+  if (action.type === 'campaign-action') {
+    if (projection.campaign === undefined || event?.type !== 'campaign-command' || event.intent !== action.intent || event.choice !== action.choice) throw new ApplicationBoundaryError('Campaign response does not match the dispatched intent.')
+    return
+  }
+  if (projection.campaign !== undefined || event?.type === 'campaign-command') throw new ApplicationBoundaryError('Campaign response does not match the dispatched intent.')
   if (event === undefined) {
     if (action.type.startsWith('synthetic-')) throw new ApplicationBoundaryError('Synthetic worker response is missing its authoritative event.')
     return
@@ -178,7 +194,7 @@ function assertProjectionActionCorrelation(projection: ProjectionSnapshot, actio
   } else throw new ApplicationBoundaryError('Worker projection event is not synthetic metadata.')
 }
 
-function readyResult(response: AppViewResponse, action: AppAction) {
+function readyResult(response: AppViewResponse, action: DispatchAction, previousExpanded: ExpandedProjection | undefined) {
   let viewModel: ApplicationViewModel
   try {
     viewModel = parseApplicationViewModel(response.viewModel)
@@ -194,12 +210,16 @@ function readyResult(response: AppViewResponse, action: AppAction) {
     if (!parsedProjection.ok) throw new ApplicationBoundaryError(parsedProjection.error)
     projection = parsedProjection.value
     assertProjectionActionCorrelation(projection, action)
+    if (projection.expanded !== undefined && !matchesExpandedViewModel(response.viewModel, projection.expanded)) throw new ApplicationBoundaryError('Expanded response view model does not match its public projection.')
     if (projection.sequence !== response.sequence || projection.stateHash !== response.stateHash) {
       throw new ApplicationBoundaryError('Worker response projection does not match its envelope.')
     }
     if (viewModel.date !== projection.date || viewModel.dayIndex !== projection.dayIndex) {
       throw new ApplicationBoundaryError('Worker response view model date does not match its projection.')
     }
+    if (projection.expanded !== undefined) {
+      if (action.type !== 'expanded-action' || !matchesExpandedContinuity(previousExpanded, projection.expanded, action)) throw new ApplicationBoundaryError('Expanded response does not continue the last accepted public state.')
+    } else if (previousExpanded !== undefined) throw new ApplicationBoundaryError('An expanded runtime cannot publish another domain branch.')
   }
   const state: Extract<ApplicationState, { readonly status: 'ready' }> = {
     status: 'ready',
@@ -297,17 +317,18 @@ function errorState(error: ApplicationError, previous: ApplicationState = { stat
   return { status: 'error', error, sequence: authoritative, ...(lastViewModel === undefined ? {} : { lastViewModel }) }
 }
 
-function validateAction(action: unknown): AppAction | ApplicationError {
-  return isTrustedAction(action) ? action : { code: 'INVALID_COMMAND', message: 'Only trusted actions created by createTrustedAction may be dispatched.' }
+function validateAction(action: unknown): DispatchAction | ApplicationError {
+  return isTrustedAction(action) || isTrustedExpandedAction(action) ? action : { code: 'INVALID_COMMAND', message: 'Only actions created by a supported trusted factory may be dispatched.' }
 }
 
 function toWorkerCommand(
-  action: AppAction,
+  action: DispatchAction,
   commandId: string,
   issuedAt: string,
   expectedSequence: number,
 ): EngineCommand {
-  if (action.type.startsWith('synthetic-')) {
+  if (action.type === 'expanded-action') return createCommandEnvelope({ commandId, idempotencyKey: commandId, issuedAt, expectedSequence, type: action.type, payload: { schemaVersion: action.schemaVersion, rulesId: action.rulesId, action: action.action } })
+  if (action.type === 'campaign-action' || action.type.startsWith('synthetic-')) {
     const synthetic = action as unknown as Record<string, unknown>
     const payload = Object.fromEntries(Object.keys(synthetic).filter((key) => key !== 'type').map((key) => [key, synthetic[key]]))
     return createCommandEnvelope({ commandId, idempotencyKey: commandId, issuedAt, expectedSequence, type: action.type, payload })
