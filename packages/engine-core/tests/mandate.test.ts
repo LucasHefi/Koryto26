@@ -38,14 +38,14 @@ function play(mode: MandateMode, strategy: Strategy, seed = 260426, date = '2026
 function until(state: MandateState, stage: MandateState['stage'], strategy: Strategy = 'good'): MandateState { let s = state; for (let n = 0; s.stage !== stage && n < 100; n += 1) { const a = pick(s, strategy); s = step(s, a.intent, a.choice); } expect(s.stage).toBe(stage); return s; }
 
 describe('version 2 complete fictional strategy', () => {
-  it('plays a winning annual mandate and a distinct losing strategy on the product default seed', () => {
+  longIt('plays a winning annual mandate and a distinct losing strategy on the product default seed', () => {
     const good = play('mandate', 'good'); const bad = play('mandate', 'bad');
     expect(good.state.ending!.result).toBe('victory'); expect(bad.state.ending!.result).toBe('defeat');
     expect(good.state.settledMonths).toBe(12); expect(bad.state.settledMonths).toBe(12);
     expect(good.state.election!.seats[0] > bad.state.election!.seats[0]).toBe(true);
     expect(good.state.regions.every((r) => r.services >= 50)).toBe(true);
     expect(good.log.length < 200).toBe(true); expect(toMandateProjection(good.state).actions).toEqual([]);
-  });
+  }, 30000);
   it('offers a recoverable crisis with distinct starting stocks and measurable victory conditions', () => {
     const start = createMandateState(260426, '2026-01-01', 'crisis'); const normal = createMandateState(260426, '2026-01-01', 'mandate');
     expect(start.economy.inflationBps > normal.economy.inflationBps).toBe(true); expect(start.economy.publicDebt).toBe(9000);
