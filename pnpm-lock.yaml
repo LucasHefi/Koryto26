@@ -66,6 +66,9 @@ importers:
       '@capacitor/cli':
         specifier: ^7.6.8
         version: 7.6.8
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
 
   packages/cases-investigation: {}
 

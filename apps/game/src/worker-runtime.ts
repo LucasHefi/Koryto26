@@ -9,6 +9,7 @@ import {
   type ApplicationIntegration,
   type EngineWorkerTransport,
   type ProjectionSnapshot,
+  type TrustedExpandedAction,
 } from '../../../packages/app-integration/src/index.ts'
 import type { WorkerBridgeTransport } from '../../../packages/worker-bridge/src/transport.ts'
 import type { WorkerLike } from '../../../packages/worker-bridge/src/transport.ts'
@@ -24,7 +25,7 @@ type WorkerRuntimeState =
   | { readonly status: 'error'; readonly code: ApplicationError['code']; readonly message: string }
 
 export interface WorkerBackedRuntime {
-  readonly dispatchAction: (action: AppAction) => Promise<boolean>
+  readonly dispatchAction: (action: AppAction | TrustedExpandedAction) => Promise<boolean>
   readonly openAgenda: () => Promise<boolean>
   readonly advanceDay: () => Promise<boolean>
   readonly getState: () => WorkerRuntimeState
@@ -74,7 +75,7 @@ export function createWorkerBackedRuntime(options: WorkerBackedRuntimeOptions = 
   let closed = false
   let inFlightAgenda: Promise<boolean> | null = null
   let gameplayBusy = false
-  const gameplayQueue: Array<{ readonly action: AppAction; readonly resolve: (value: boolean) => void; readonly reject: (reason: unknown) => void }> = []
+  const gameplayQueue: Array<{ readonly action: AppAction | TrustedExpandedAction; readonly resolve: (value: boolean) => void; readonly reject: (reason: unknown) => void }> = []
   let authoritativeProjection: ProjectionSnapshot | undefined
   const projectionStream = createProjectionCoalescer()
 
@@ -83,7 +84,7 @@ export function createWorkerBackedRuntime(options: WorkerBackedRuntimeOptions = 
     for (const listener of listeners) listener(state)
   }
 
-  const runAction = async (action: AppAction): Promise<boolean> => {
+  const runAction = async (action: AppAction | TrustedExpandedAction): Promise<boolean> => {
     if (closed) return false
 
     publish({ status: 'dispatching' })
@@ -102,7 +103,7 @@ export function createWorkerBackedRuntime(options: WorkerBackedRuntimeOptions = 
     return true
   }
 
-  const enqueue = (action: AppAction): Promise<boolean> => {
+  const enqueue = (action: AppAction | TrustedExpandedAction): Promise<boolean> => {
     if (closed) return Promise.resolve(false)
     const operation = new Promise<boolean>((resolve, reject) => {
       gameplayQueue.push({ action, resolve, reject })
@@ -125,7 +126,7 @@ export function createWorkerBackedRuntime(options: WorkerBackedRuntimeOptions = 
     }
   }
 
-  const dispatchAction = (action: AppAction): Promise<boolean> => enqueue(action)
+  const dispatchAction = (action: AppAction | TrustedExpandedAction): Promise<boolean> => enqueue(action)
 
   const advanceDay = (): Promise<boolean> => {
        if (inFlightAgenda !== null) return inFlightAgenda

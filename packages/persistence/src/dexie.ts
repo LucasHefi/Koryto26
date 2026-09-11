@@ -22,7 +22,7 @@ export interface DexieSaveRepositoryOptions {
 function isSafeDatabaseName(value: unknown): value is string {
   return typeof value === 'string'
     && value.length > 0 && value.length <= 64
-    && /^koryto26-(?:game-save-v1|persistence-test|runtime-test)(?:-[0-9]+)?$/.test(value);
+    && /^koryto26-(?:game-save-v1|expanded-save-v3|persistence-test|runtime-test)(?:-[0-9]+)?$/.test(value);
 }
 
 interface StoredSaveRecord {

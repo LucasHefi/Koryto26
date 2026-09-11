@@ -56,7 +56,10 @@ export function TacticalMap({ snapshot, pending, stale, onNavigate, fictional = 
   const metric = snapshot?.metrics?.find((item) => item.id === layer.metric)
   const available = snapshot !== undefined && metric?.status !== 'unavailable' && metric?.value !== undefined
   const campaign = fictional ? snapshot?.campaign : undefined
-  const campaignValue = campaign === undefined ? undefined : layerId === 'state' ? campaign.economy.treasury : layerId === 'politics' ? campaign.coalition.supportSeats : campaign.society.trust
+  const expanded = fictional ? snapshot?.expanded : undefined
+  const campaignValue = campaign === undefined && expanded === undefined ? undefined : campaign !== undefined
+    ? layerId === 'state' ? campaign.economy.treasury : layerId === 'politics' ? campaign.coalition.supportSeats : campaign.society.trust
+    : layerId === 'state' ? expanded!.simulation.economy.treasury : layerId === 'politics' ? expanded!.simulation.coalition.supportSeats : expanded!.simulation.society.trust
   const campaignUnit = layerId === 'state' ? 'mil. j.' : layerId === 'politics' ? 'mandátů' : '%'
   const value = fictional ? campaignValue === undefined ? 'Údaj nedostupný' : `${new Intl.NumberFormat('cs-CZ').format(campaignValue)} ${campaignUnit}` : available ? `${new Intl.NumberFormat('cs-CZ').format(metric.value!)} ${metric.unit === 'currency' ? 'Kč' : metric.unit === 'percent' ? '%' : ''}` : 'Údaj nedostupný'
   return <section className="tactical-panel" aria-labelledby="map-heading">
@@ -87,6 +90,6 @@ export function TacticalMap({ snapshot, pending, stale, onNavigate, fictional = 
       </svg>
       <div className="map-legend"><span><i /> Sídlo vlády</span><span>{fictional ? 'Geografický podklad ČR · simulace' : 'Geografický podklad · bez regionálních dat'}</span></div>
     </div>
-    {onNavigate && <div className="map-selection" aria-live="polite"><div><span className="eyebrow">{fictional && layerId === 'politics' ? 'Podpora návrhu v parlamentu' : layer.metricLabel}</span><strong>{value}</strong><p>{pending ? 'Probíhá přepočet. Zobrazen je poslední potvrzený stav.' : stale ? 'Poslední platný stav. Aktualizace se nezdařila.' : layer.description}</p><small>{snapshot ? `Simulace · ${campaign?.date ?? snapshot.date}${fictional && layerId === 'state' ? ' · fiktivní měna' : ''}` : 'Čeká na herní projekci'}</small></div><button className="button button-secondary" type="button" onClick={() => onNavigate(layer.id)} aria-label={layer.action}>Otevřít přehled <span aria-hidden="true">↗</span></button></div>}
+    {onNavigate && <div className="map-selection" aria-live="polite"><div><span className="eyebrow">{fictional && layerId === 'politics' ? 'Podpora návrhu v parlamentu' : layer.metricLabel}</span><strong>{value}</strong><p>{pending ? 'Probíhá přepočet. Zobrazen je poslední potvrzený stav.' : stale ? 'Poslední platný stav. Aktualizace se nezdařila.' : layer.description}</p><small>{snapshot ? `Simulace · ${expanded?.date ?? campaign?.date ?? snapshot.date}${fictional && layerId === 'state' ? ' · fiktivní měna' : ''}` : 'Čeká na herní projekci'}</small></div><button className="button button-secondary" type="button" onClick={() => onNavigate(layer.id)} aria-label={layer.action}>Otevřít přehled <span aria-hidden="true">↗</span></button></div>}
   </section>
 }

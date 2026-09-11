@@ -5,18 +5,19 @@ import { createInitialGameState, createRestartPlan, createSyntheticElectionRows,
 import { createSaveForUpdate } from './pwa-save'
 import { createPwaUpdateController, registerPwaServiceWorker, type PwaUpdateController, type PwaUpdateState } from './pwa-update'
 import { createWorkerBackedRuntime, type WorkerBackedRuntime, type WorkerRuntimeState } from './worker-runtime'
-import { createTrustedAction, serializeTrustedAction, type AppAction } from '../../../packages/app-integration/src/index.ts'
+import { createTrustedAction, createTrustedExpandedAction, decodeExpandedSave, runSimulation2, serializeTrustedAction, type AppAction, type SimulationReport2, type SimulationPlan2, type TrustedExpandedAction } from '../../../packages/app-integration/src/index.ts'
 import { GameSaveRuntime } from './game-save'
+import { ExpandedGameSaveRuntime } from './expanded-game-save.ts'
 import { SAVE_RESOURCE_LIMITS } from '../../../packages/save-io/src/index.ts'
 import type { ProjectionMetric, ProjectionSnapshot, SyntheticProjection } from '../../../packages/app-integration/src/projection.ts'
 import { ResearchEconomyPanel, ResearchMediaPanel, ResearchPoliticsPanel } from './ResearchRegistryPanels.tsx'
 import { HISTORICAL_RESEARCH_CATALOG } from './historical-catalog.ts'
 import { CampaignPanel } from './CampaignPanel.tsx'
 import { MandatePanel } from './MandatePanel.tsx'
-import { NewGamePanel } from './NewGamePanel.tsx'
-import type { GameMode } from '../../../packages/engine-core/src/game-campaign.ts'
+import { NewGamePanel, type NewGameChoice } from './NewGamePanel.tsx'
 import { replaySavedGame } from './game-replay.ts'
 import { CommandIcon, GameProgress, TacticalMap } from './CommandCenter'
+import { ExpandedCampaignPanel } from './ExpandedCampaignPanel.tsx'
 import './styles.css'
 
 const CZK = new Intl.NumberFormat('cs-CZ', { style: 'currency', currency: 'CZK', maximumFractionDigits: 0 })
@@ -194,13 +195,27 @@ function getCurrentViewLabel(navigation: NavigationId, phase: GameState['phase']
   return NAV_ITEMS.find((item) => item.id === navigation)?.label ?? NAV_ITEMS[0].label
 }
 
-function campaignName(campaign: ProjectionSnapshot['campaign']): string {
+function expandedCampaignName(expanded: ProjectionSnapshot['expanded']): string {
+  if (expanded === undefined) return 'Nová hra'
+  return ({ mandate: 'Vládní mandát', crisis: 'Země v krizi', career: 'Politická kariéra', sandbox: 'Volná hra' })[expanded.simulation.mode]
+}
+
+function displayPhase(state: GameState, expanded: ProjectionSnapshot['expanded']): GameState['phase'] {
+  if (expanded === undefined) return state.phase
+  return expanded.phase === 'negotiation' ? 'coalition' : expanded.phase
+}
+
+function campaignName(campaign: ProjectionSnapshot['campaign'], expanded?: ProjectionSnapshot['expanded']): string {
+  if (expanded !== undefined) return expandedCampaignName(expanded)
   if (campaign === undefined) return 'Nová hra'
   if (campaign.schemaVersion === 1) return 'Krátký úvod'
   return ({ mandate: 'Vládní mandát', crisis: 'Země v krizi', career: 'Politická kariéra', sandbox: 'Volná hra' })[campaign.mode]
 }
 
-function ShellNavigation({ active, open, onNavigate, onClose, navRef, campaign }: { readonly active: NavigationId; readonly open: boolean; readonly onNavigate: (id: NavigationId) => void; readonly onClose: () => void; readonly navRef: RefObject<HTMLElement | null>; readonly campaign: ProjectionSnapshot['campaign'] }) {
+function ShellNavigation({ active, open, onNavigate, onClose, navRef, campaign, expanded }: { readonly active: NavigationId; readonly open: boolean; readonly onNavigate: (id: NavigationId) => void; readonly onClose: () => void; readonly navRef: RefObject<HTMLElement | null>; readonly campaign: ProjectionSnapshot['campaign']; readonly expanded?: ProjectionSnapshot['expanded'] }) {
+  const currentPhase = expanded === undefined ? campaign?.phase : expanded.phase
+  const currentRound = expanded === undefined ? campaign?.round : expanded.simulation.round
+  const totalRounds = expanded === undefined ? campaign?.totalRounds : expanded.simulation.totalRounds
   return (
     <>
       <nav id="main-navigation" ref={navRef} className={open ? 'shell-nav is-open' : 'shell-nav'} aria-label="Hlavní navigace" role={open ? 'dialog' : undefined} aria-modal={open ? true : undefined}>
@@ -222,7 +237,7 @@ function ShellNavigation({ active, open, onNavigate, onClose, navRef, campaign }
               </li>
         ))}
       </ul>
-      <div className="shell-nav-campaign"><span className="eyebrow">{campaign?.schemaVersion === 2 ? `OBDOBÍ / ${String(campaign.term).padStart(2, '0')}` : 'VAŠE KAMPAŇ'}</span><h3>{campaignName(campaign)}</h3><p>{campaign === undefined ? 'Vyberte příběh a začněte rozhodovat.' : <>Měsíc {campaign.round} / {campaign.totalRounds}<br />{campaign.phase === 'complete' ? 'Příběh dokončen' : campaign.schemaVersion === 2 && campaign.career.role === 'opposition' ? 'Působíte v opozici' : 'Vedete vládu'}</>}</p><span className="status-pill">HERNÍ SIMULACE</span></div>
+      <div className="shell-nav-campaign"><span className="eyebrow">{expanded !== undefined ? `OPERACE / ${expanded.operationId}` : campaign?.schemaVersion === 2 ? `OBDOBÍ / ${String(campaign.term).padStart(2, '0')}` : 'VAŠE KAMPAŇ'}</span><h3>{campaignName(campaign, expanded)}</h3><p>{campaign === undefined && expanded === undefined ? 'Vyberte příběh a začněte rozhodovat.' : <>Měsíc {currentRound} / {totalRounds}<br />{currentPhase === 'complete' ? 'Příběh dokončen' : expanded !== undefined ? 'Vedete fiktivní republiku' : campaign?.schemaVersion === 2 && campaign.career.role === 'opposition' ? 'Působíte v opozici' : 'Vedete vládu'}</>}</p><span className="status-pill">HERNÍ SIMULACE</span></div>
       <div className="sidebar-footer"><span className="shell-nav-status">FIKTIVNÍ REPUBLIKA</span><p className="shell-nav-note">Politická simulace<br />Rozhodnutí mají důsledky</p></div>
       </nav>
       {open && <div className="shell-nav-backdrop" aria-hidden="true" tabIndex={-1} onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 9, border: 0, background: 'transparent' }} />}
@@ -231,6 +246,7 @@ function ShellNavigation({ active, open, onNavigate, onClose, navRef, campaign }
 }
 
 function TopBar({ state, seed, scenarioDate, snapshot, workerState, saveState, pwaState, onMenuToggle, menuOpen, menuButtonRef }: { readonly state: GameState; readonly seed: number; readonly scenarioDate: string; readonly snapshot: ProjectionSnapshot | undefined; readonly workerState: WorkerRuntimeState; readonly saveState: GameSaveUiState; readonly pwaState: PwaUpdateState; readonly onMenuToggle: () => void; readonly menuOpen: boolean; readonly menuButtonRef: RefObject<HTMLButtonElement | null> }) {
+  const expanded = snapshot?.expanded
   const workerDate = snapshot?.date ?? (workerState.status === 'ready' ? workerState.date : null)
   const saveLabel = saveState.status === 'loading' ? 'Save se načítá' : saveState.status === 'saving' ? 'Save se ukládá' : saveState.status === 'error' ? 'Save chyba' : 'Save připraven'
   const updateLabel = pwaState.status === 'available' ? 'Nová verze' : pwaState.status === 'error' ? 'Update chyba' : 'Aktuální verze'
@@ -242,14 +258,14 @@ function TopBar({ state, seed, scenarioDate, snapshot, workerState, saveState, p
       <div className="brand-lockup">
         <span className="czech-flag" aria-hidden="true" />
         <div>
-          <p className="eyebrow">KORYTO26 / {campaignName(snapshot?.campaign)}</p>
+        <p className="eyebrow">KORYTO26 / {campaignName(snapshot?.campaign, expanded)}</p>
           <p className="brand-name">{state.campaign !== undefined || state.actions.length === 0 ? 'Fiktivní republika' : 'Česká republika'}</p>
         </div>
       </div>
       <div className="topbar-meta">
         <span className="utility-date">{workerDate === null ? `Scénář: ${formatDate(scenarioDate)}` : formatDate(workerDate)}</span>
-        <PhaseLabel phase={state.phase} />
-        <details className="system-details"><summary>Stav systému</summary><div className="system-details-body"><WorkerStatus state={workerState} /><span className="utility-status" role="status">{saveLabel}</span><span className="utility-status">{updateLabel}</span><span className="replay-badge" title="Deterministický marker pro opakování stejné sekvence"><span aria-hidden="true">↻</span> {replayMarker(seed, state.actions)}</span></div></details>
+        <PhaseLabel phase={displayPhase(state, expanded)} />
+        <details className="system-details"><summary>Stav systému</summary><div className="system-details-body"><WorkerStatus state={workerState} /><span className="utility-status" role="status">{saveLabel}</span><span className="utility-status">{updateLabel}</span><span className="replay-badge" title="Deterministický marker pro opakování stejné sekvence"><span aria-hidden="true">↻</span> {expanded?.operationId ?? replayMarker(seed, state.actions)}</span></div></details>
       </div>
     </header>
   )
@@ -268,9 +284,18 @@ async function validateImportedState(saved: GameState): Promise<void> {
   try { await replaySavedGame(verifier, saved) } finally { verifier.close() }
 }
 
+async function replayExpandedPlan(runtime: WorkerBackedRuntime, plan: SimulationPlan2): Promise<void> {
+  for (const action of plan.actions) {
+    const accepted = await runtime.dispatchAction(createTrustedExpandedAction(action))
+    if (!accepted) throw new Error('Obnova v3 save odmítla ověřenou akci.')
+  }
+}
+
 function SaveControls({
   state,
   saveRuntime,
+  expandedReport,
+  expandedSaveRuntime,
   saveState,
   onSave,
   onExport,
@@ -279,20 +304,23 @@ function SaveControls({
 }: {
   readonly state: GameState
   readonly saveRuntime: GameSaveRuntime | null
+  readonly expandedReport?: SimulationReport2 | null
+  readonly expandedSaveRuntime: ExpandedGameSaveRuntime | null
   readonly saveState: GameSaveUiState
   readonly onSave: () => void
   readonly onExport: () => void
   readonly onImport: (file: File) => void
   readonly blocked: boolean
 }) {
-  const busy = blocked || saveState.status === 'loading' || saveState.status === 'saving' || saveRuntime === null
+  const expanded = expandedReport !== undefined && expandedReport !== null
+  const busy = blocked || saveState.status === 'loading' || saveState.status === 'saving' || (expanded ? expandedSaveRuntime === null : saveRuntime === null)
   const statusLabel = saveState.status === 'loading'
     ? 'Načítám save…'
     : saveState.status === 'saving'
       ? 'Ukládám do IndexedDB…'
       : saveState.status === 'error'
         ? `Save chyba: ${saveState.message}`
-        : `Save připraven · ${state.actions.length} akcí`
+        : expanded ? `V3 save připraven · ${expandedReport.plan.actions.length} akcí` : `Save připraven · ${state.actions.length} akcí`
   return (
     <section className="save-controls" aria-label="Uložení hry">
       <div className="save-controls-copy">
@@ -634,6 +662,9 @@ export function GameApp() {
   const gameStateRef = useRef(state)
   const pwaUpdateControllerRef = useRef<PwaUpdateController | null>(null)
   const saveRuntimeRef = useRef<GameSaveRuntime | null>(null)
+  const expandedSaveRuntimeRef = useRef<ExpandedGameSaveRuntime | null>(null)
+  const expandedReportRef = useRef<SimulationReport2 | null>(null)
+  const expandedSaveLoadedRef = useRef(false)
   const saveLoadedRef = useRef(false)
   const hydratedStateRef = useRef<GameState | null>(null)
   const resetGenerationRef = useRef<number | null>(null)
@@ -723,24 +754,30 @@ export function GameApp() {
   useEffect(() => {
     let mounted = true
     const runtime = new GameSaveRuntime({ validateImportedState })
+    const expandedRuntime = new ExpandedGameSaveRuntime()
     saveRuntimeRef.current = runtime
+    expandedSaveRuntimeRef.current = expandedRuntime
     saveLoadedRef.current = false
+    expandedReportRef.current = null
     hydratedStateRef.current = null
     setRecoveryStatus('loading')
     setRecoveryError(null)
     setSaveState({ status: 'loading' })
     void runtime.load().then(async (saved) => {
+      const expandedSaved = await expandedRuntime.load()
       if (!mounted) return
       const resetRequested = resetGenerationRef.current === runtimeGeneration
-      hydratedStateRef.current = resetRequested ? null : saved
+      expandedReportRef.current = resetRequested ? null : expandedSaved
+      hydratedStateRef.current = resetRequested || expandedSaved !== null ? null : saved
       if (resetRequested) {
         dispatch({ type: 'reset' })
         await runtime.save(createInitialGameState())
-      } else if (saved !== null) {
+      } else if (expandedSaved === null && saved !== null) {
         dispatch({ type: 'hydrate', state: saved })
       }
       if (!mounted) return
       saveLoadedRef.current = true
+      expandedSaveLoadedRef.current = true
       setSaveState({ status: 'ready' })
     }).catch((error: unknown) => {
       if (!mounted) return
@@ -751,23 +788,31 @@ export function GameApp() {
     return () => {
       mounted = false
       if (saveRuntimeRef.current === runtime) saveRuntimeRef.current = null
+      if (expandedSaveRuntimeRef.current === expandedRuntime) expandedSaveRuntimeRef.current = null
       saveLoadedRef.current = false
+      expandedSaveLoadedRef.current = false
+      expandedReportRef.current = null
       hydratedStateRef.current = null
       runtime.close()
+      expandedRuntime.close()
     }
   }, [runtimeGeneration])
 
   useEffect(() => {
-    if (!saveLoadedRef.current || workerRuntime === null || recoveryGenerationRef.current === runtimeGeneration) return
+    if (!saveLoadedRef.current || !expandedSaveLoadedRef.current || workerRuntime === null || recoveryGenerationRef.current === runtimeGeneration) return
     recoveryGenerationRef.current = runtimeGeneration
     const saved = hydratedStateRef.current
-    if (saved === null) {
+    const expandedSaved = expandedReportRef.current
+    if (saved === null && expandedSaved === null) {
       setRecoveryStatus('ready')
       return
     }
     setRecoveryStatus('replaying')
     // Controls are blocked while replay is in progress; a replay error is explicit.
-    void replayPersistedSyntheticActions(workerRuntime, saved).then(() => {
+    const replay = expandedSaved === null
+      ? replayPersistedSyntheticActions(workerRuntime, saved!)
+      : replayExpandedPlan(workerRuntime, expandedSaved.plan)
+    void replay.then(() => {
       setRecoveryStatus('ready')
     }).catch((error: unknown) => {
       setRecoveryStatus('error')
@@ -795,6 +840,22 @@ export function GameApp() {
     if (!saveLoadedRef.current || recoveryStatus !== 'ready') return
     persistState(state)
   }, [state, runtimeGeneration])
+
+  const persistExpandedReport = (report: SimulationReport2): void => {
+    const runtime = expandedSaveRuntimeRef.current
+    if (runtime === null || !expandedSaveLoadedRef.current) {
+      setSaveState({ status: 'error', message: 'V3 save runtime není připravený.' })
+      return
+    }
+    setSaveState({ status: 'saving' })
+    const operation = saveQueueRef.current.then(() => runtime.save(report))
+    saveQueueRef.current = operation.then(() => undefined, () => undefined)
+    void operation.then(() => {
+      setSaveState({ status: 'ready' })
+    }).catch((error: unknown) => {
+      setSaveState({ status: 'error', message: error instanceof Error ? error.message : 'V3 save se nepodařil.' })
+    })
+  }
 
   useEffect(() => {
     let mounted = true
@@ -843,6 +904,12 @@ export function GameApp() {
         saveForUpdate: createSaveForUpdate(() => gameStateRef.current, undefined, {
           save: async (currentState) => {
             if (!recoveryReadyRef.current || gameplayBusyRef.current) throw new Error('Nejdřív dokončete probíhající herní akci nebo import.')
+            const expandedReport = expandedReportRef.current
+            const expandedRuntime = expandedSaveRuntimeRef.current
+            if (expandedReport !== null && expandedRuntime !== null) {
+              await expandedRuntime.save(expandedReport)
+              return
+            }
             const runtime = saveRuntimeRef.current
             if (runtime === null) throw new Error('Save runtime není připravený.')
             await runtime.save(currentState)
@@ -887,6 +954,7 @@ export function GameApp() {
     const plan = createRestartPlan(runtimeGeneration)
     resetGenerationRef.current = plan.runtimeGeneration
     hydratedStateRef.current = null
+    expandedReportRef.current = null
     setWorkerRuntime(null)
     setWorkerState({ status: 'idle' })
     setProjection(undefined)
@@ -895,7 +963,7 @@ export function GameApp() {
     dispatch({ type: 'reset' })
     setRuntimeGeneration(plan.runtimeGeneration)
   }
-  const dispatchSynthetic = async (actions: readonly AppAction[]): Promise<boolean> => {
+  const dispatchSynthetic = async (actions: readonly (AppAction | TrustedExpandedAction)[]): Promise<boolean> => {
     const runtime = workerRuntime
     if (recoveryStatus !== 'ready' || runtime === null || workerState.status === 'dispatching' || gameplayBusyRef.current || updateBusyRef.current || pwaUpdateState.status === 'saving' || pwaUpdateState.status === 'activating') return false
     gameplayBusyRef.current = true
@@ -904,14 +972,23 @@ export function GameApp() {
         const accepted = await runtime.dispatchAction(action)
         if (!accepted) return false
         const committed = runtime.getProjection()
-        if (committed?.campaign !== undefined) {
+        if (committed?.campaign !== undefined && action.type !== 'expanded-action') {
           const update = { type: 'campaign-commit' as const, projection: committed.campaign, action }
           gameStateRef.current = gameReducer(gameStateRef.current, update)
           dispatch(update)
-        } else if (committed?.synthetic !== undefined) {
+        } else if (committed?.synthetic !== undefined && action.type !== 'expanded-action') {
           const update = { type: 'worker-commit' as const, projection: committed.synthetic, action: `action-v1:${serializeTrustedAction(action)}` }
           gameStateRef.current = gameReducer(gameStateRef.current, update)
           dispatch(update)
+        } else if (committed?.expanded !== undefined && action.type === 'expanded-action') {
+          const previous = expandedReportRef.current
+          const plan: SimulationPlan2 = previous === null
+            ? { schemaVersion: 2, provenance: 'simulated', origin: { seed: MVP_SEED, initialDate: '1993-02-02', mode: committed.expanded.simulation.mode }, identity: committed.expanded.identity, actions: [action] }
+            : { ...previous.plan, actions: [...previous.plan.actions, action] }
+          const replay = runSimulation2(plan)
+          if (replay.status === 'rejected') return false
+          expandedReportRef.current = replay
+          persistExpandedReport(replay)
         }
       }
       return true
@@ -919,8 +996,11 @@ export function GameApp() {
       gameplayBusyRef.current = false
     }
   }
-  const openAgenda = (mode: GameMode = 'mandate') => {
-    const action = state.actions.length === 0 ? createTrustedAction('campaign-action', 'start', mode) : createTrustedAction('synthetic-open-agenda')
+  const openAgenda = (mode: NewGameChoice = 'mandate') => {
+    const legacyStartAction = mode === 'standard' ? createTrustedAction('campaign-action', 'start', mode) : undefined
+    const action = mode !== 'standard'
+      ? createTrustedExpandedAction({ type: 'expanded-action', schemaVersion: 1, rulesId: 'fictional-republic-3.0.0', action: { kind: 'start', mode, scenarioId: `fictional-expanded-3.0.0-${mode}` } })
+      : state.actions.length === 0 ? legacyStartAction! : createTrustedAction('synthetic-open-agenda')
     void dispatchSynthetic([action]).then((opened) => {
       if (opened) setActiveNavigation('agenda')
     })
@@ -941,8 +1021,30 @@ export function GameApp() {
     void controller.confirmAndActivate()
   }
 
-  const saveNow = () => persistState(gameStateRef.current)
+  const saveNow = () => {
+    const expandedReport = expandedReportRef.current
+    if (expandedReport !== null) persistExpandedReport(expandedReport)
+    else persistState(gameStateRef.current)
+  }
   const exportSave = () => {
+    const expandedReport = expandedReportRef.current
+    const expandedRuntime = expandedSaveRuntimeRef.current
+    if (expandedReport !== null && expandedRuntime !== null) {
+      try {
+        const bytes = expandedRuntime.export(expandedReport)
+        const blob = new Blob([new Uint8Array(bytes)], { type: 'application/json' })
+        const url = URL.createObjectURL(blob)
+        const anchor = document.createElement('a')
+        anchor.href = url
+        anchor.download = 'koryto26-save-v3.json'
+        anchor.click()
+        URL.revokeObjectURL(url)
+        setSaveState({ status: 'ready' })
+      } catch (error: unknown) {
+        setSaveState({ status: 'error', message: error instanceof Error ? error.message : 'V3 export se nepodařil.' })
+      }
+      return
+    }
     const runtime = saveRuntimeRef.current
     if (runtime === null) {
       setSaveState({ status: 'error', message: 'Save runtime není připravený.' })
@@ -964,7 +1066,8 @@ export function GameApp() {
   }
   const importSave = (file: File) => {
     const runtime = saveRuntimeRef.current
-    if (runtime === null) {
+    const expandedRuntime = expandedSaveRuntimeRef.current
+    if (runtime === null && expandedRuntime === null) {
       setSaveState({ status: 'error', message: 'Save runtime není připravený.' })
       return
     }
@@ -976,13 +1079,27 @@ export function GameApp() {
     gameplayBusyRef.current = true
     setRecoveryStatus('replaying')
     setSaveState({ status: 'saving' })
-    void file.arrayBuffer().then((buffer) => {
+    type ImportedSave = { readonly kind: 'expanded'; readonly report: SimulationReport2 } | { readonly kind: 'legacy'; readonly state: GameState }
+    void file.arrayBuffer().then((buffer): Promise<ImportedSave> => {
       const bytes = new Uint8Array(buffer)
+      let expanded = false
+      if (expandedRuntime !== null) {
+        try { decodeExpandedSave(bytes); expanded = true } catch { expanded = false }
+      }
+      if (expanded && expandedRuntime !== null) return expandedRuntime.import(bytes).then((report) => ({ kind: 'expanded' as const, report }))
+      if (runtime === null) throw new Error('Legacy save runtime není připravený.')
       preflightImportedSave(bytes)
-      return runtime.import(bytes)
+      return runtime.import(bytes).then((state) => ({ kind: 'legacy' as const, state }))
     }).then((imported) => {
-      gameStateRef.current = imported
-      dispatch({ type: 'hydrate', state: imported })
+      if (imported.kind === 'expanded') {
+        expandedReportRef.current = imported.report
+        hydratedStateRef.current = null
+        dispatch({ type: 'reset' })
+      } else {
+        expandedReportRef.current = null
+        gameStateRef.current = imported.state
+        dispatch({ type: 'hydrate', state: imported.state })
+      }
       setWorkerRuntime(null)
       setWorkerState({ status: 'idle' })
       setProjection(undefined)
@@ -1005,9 +1122,11 @@ export function GameApp() {
 
   const navigate = (id: NavigationId) => {
     if (id === 'agenda' && state.phase === 'briefing') {
-      openAgenda()
-      closeMobileNav()
-      return
+      if (projection === undefined) {
+        openAgenda()
+        closeMobileNav()
+        return
+      }
     }
     if (id === 'agenda') setActiveNavigation('agenda')
     setActiveNavigation(id)
@@ -1017,7 +1136,7 @@ export function GameApp() {
   return (
     <div className="app-shell">
       <div className="shell-layout">
-            <ShellNavigation active={activeNavigation} open={mobileNavOpen} onNavigate={navigate} onClose={closeMobileNav} navRef={navRef} campaign={projection?.campaign} />
+            <ShellNavigation active={activeNavigation} open={mobileNavOpen} onNavigate={navigate} onClose={closeMobileNav} navRef={navRef} campaign={projection?.campaign} expanded={projection?.expanded} />
         <div ref={shellMainRef} className="shell-main">
           <PwaUpdateBanner state={pwaUpdateState} onActivate={confirmPwaUpdate} blocked={gameplayBlocked || saveState.status === 'loading' || saveState.status === 'saving'} />
           {adapter ? <TopBar state={state} seed={adapter.scenario.seed} scenarioDate={adapter.scenario.startDate} snapshot={projection} workerState={workerState} saveState={saveState} pwaState={pwaUpdateState} onMenuToggle={() => setMobileNavOpen((open) => !open)} menuOpen={mobileNavOpen} menuButtonRef={menuButtonRef} /> : <header className="topbar"><button ref={menuButtonRef} type="button" className="menu-toggle button button-secondary" aria-expanded={mobileNavOpen} aria-controls="main-navigation" onClick={() => setMobileNavOpen((open) => !open)}>Menu</button><div className="brand-lockup"><span className="brand-mark" aria-hidden="true">K</span><div><p className="eyebrow">KORYTO26 / PRVNÍ MANDÁT</p><p className="brand-name">Kormidlo republiky</p></div></div></header>}
@@ -1025,7 +1144,7 @@ export function GameApp() {
             <p className="sr-only" id="current-view-heading">{getCurrentViewLabel(activeNavigation, state.phase)}</p>
              <WorkerErrorNotice state={workerState} />
             {integrationError ? <ErrorState message={integrationError} onRetry={retry} /> : adapter === null ? <LoadingState /> : <>
-              {projection?.campaign !== undefined ? <>{projection.campaign.schemaVersion === 2 ? <MandatePanel campaign={projection.campaign} snapshot={projection} onNavigate={navigate} view={activeNavigation === 'media' ? 'public' : activeNavigation} busy={gameplayBlocked} error={workerError} onAction={(intent, choice) => { void dispatchSynthetic([createTrustedAction('campaign-action', intent, choice)]) }} onRestart={reset} /> : <CampaignPanel campaign={projection.campaign} snapshot={projection} onNavigate={navigate} view={activeNavigation === 'media' ? 'public' : activeNavigation} busy={gameplayBlocked} error={workerError} onAction={(intent, choice) => { void dispatchSynthetic([createTrustedAction('campaign-action', intent, choice)]) }} onRestart={reset} />}{activeNavigation === 'more' && <details className="campaign-detail"><summary>Historické podklady · oddělené od fiktivní kampaně</summary><p>Tento katalog uchovává zdrojované české historické údaje. Neurčuje pravidla ani výsledky právě hrané fiktivní kampaně.</p><ResearchPoliticsPanel catalog={adapter.scenario.researchCatalog} /><ResearchEconomyPanel catalog={adapter.scenario.researchCatalog} /><ResearchMediaPanel catalog={adapter.scenario.researchCatalog} /></details>}</> : state.actions.length === 0 ? <section className="content-section campaign-intro" aria-labelledby="campaign-intro-heading">
+              {projection?.expanded !== undefined ? <ExpandedCampaignPanel projection={projection.expanded} snapshot={projection} activeView={activeNavigation} busy={gameplayBlocked} error={workerError} onNavigate={navigate} onAction={(action) => { void dispatchSynthetic([action]) }} onRestart={reset} /> : projection?.campaign !== undefined ? <>{projection.campaign.schemaVersion === 2 ? <MandatePanel campaign={projection.campaign} snapshot={projection} onNavigate={navigate} view={activeNavigation === 'media' ? 'public' : activeNavigation} busy={gameplayBlocked} error={workerError} onAction={(intent, choice) => { void dispatchSynthetic([createTrustedAction('campaign-action', intent, choice)]) }} onRestart={reset} /> : <CampaignPanel campaign={projection.campaign} snapshot={projection} onNavigate={navigate} view={activeNavigation === 'media' ? 'public' : activeNavigation} busy={gameplayBlocked} error={workerError} onAction={(intent, choice) => { void dispatchSynthetic([createTrustedAction('campaign-action', intent, choice)]) }} onRestart={reset} />}{activeNavigation === 'more' && <details className="campaign-detail"><summary>Historické podklady · oddělené od fiktivní kampaně</summary><p>Tento katalog uchovává zdrojované české historické údaje. Neurčuje pravidla ani výsledky právě hrané fiktivní kampaně.</p><ResearchPoliticsPanel catalog={adapter.scenario.researchCatalog} /><ResearchEconomyPanel catalog={adapter.scenario.researchCatalog} /><ResearchMediaPanel catalog={adapter.scenario.researchCatalog} /></details>}</> : state.actions.length === 0 ? <section className="content-section campaign-intro" aria-labelledby="campaign-intro-heading">
                 <div className="intro-briefing"><p className="eyebrow">OPERAČNÍ CENTRUM / NOVÁ KAMPAŇ</p><div className="intro-wordmark" aria-hidden="true">KORYTO<span>26</span></div>
                   <p className="intro-tagline">Moc je jen začátek.</p>
                   <h1 id="campaign-intro-heading">Váš mandát. Vaše rozhodnutí.</h1>
@@ -1037,7 +1156,11 @@ export function GameApp() {
                 <div className="intro-map"><TacticalMap snapshot={undefined} fictional pending={false} stale={false} /><div className="intro-objectives"><div><CommandIcon name="politics" /><span>01 / SPOJENCI</span><strong>Sestavte většinu</strong></div><div><CommandIcon name="state" /><span>02 / ROZHODNUTÍ</span><strong>Veďte republiku</strong></div><div><CommandIcon name="media" /><span>03 / VOLBY</span><strong>Obhajte mandát</strong></div></div><p className="intro-map-note">Strany i ekonomika jsou fiktivní. Vaše rozhodnutí ovlivňují průběh kampaně; výhra není předem daná.</p></div>
                 <div className="intro-mode-selection" id="new-game-selection"><NewGamePanel busy={gameplayBlocked} onStart={openAgenda} embedded /></div>
               </section> : <>
-              <aside className="state-card"><p>Tato pozice pochází ze starší ukázky. Nová kampaň propojuje vaše rozhodnutí s financemi, podporou obyvatel a volbami. Původní pozici si můžete exportovat.</p><button type="button" className="button button-secondary" onClick={reset} disabled={gameplayBlocked}>Nová propojená kampaň</button></aside>
+              {activeNavigation === 'agenda' && <div className="agenda-telemetry"><Overview snapshot={projection} runtimeStatus={workerState.status} workerError={workerError} /></div>}
+              <aside className="situation-panel" aria-labelledby="situation-heading">
+                <div className="situation-copy"><p className="eyebrow">AKTUÁLNÍ SITUACE</p><h2 id="situation-heading">Nová propojená kampaň</h2><p>Tato pozice pochází ze starší ukázky. Nová kampaň propojuje vaše rozhodnutí s financemi, podporou obyvatel a volbami. Původní pozici si můžete exportovat.</p><button type="button" className="button button-primary" onClick={reset} disabled={gameplayBlocked}><span aria-hidden="true">▶</span>Nová propojená kampaň<span aria-hidden="true">›</span></button></div>
+                <div className="situation-map"><TacticalMap snapshot={projection} fictional pending={workerState.status === 'dispatching'} stale={workerState.status === 'error'} /></div>
+              </aside>
               {activeNavigation === 'overview' && <OverviewView adapter={adapter} state={state} onContinue={startBriefing} onNavigate={navigate} opening={workerState.status === 'dispatching'} blocked={gameplayBlocked} projectionAvailable={projection !== undefined} snapshot={projection} stale={workerState.status === 'error'}>
                 {activeNavigation === 'overview' && (state.phase === 'briefing' || projection !== undefined) && <Overview snapshot={projection} runtimeStatus={workerState.status} workerError={workerError} />}
               </OverviewView>}
@@ -1057,7 +1180,7 @@ export function GameApp() {
               </>}
           {state.error && <div className="inline-error" role="alert">{state.error}<button type="button" aria-label="Skrýt chybové hlášení" onClick={() => dispatch({ type: 'retry' })}>Skrýt chybu</button></div>}
             </>}
-            <SaveControls state={state} saveRuntime={saveRuntimeRef.current} saveState={saveState} onSave={saveNow} onExport={exportSave} onImport={importSave} blocked={gameplayBlocked} />
+            <SaveControls state={state} saveRuntime={saveRuntimeRef.current} expandedReport={expandedReportRef.current} expandedSaveRuntime={expandedSaveRuntimeRef.current} saveState={saveState} onSave={saveNow} onExport={exportSave} onImport={importSave} blocked={gameplayBlocked} />
           </main>
           <footer className="app-footer"><span>KORYTO26 · Politická strategie</span><span>Fiktivní kampaň · herní simulace</span></footer>
           <nav className="game-mobile-nav" aria-label="Rychlá herní navigace">{NAV_ITEMS.filter((item) => item.id !== 'state').map((item) => <button type="button" key={item.id} aria-label={`Rychle otevřít: ${item.label}`} aria-current={activeNavigation === item.id ? 'page' : undefined} onClick={() => navigate(item.id)}><CommandIcon name={item.id} /><span>{item.id === 'media' ? 'Média' : item.label}</span></button>)}</nav>
@@ -1067,7 +1190,11 @@ export function GameApp() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(
+type KorytoGlobal = typeof globalThis & { __KORYTO26_REACT_ROOT__?: ReturnType<typeof createRoot> }
+const korytoGlobal = globalThis as KorytoGlobal
+const reactRoot = korytoGlobal.__KORYTO26_REACT_ROOT__ ?? createRoot(document.getElementById('root')!)
+korytoGlobal.__KORYTO26_REACT_ROOT__ = reactRoot
+reactRoot.render(
   <StrictMode>
     <GameApp />
   </StrictMode>,

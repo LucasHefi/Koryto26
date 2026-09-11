@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "kind": "ExpandedSaveRestoreTestCase",
+  "payloadSchemaVersion": 3,
+  "payloadKind": "ExpandedGameState",
+  "origin": {
+    "seed": 260426,
+    "initialDate": "1993-02-02",
+    "mode": "mandate"
+  },
+  "actions": [
+    {
+      "type": "expanded-action",
+      "schemaVersion": 1,
+      "rulesId": "fictional-republic-3.0.0",
+      "action": {
+        "kind": "start",
+        "mode": "mandate",
+        "scenarioId": "fictional-expanded-3.0.0-mandate"
+      }
+    },
+    {
+      "type": "expanded-action",
+      "schemaVersion": 1,
+      "rulesId": "fictional-republic-3.0.0",
+      "action": {
+        "kind": "choose",
+        "intent": "budget",
+        "choice": "balanced"
+      }
+    },
+    {
+      "type": "expanded-action",
+      "schemaVersion": 1,
+      "rulesId": "fictional-republic-3.0.0",
+      "action": {
+        "kind": "choose",
+        "intent": "vote",
+        "choice": "submit"
+      }
+    }
+  ],
+  "assertions": {
+    "directDtoOnly": true,
+    "canonicalStatePresent": false,
+    "replayBeforeCas": true,
+    "singleConditionalCas": true,
+    "tamperedImportPreservesPriorSave": true,
+    "expectedOperationId": "op:0003",
+    "expectedTraceEntries": 3
+  }
+}

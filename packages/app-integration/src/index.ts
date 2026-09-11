@@ -10,6 +10,20 @@ export {
 export { createEngineWorkerHandler, type EngineWorkerHandler } from './engine-worker-handler.ts'
 export { MAX_SIMULATION_ACTIONS, parseSimulationPlan, runSimulation } from './simulation.ts'
 export type { SimulationAction, SimulationPlan, SimulationTraceEntry, SimulationReport } from './simulation.ts'
+export { MAX_EXPANDED_SIMULATION_ACTIONS, parseSimulationPlan2, runSimulation2 } from './expanded-simulation.ts'
+export type { ExpandedSimulationOrigin, SimulationPlan2, SimulationTraceEntry2, SimulationReport2 } from './expanded-simulation.ts'
+export {
+  EXPANDED_SAVE_KIND,
+  EXPANDED_SAVE_PAYLOAD_SCHEMA_VERSION,
+  createExpandedSavePayload,
+  decodeExpandedSave,
+  encodeExpandedSave,
+  importExpandedSave,
+  loadLatestExpandedSave,
+  measureExpandedSave,
+  saveExpandedReport,
+} from './expanded-save.ts'
+export type { ExpandedSaveCommit, ExpandedSaveCursor, ExpandedSaveLoad, ExpandedSavePayload, ExpandedSaveSize } from './expanded-save.ts'
 export { composeVerticalSlice } from './composition.ts'
 export { createApp } from './vertical-slice.ts'
 export { createProjectionCoalescer, interpolatePresentation, projectCanonicalState, projectKpis } from './projection.ts'

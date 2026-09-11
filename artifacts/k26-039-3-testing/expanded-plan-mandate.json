@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 2,
+  "provenance": "simulated",
+  "origin": {
+    "seed": 260426,
+    "initialDate": "1993-02-02",
+    "mode": "mandate"
+  },
+  "identity": {
+    "campaignSchemaVersion": 3,
+    "engineVersion": "expanded-3.0.0",
+    "rulePackVersion": "fictional-republic-3.0.0",
+    "rulePackHash": "sha256:a2d345bb255a0bbdedc9faade5ef48f8626b9f8e4fa340e65d6aeaf5e82fbef3",
+    "scenarioPackId": "fictional-expanded-3.0.0-mandate",
+    "scenarioPackHash": "sha256:25230537b7a1b28567c7037f19e6b589dd0715510643c7a266145fa7416e9a6a"
+  },
+  "actions": [
+    {
+      "type": "expanded-action",
+      "schemaVersion": 1,
+      "rulesId": "fictional-republic-3.0.0",
+      "action": {
+        "kind": "start",
+        "mode": "mandate",
+        "scenarioId": "fictional-expanded-3.0.0-mandate"
+      }
+    },
+    {
+      "type": "expanded-action",
+      "schemaVersion": 1,
+      "rulesId": "fictional-republic-3.0.0",
+      "action": {
+        "kind": "choose",
+        "intent": "budget",
+        "choice": "balanced"
+      }
+    },
+    {
+      "type": "expanded-action",
+      "schemaVersion": 1,
+      "rulesId": "fictional-republic-3.0.0",
+      "action": {
+        "kind": "choose",
+        "intent": "vote",
+        "choice": "submit"
+      }
+    }
+  ]
+}

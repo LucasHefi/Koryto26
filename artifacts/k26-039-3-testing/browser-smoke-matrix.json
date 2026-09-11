@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "kind": "BrowserSmokeMatrix",
+  "url": "http://127.0.0.1:4175/",
+  "view": "expanded-v3-public-projection",
+  "viewports": [
+    { "name": "mobile-narrow", "width": 320, "height": 720 },
+    { "name": "mobile", "width": 375, "height": 812 },
+    { "name": "tablet", "width": 768, "height": 900 },
+    { "name": "desktop", "width": 1440, "height": 900 }
+  ],
+  "requiredText": [
+    "PUBLIC PROJECTION / SIMULATED",
+    "Co uděláte teď?",
+    "Příčiny a závazky",
+    "Co už se skutečně zaplatilo",
+    "V3 save připraven"
+  ],
+  "interaction": {
+    "keyboardPath": ["Tab", "Tab", "Tab", "Enter"],
+    "expectedOperationBefore": "op:0002",
+    "expectedOperationAfter": "op:0003",
+    "expectedSaveActionCountAfter": 3,
+    "consoleErrors": 0,
+    "horizontalOverflow": false
+  }
+}
